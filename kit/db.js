@@ -23,12 +23,67 @@ import Dexie from './vendor/dexie.mjs';
 // ---------------------------------------------------------------------------
 
 /**
+ * Parse and evaluate entity-level validation rules against a record.
+ *
+ * Supported pattern:
+ *   '<field> is required when <otherField> = <value>'
+ *
+ * On update, `existingRecord` is the full stored record so we can resolve
+ * the condition field even when it is absent from the patch.
+ *
+ * Returns an array of failure strings.
+ */
+function applyEntityValidation(validationRules, record, isUpdate, existingRecord) {
+  if (!Array.isArray(validationRules) || validationRules.length === 0) return [];
+  const failures = [];
+
+  for (const rule of validationRules) {
+    if (typeof rule !== 'string') continue;
+
+    // Pattern: '<field> is required when <otherField> = <value>'
+    const condMatch = rule.match(
+      /^"?(\w+)"?\s+is\s+required\s+when\s+"?(\w+)"?\s*=\s*"?(\w+)"?/i
+    );
+    if (condMatch) {
+      const [, reqField, condField, condValue] = condMatch;
+
+      // Resolve the condition-field value: patch first, fall back to existing
+      const condActual = Object.prototype.hasOwnProperty.call(record, condField)
+        ? record[condField]
+        : (existingRecord ? existingRecord[condField] : undefined);
+
+      // If condition field is absent entirely during an update patch, skip
+      if (isUpdate && condActual === undefined) continue;
+
+      if (String(condActual) === String(condValue)) {
+        // Condition is met — the target field is required
+        const reqActual = Object.prototype.hasOwnProperty.call(record, reqField)
+          ? record[reqField]
+          : (existingRecord ? existingRecord[reqField] : undefined);
+        const isEmpty = reqActual === null || reqActual === undefined || reqActual === '';
+        if (isEmpty) {
+          failures.push(`"${reqField}" is required when "${condField}" is "${condValue}"`);
+        }
+      }
+      continue;
+    }
+
+    // Unrecognised rule shape — skip silently (do not block saves for rules
+    // the evaluator cannot parse; schema-first guarantees rules are plain English)
+  }
+
+  return failures;
+}
+
+/**
  * Validate a plain record object against one entity's field definitions.
  * Returns an array of human-readable failure strings.
  * Pass `isUpdate = true` to skip "required" checks for fields absent from
  * the patch (partial updates only touch what is provided).
+ * Pass `validationRules` (entity.validation array) to enforce entity-level rules.
+ * Pass `existingRecord` (full stored record) for update merging in entity rules.
  */
-function validateRecord(fields, record, isUpdate = false) {
+function validateRecord(fields, record, isUpdate = false, validationRules = [], existingRecord = null) {
   const failures = [];
 
   for (const field of fields) {
@@ -101,6 +156,9 @@ function validateRecord(fields, record, isUpdate = false) {
         break;
     }
   }
+
+  // Entity-level rules (e.g. conditional-required)
+  failures.push(...applyEntityValidation(validationRules, record, isUpdate, existingRecord));
 
   return failures;
 }
@@ -343,6 +401,7 @@ export function createDb(schema) {
   for (const entity of schema.entities) {
     const entityName = entity.name;
     const fields = entity.fields || [];
+    const validationRules = entity.validation || [];
     const computedDefs = entity.computed || [];
     const table = db[entityName];
 
@@ -360,8 +419,8 @@ export function createDb(schema) {
     }
 
     // ---- add ----------------------------------------------------------------
-    async function add(record, _entityName = entityName, _fields = fields, _table = table) {
-      const failures = validateRecord(_fields, record, false);
+    async function add(record, _entityName = entityName, _fields = fields, _table = table, _validationRules = validationRules) {
+      const failures = validateRecord(_fields, record, false, _validationRules, null);
       if (failures.length > 0) {
         return Promise.reject(failures);
       }
@@ -374,8 +433,10 @@ export function createDb(schema) {
     }
 
     // ---- update -------------------------------------------------------------
-    async function update(id, patch, _entityName = entityName, _fields = fields, _table = table) {
-      const failures = validateRecord(_fields, patch, true);
+    async function update(id, patch, _entityName = entityName, _fields = fields, _table = table, _validationRules = validationRules) {
+      // Fetch the existing record so entity-level conditional rules can merge fields
+      const existing = await _table.get(id) ?? null;
+      const failures = validateRecord(_fields, patch, true, _validationRules, existing);
       if (failures.length > 0) {
         return Promise.reject(failures);
       }
@@ -414,8 +475,8 @@ export function createDb(schema) {
 
     // Bind the entity-specific closures
     accessor[entityName] = {
-      add:          (record)        => add(record, entityName, fields, table),
-      update:       (id, patch)     => update(id, patch, entityName, fields, table),
+      add:          (record)        => add(record, entityName, fields, table, validationRules),
+      update:       (id, patch)     => update(id, patch, entityName, fields, table, validationRules),
       remove:       (id)            => remove(id, table),
       get:          (id)            => get(id, table),
       list:         (filter)        => list(filter, table),

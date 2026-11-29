@@ -1,0 +1,723 @@
+/*
+ * kit/shell.css — shared app-shell stylesheet
+ *
+ * Offline-first, app-agnostic. No external assets, no webfonts, no images.
+ * Designed for low-end Android: big touch targets, readable contrast,
+ * no animation that blocks input.
+ */
+
+/* =========================================================================
+   CUSTOM PROPERTIES — palette, spacing, radii, shadows
+   ========================================================================= */
+
+:root {
+  /* --- Primary palette: deep ledger-green --------------------------------- */
+  --color-primary:        #1a5c3a;   /* deep forest green — ledger / register */
+  --color-primary-dark:   #0f3d26;   /* pressed state                         */
+  --color-primary-light:  #e8f5ee;   /* tinted backgrounds, active tab fill   */
+  --color-primary-text:   #ffffff;   /* text on primary surfaces              */
+
+  /* --- Surface & background (warm paper) ---------------------------------- */
+  --color-bg:             #f7f4ef;   /* warm off-white — aged paper           */
+  --color-surface:        #ffffff;   /* cards, forms, reports                 */
+  --color-surface-raised: #ffffff;   /* elevated cards (same value, shadow does the work) */
+  --color-border:         #d6cfc4;   /* muted warm rule line                  */
+  --color-border-focus:   #1a5c3a;   /* focus ring — primary green            */
+
+  /* --- Ink text ----------------------------------------------------------- */
+  --color-text:           #1c1a17;   /* primary text — near-black ink         */
+  --color-text-secondary: #5a5450;   /* secondary / muted labels              */
+  --color-text-disabled:  #9e9890;   /* placeholder, disabled                 */
+
+  /* --- Semantic states ---------------------------------------------------- */
+  --color-online:         #217a3c;   /* green dot / online indicator          */
+  --color-offline:        #b06000;   /* amber — offline state                 */
+  --color-offline-bg:     #fff7e6;   /* amber tinted background               */
+  --color-danger:         #c0392b;   /* debt / delete / error red             */
+  --color-danger-bg:      #fdecea;   /* red tinted background                 */
+  --color-danger-dark:    #922b21;   /* pressed danger                        */
+
+  /* --- Spacing scale (4-pt grid) ----------------------------------------- */
+  --space-1:  4px;
+  --space-2:  8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* --- Typography --------------------------------------------------------- */
+  --font-stack: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+                Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue",
+                Arial, sans-serif;
+  --font-mono:  "Courier New", Courier, monospace;
+  --font-size-base: 16px;
+  --line-height: 1.55;
+
+  /* --- Radii -------------------------------------------------------------- */
+  --radius-sm:  4px;
+  --radius-md:  8px;
+  --radius-lg: 12px;
+
+  /* --- Shadows (layered surfaces) ---------------------------------------- */
+  --shadow-1: 0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.06);
+  --shadow-2: 0 4px 12px rgba(0,0,0,.10), 0 2px 4px rgba(0,0,0,.07);
+
+  /* --- Touch target minimum ---------------------------------------------- */
+  --touch-min: 48px;
+
+  /* --- Tab bar height ----------------------------------------------------- */
+  --tabbar-height: 56px;
+
+  /* --- Transitions -------------------------------------------------------- */
+  --transition-fast: 120ms ease;
+}
+
+/* =========================================================================
+   BASE RESET & TYPOGRAPHY
+   ========================================================================= */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  font-size: var(--font-size-base);
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-stack);
+  font-size: 1rem;
+  line-height: var(--line-height);
+  color: var(--color-text);
+  background: var(--color-bg);
+  /* Reserve space at the bottom for the sticky tab bar */
+  padding-bottom: calc(var(--tabbar-height) + var(--space-4));
+  min-height: 100dvh;
+}
+
+h1, h2, h3, h4 {
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--color-text);
+}
+
+h1 { font-size: 1.4rem; }
+h2 { font-size: 1.2rem; }
+h3 { font-size: 1.05rem; }
+
+a {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+a:hover { color: var(--color-primary-dark); }
+
+p + p { margin-top: var(--space-3); }
+
+/* =========================================================================
+   APP HEADER
+   ========================================================================= */
+
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+  padding: var(--space-3) var(--space-4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--touch-min);
+  box-shadow: var(--shadow-2);
+}
+
+.app-header__title {
+  font-size: 1.1rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--color-primary-text);
+}
+
+/* =========================================================================
+   OFFLINE INDICATOR
+   ========================================================================= */
+
+.offline-indicator {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: var(--space-1) var(--space-3);
+  border-radius: 999px;
+  white-space: nowrap;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+/* Online state — green dot */
+.offline-indicator.is-online {
+  background: rgba(255,255,255,.15);
+  color: var(--color-primary-text);
+}
+.offline-indicator.is-online::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #6dd99a;
+  flex-shrink: 0;
+}
+
+/* Offline state — amber */
+.offline-indicator.is-offline {
+  background: var(--color-offline-bg);
+  color: var(--color-offline);
+}
+.offline-indicator.is-offline::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-offline);
+  flex-shrink: 0;
+}
+
+/* =========================================================================
+   TAB BAR — sticky bottom
+   ========================================================================= */
+
+.tabbar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  display: flex;
+  align-items: stretch;
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border);
+  box-shadow: 0 -2px 8px rgba(0,0,0,.07);
+  min-height: var(--tabbar-height);
+  /* safe area for notched devices */
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.tabbar__btn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: var(--space-1) var(--space-2);
+  min-height: var(--tabbar-height);
+  min-width: 0;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+  background: none;
+  border: none;
+  cursor: pointer;
+  transition: color var(--transition-fast), background var(--transition-fast);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tabbar__btn:hover,
+.tabbar__btn:focus-visible {
+  color: var(--color-primary);
+  background: var(--color-primary-light);
+  outline: none;
+}
+
+.tabbar__btn.is-active {
+  color: var(--color-primary);
+  border-top: 3px solid var(--color-primary);
+  background: var(--color-primary-light);
+}
+
+.tabbar__icon {
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+/* =========================================================================
+   MAIN VIEW CONTAINER
+   ========================================================================= */
+
+.view {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4);
+}
+
+/* View enter transition — short fade-in, respects reduced-motion */
+.view-enter {
+  animation: view-fade-in 140ms ease both;
+}
+@keyframes view-fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .view-enter { animation: none; }
+}
+
+/* =========================================================================
+   BUTTONS
+   ========================================================================= */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--touch-min);
+  padding: var(--space-2) var(--space-5);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.2;
+  border-radius: var(--radius-md);
+  border: 2px solid transparent;
+  cursor: pointer;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background var(--transition-fast), color var(--transition-fast),
+              border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.btn:focus-visible {
+  outline: 3px solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* Default / secondary */
+.btn {
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-color: var(--color-border);
+}
+.btn:hover:not(:disabled) {
+  background: var(--color-primary-light);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+/* Primary */
+.btn-primary {
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+  border-color: var(--color-primary);
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--color-primary-dark);
+  border-color: var(--color-primary-dark);
+  color: var(--color-primary-text);
+}
+.btn-primary:active:not(:disabled) {
+  background: var(--color-primary-dark);
+}
+
+/* Danger */
+.btn-danger {
+  background: var(--color-surface);
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+}
+.btn-danger:hover:not(:disabled) {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-dark);
+  border-color: var(--color-danger-dark);
+}
+.btn-danger:active:not(:disabled) {
+  background: var(--color-danger);
+  color: #fff;
+}
+
+/* Full-width helper */
+.btn-block {
+  display: flex;
+  width: 100%;
+}
+
+/* =========================================================================
+   FORMS  (class hooks from kit/forms.js)
+   ========================================================================= */
+
+.sk-form {
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-1);
+  padding: var(--space-5) var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+/* Error summary box at top of form */
+.sk-form-errors,
+.sk-error-summary {
+  background: var(--color-danger-bg);
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-sm);
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-danger);
+  font-size: 0.9rem;
+}
+
+/* Individual field wrapper */
+.sk-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.sk-field label {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+/* All text-like controls */
+.sk-field input,
+.sk-field select,
+.sk-field textarea {
+  width: 100%;
+  min-height: var(--touch-min);
+  padding: var(--space-2) var(--space-3);
+  font-family: inherit;
+  font-size: 1rem;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-md);
+  appearance: none;
+  -webkit-appearance: none;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.sk-field select {
+  /* custom dropdown chevron */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%231a5c3a' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-right: 36px;
+}
+
+.sk-field input:focus,
+.sk-field select:focus,
+.sk-field textarea:focus {
+  border-color: var(--color-border-focus);
+  box-shadow: 0 0 0 3px rgba(26,92,58,.18);
+  outline: none;
+}
+
+.sk-field input::placeholder,
+.sk-field textarea::placeholder {
+  color: var(--color-text-disabled);
+}
+
+/* Checkbox wrapper (boolean fields) */
+.sk-field input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  min-height: unset;
+  padding: 0;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+
+/* Per-field inline error */
+.sk-field-error {
+  color: var(--color-danger);
+  font-size: 0.84rem;
+  font-weight: 500;
+  display: block;
+  margin-top: 2px;
+}
+
+/* =========================================================================
+   LISTS  (class hooks from kit/forms.js)
+   ========================================================================= */
+
+.sk-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.sk-list-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  box-shadow: var(--shadow-1);
+  cursor: pointer;
+  transition: box-shadow var(--transition-fast), border-color var(--transition-fast);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sk-list-row:hover,
+.sk-list-row:focus-within {
+  box-shadow: var(--shadow-2);
+  border-color: var(--color-primary);
+}
+
+.sk-row-title {
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--color-text);
+  margin-bottom: var(--space-1);
+}
+
+/* Secondary label/value lines beneath the title */
+.sk-list-row div:not(.sk-row-title) {
+  font-size: 0.88rem;
+  color: var(--color-text-secondary);
+  line-height: 1.4;
+}
+
+/* Money values inside list rows */
+.sk-list-row .money,
+.sk-list-row [class*="balance"],
+.sk-list-row [class*="amount"] {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+/* Delete button inside a list row — quiet danger */
+.sk-list-row button {
+  flex-shrink: 0;
+  min-height: 36px;
+  min-width: 48px;
+  padding: var(--space-1) var(--space-3);
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: transparent;
+  color: var(--color-danger);
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+  -webkit-tap-highlight-color: transparent;
+}
+.sk-list-row button:hover {
+  background: var(--color-danger-bg);
+}
+.sk-list-row button:active {
+  background: var(--color-danger);
+  color: #fff;
+}
+
+/* Empty state */
+.sk-list-empty {
+  text-align: center;
+  padding: var(--space-8) var(--space-4);
+  color: var(--color-text-secondary);
+  font-style: italic;
+  font-size: 0.95rem;
+}
+
+/* =========================================================================
+   REPORTS  (class hooks from kit/reports.js)
+   ========================================================================= */
+
+.report {
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-2);
+  padding: var(--space-6);
+  overflow-x: auto;    /* wide tables scroll on small screens */
+}
+
+.report h2 {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--color-primary);
+  margin-bottom: var(--space-5);
+  padding-bottom: var(--space-3);
+  border-bottom: 2px solid var(--color-primary-light);
+}
+
+.report table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.report thead tr {
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+}
+
+.report thead th {
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  font-weight: 600;
+  font-size: 0.82rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Right-align columns that look numeric/money */
+.report thead th.col-number,
+.report thead th.col-money,
+.report thead th.col-computed,
+.report tbody td.col-number,
+.report tbody td.col-money,
+.report tbody td.col-computed {
+  text-align: right;
+}
+
+.report tbody tr {
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* Zebra rows */
+.report tbody tr:nth-child(odd) {
+  background: var(--color-surface);
+}
+.report tbody tr:nth-child(even) {
+  background: var(--color-bg);
+}
+
+.report tbody tr:last-child {
+  border-bottom: none;
+}
+
+.report tbody td {
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text);
+  vertical-align: top;
+}
+
+/* Totals footer band */
+.report-totals {
+  margin-top: var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  background: var(--color-primary-light);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+}
+
+.report-totals ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+}
+
+.report-totals li {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+/* Money / numeric emphasis ------------------------------------------------- */
+.money {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* =========================================================================
+   PRINT RULES
+   ========================================================================= */
+
+@media print {
+  /* Hide all app chrome and interactive elements */
+  .app-header,
+  .tabbar,
+  .btn,
+  .sk-form,
+  .sk-list,
+  .offline-indicator,
+  nav,
+  button {
+    display: none !important;
+  }
+
+  /* Page setup */
+  @page {
+    margin: 20mm 15mm;
+  }
+
+  body {
+    padding-bottom: 0;
+    background: #fff;
+    color: #000;
+    font-size: 11pt;
+  }
+
+  /* Show only report content */
+  .report {
+    background: #fff;
+    box-shadow: none;
+    border-radius: 0;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .report h2 {
+    color: #000;
+    border-bottom: 1.5pt solid #000;
+  }
+
+  .report table {
+    border-collapse: collapse;
+    width: 100%;
+  }
+
+  .report thead tr {
+    background: #e0e0e0;
+    color: #000;
+  }
+
+  .report thead th {
+    border: 1pt solid #999;
+  }
+
+  .report tbody td {
+    border: 0.5pt solid #ccc;
+  }
+
+  .report tbody tr:nth-child(even) {
+    background: #f5f5f5;
+  }
+
+  .report-totals {
+    background: #f0f0f0;
+    border: 1pt solid #999;
+  }
+
+  /* Avoid splitting table rows across page breaks */
+  .report tbody tr {
+    page-break-inside: avoid;
+  }
+}

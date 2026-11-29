@@ -1,0 +1,670 @@
+/**
+ * kit/forms.js — form + list generator from a schema
+ *
+ * export: createFormEngine(db) → { renderForm, renderList }
+ *
+ * The kit is app-agnostic. No domain words appear here.
+ * Everything is driven from the schema object and the db accessor
+ * produced by kit/db.js createDb().
+ *
+ * Offline-first: no network calls, no CDN, works in airplane mode.
+ * Design for low-end Android: 48 px+ touch targets, readable contrast.
+ */
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+/** Format a money value as ₦ with thousands separators, e.g. ₦5,000 */
+function formatMoney(value) {
+  if (value === undefined || value === null) return '';
+  return '₦' + Number(value).toLocaleString('en-NG');
+}
+
+/** Format a Date (or date string) as YYYY-MM-DD */
+function formatDate(value) {
+  if (!value) return '';
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Today as YYYY-MM-DD */
+function todayISO() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+/**
+ * Find the first field of type 'text' on an entity; used as the display
+ * label for ref selects and default list row titles.
+ */
+function firstTextField(entityDef) {
+  return (entityDef.fields || []).find(f => f.type === 'text');
+}
+
+/**
+ * Parse entity-level validation rules and return any failure messages,
+ * applied against the current form values.
+ * Supported pattern: '<field> is required when <otherField> = <value>'
+ */
+function applyFormEntityRules(validationRules, values) {
+  if (!Array.isArray(validationRules)) return [];
+  const failures = [];
+  for (const rule of validationRules) {
+    if (typeof rule !== 'string') continue;
+    const m = rule.match(
+      /^"?(\w+)"?\s+is\s+required\s+when\s+"?(\w+)"?\s*=\s*"?(\w+)"?/i
+    );
+    if (m) {
+      const [, reqField, condField, condValue] = m;
+      if (String(values[condField]) === String(condValue)) {
+        const v = values[reqField];
+        if (v === undefined || v === null || v === '') {
+          failures.push({ field: reqField, message: `"${reqField}" is required when "${condField}" is "${condValue}"` });
+        }
+      }
+    }
+  }
+  return failures;
+}
+
+/** Set a visible error message on a form field wrapper */
+function setFieldError(form, fieldName, message) {
+  const wrapper = form.querySelector(`[data-field="${fieldName}"]`);
+  if (!wrapper) return;
+  let errEl = wrapper.querySelector('.sk-field-error');
+  if (!errEl) {
+    errEl = document.createElement('span');
+    errEl.className = 'sk-field-error';
+    errEl.setAttribute('role', 'alert');
+    errEl.style.cssText = 'color:#c0392b;font-size:0.85em;display:block;margin-top:2px;';
+    wrapper.appendChild(errEl);
+  }
+  errEl.textContent = message;
+}
+
+/** Clear all field errors on a form */
+function clearFieldErrors(form) {
+  form.querySelectorAll('.sk-field-error').forEach(el => el.remove());
+  const summary = form.querySelector('.sk-error-summary');
+  if (summary) summary.remove();
+}
+
+/** Show a summary error box at the top of the form */
+function showSummaryErrors(form, messages) {
+  let summary = form.querySelector('.sk-error-summary');
+  if (!summary) {
+    summary = document.createElement('div');
+    summary.className = 'sk-error-summary';
+    summary.setAttribute('role', 'alert');
+    summary.style.cssText = [
+      'background:#fdecea',
+      'border:1px solid #c0392b',
+      'border-radius:4px',
+      'padding:8px 12px',
+      'margin-bottom:12px',
+      'color:#c0392b',
+      'font-size:0.9em',
+    ].join(';');
+    form.prepend(summary);
+  }
+  summary.innerHTML = messages.map(m => `<div>${m}</div>`).join('');
+}
+
+// ---------------------------------------------------------------------------
+// createFormEngine
+// ---------------------------------------------------------------------------
+
+/**
+ * Create a form engine bound to a specific db accessor.
+ *
+ * @param {object} db — accessor object from createDb(schema)
+ * @returns {{ renderForm, renderList }}
+ */
+export function createFormEngine(db) {
+
+  // -------------------------------------------------------------------------
+  // renderForm
+  // -------------------------------------------------------------------------
+
+  /**
+   * Build and return a <form> element for creating or editing one entity record.
+   *
+   * @param {object} schema      — parsed schema object
+   * @param {string} entityName  — which entity to build the form for
+   * @param {object} [options]
+   * @param {object} [options.record]   — existing record to edit (omit for create)
+   * @param {function} [options.onSaved]   — called with the saved id after success
+   * @param {function} [options.onCancel]  — called if the user cancels
+   */
+  function renderForm(schema, entityName, options = {}) {
+    const { record = null, onSaved = null, onCancel = null } = options;
+    const isEdit = record != null;
+
+    // Build entity lookup
+    const entityMap = {};
+    for (const e of (schema.entities || [])) entityMap[e.name] = e;
+
+    const entity = entityMap[entityName];
+    if (!entity) throw new Error(`renderForm: unknown entity "${entityName}"`);
+
+    const fields = (entity.fields || []).filter(f => f.type !== undefined);
+    const validationRules = entity.validation || [];
+
+    // ---- outer form --------------------------------------------------------
+    const form = document.createElement('form');
+    form.className = 'sk-form';
+    form.noValidate = true;
+    form.style.cssText = 'display:flex;flex-direction:column;gap:14px;';
+
+    // ---- build one wrapper per field ---------------------------------------
+    // Track refs to each control for value collection
+    const controlMap = {}; // fieldName → HTMLElement
+
+    for (const field of fields) {
+      const { name, type, required, values, target, min, max } = field;
+
+      const wrapper = document.createElement('div');
+      wrapper.className = 'sk-field';
+      wrapper.setAttribute('data-field', name);
+      wrapper.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
+
+      const label = document.createElement('label');
+      label.textContent = name + (required ? ' *' : '');
+      label.style.cssText = 'font-weight:600;font-size:0.95em;';
+
+      let control;
+
+      // --- enum → <select> -------------------------------------------------
+      if (type === 'enum') {
+        control = document.createElement('select');
+        styleControl(control);
+        // Blank placeholder for create
+        const blank = document.createElement('option');
+        blank.value = '';
+        blank.textContent = `— select ${name} —`;
+        control.appendChild(blank);
+        for (const v of (values || [])) {
+          const opt = document.createElement('option');
+          opt.value = v;
+          opt.textContent = v;
+          control.appendChild(opt);
+        }
+        if (isEdit && record[name] !== undefined) control.value = record[name];
+      }
+
+      // --- ref → <select> populated async ----------------------------------
+      else if (type === 'ref') {
+        control = document.createElement('select');
+        styleControl(control);
+        const loading = document.createElement('option');
+        loading.value = '';
+        loading.textContent = `Loading ${target}…`;
+        control.appendChild(loading);
+
+        // Populate asynchronously
+        const targetEntity = entityMap[target];
+        const labelField = targetEntity ? firstTextField(targetEntity) : null;
+        const labelFieldName = labelField ? labelField.name : 'id';
+
+        db[target].list().then(rows => {
+          control.innerHTML = '';
+          const blank = document.createElement('option');
+          blank.value = '';
+          blank.textContent = `— select ${target} —`;
+          control.appendChild(blank);
+          for (const row of rows) {
+            const opt = document.createElement('option');
+            opt.value = String(row.id);
+            opt.textContent = row[labelFieldName] || `#${row.id}`;
+            control.appendChild(opt);
+          }
+          if (isEdit && record[name] !== undefined) {
+            control.value = String(record[name]);
+          }
+        }).catch(() => {
+          control.innerHTML = '';
+          const err = document.createElement('option');
+          err.value = '';
+          err.textContent = `Error loading ${target}`;
+          control.appendChild(err);
+        });
+      }
+
+      // --- boolean → checkbox ----------------------------------------------
+      else if (type === 'boolean') {
+        const checkWrap = document.createElement('div');
+        checkWrap.style.cssText = 'display:flex;align-items:center;gap:8px;';
+        control = document.createElement('input');
+        control.type = 'checkbox';
+        control.style.cssText = 'width:20px;height:20px;cursor:pointer;';
+        if (isEdit && record[name]) control.checked = Boolean(record[name]);
+        checkWrap.appendChild(control);
+        // label is already created; for boolean, attach the control differently
+        label.style.cursor = 'pointer';
+        checkWrap.appendChild(label);
+        wrapper.appendChild(checkWrap);
+        controlMap[name] = control;
+        form.appendChild(wrapper);
+        continue; // skip the standard label+control append below
+      }
+
+      // --- date → date input -----------------------------------------------
+      else if (type === 'date') {
+        control = document.createElement('input');
+        control.type = 'date';
+        styleControl(control);
+        if (isEdit && record[name]) {
+          control.value = formatDate(record[name]);
+        } else if (!isEdit && field.default === 'today') {
+          control.value = todayISO();
+        }
+      }
+
+      // --- number / money → decimal input -----------------------------------
+      else if (type === 'number' || type === 'money') {
+        control = document.createElement('input');
+        control.type = 'text';
+        control.setAttribute('inputmode', 'decimal');
+        styleControl(control);
+        if (min !== undefined) control.dataset.min = min;
+        if (max !== undefined) control.dataset.max = max;
+        if (isEdit && record[name] !== undefined) control.value = record[name];
+      }
+
+      // --- text / phone / fallback → text input ----------------------------
+      else {
+        control = document.createElement('input');
+        control.type = type === 'phone' ? 'tel' : 'text';
+        styleControl(control);
+        if (isEdit && record[name] !== undefined) control.value = record[name];
+      }
+
+      label.htmlFor = `sk-${entityName}-${name}`;
+      control.id = `sk-${entityName}-${name}`;
+      control.name = name;
+
+      wrapper.appendChild(label);
+      wrapper.appendChild(control);
+      controlMap[name] = control;
+      form.appendChild(wrapper);
+    }
+
+    // ---- button row --------------------------------------------------------
+    const btnRow = document.createElement('div');
+    btnRow.style.cssText = 'display:flex;gap:10px;margin-top:4px;';
+
+    const submitBtn = document.createElement('button');
+    submitBtn.type = 'submit';
+    submitBtn.textContent = isEdit ? 'Save changes' : 'Add';
+    styleButton(submitBtn, 'primary');
+
+    btnRow.appendChild(submitBtn);
+
+    if (onCancel) {
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.textContent = 'Cancel';
+      styleButton(cancelBtn, 'secondary');
+      cancelBtn.addEventListener('click', () => onCancel());
+      btnRow.appendChild(cancelBtn);
+    }
+
+    form.appendChild(btnRow);
+
+    // ---- submit handler ----------------------------------------------------
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      clearFieldErrors(form);
+
+      // Collect values
+      const values = {};
+      for (const field of fields) {
+        const { name, type } = field;
+        const control = controlMap[name];
+        if (!control) continue;
+
+        let raw;
+        if (type === 'boolean') {
+          raw = control.checked;
+        } else {
+          raw = control.value;
+        }
+
+        // Convert types
+        if (type === 'number' || type === 'money') {
+          if (raw === '' || raw === null || raw === undefined) {
+            // omit empty optional numeric fields
+            continue;
+          }
+          values[name] = Number(raw);
+        } else if (type === 'ref') {
+          if (raw === '' || raw === null || raw === undefined) continue;
+          values[name] = Number(raw);
+        } else if (type === 'boolean') {
+          values[name] = raw;
+        } else {
+          if (raw === '') continue; // omit empty optional fields
+          values[name] = raw;
+        }
+      }
+
+      // Client-side field validation (mirrors data-layer rules for instant feedback)
+      const fieldFailures = [];
+      for (const field of fields) {
+        const { name, type, required, values: enumValues, min, max } = field;
+        const v = values[name];
+        const isEmpty = v === undefined || v === null || v === '';
+
+        if (required && isEmpty) {
+          fieldFailures.push({ field: name, message: `"${name}" is required` });
+          continue;
+        }
+        if (isEmpty) continue;
+
+        if ((type === 'number' || type === 'money')) {
+          const num = Number(v);
+          if (Number.isNaN(num)) {
+            fieldFailures.push({ field: name, message: `"${name}" must be a number` });
+          } else {
+            if (min !== undefined && num < Number(min)) {
+              fieldFailures.push({ field: name, message: `"${name}" must be at least ${min}` });
+            }
+            if (max !== undefined && num > Number(max)) {
+              fieldFailures.push({ field: name, message: `"${name}" must be at most ${max}` });
+            }
+          }
+        }
+        if (type === 'enum' && Array.isArray(enumValues) && !enumValues.includes(v)) {
+          fieldFailures.push({ field: name, message: `"${name}" must be one of: ${enumValues.join(', ')}` });
+        }
+      }
+
+      // Entity-level conditional rules
+      const entityFailures = applyFormEntityRules(validationRules, values);
+      const allFormFailures = [...fieldFailures, ...entityFailures];
+
+      if (allFormFailures.length > 0) {
+        for (const { field, message } of allFormFailures) {
+          setFieldError(form, field, message);
+        }
+        return;
+      }
+
+      // Attempt save via data layer
+      submitBtn.disabled = true;
+      try {
+        let savedId;
+        if (isEdit) {
+          savedId = await db[entityName].update(record.id, values);
+        } else {
+          savedId = await db[entityName].add(values);
+        }
+        if (onSaved) onSaved(savedId);
+      } catch (failures) {
+        submitBtn.disabled = false;
+        // failures is an array of strings from the data layer
+        const failureList = Array.isArray(failures) ? failures : [String(failures)];
+        const summaryMessages = [];
+        for (const msg of failureList) {
+          // Map to field if message mentions a field name in double quotes
+          const fieldMatch = msg.match(/"(\w+)"/);
+          if (fieldMatch) {
+            const fieldName = fieldMatch[1];
+            const isKnownField = fields.some(f => f.name === fieldName);
+            if (isKnownField) {
+              setFieldError(form, fieldName, msg);
+              continue;
+            }
+          }
+          summaryMessages.push(msg);
+        }
+        if (summaryMessages.length > 0) {
+          showSummaryErrors(form, summaryMessages);
+        }
+        return;
+      }
+      submitBtn.disabled = false;
+    });
+
+    return form;
+  }
+
+  // -------------------------------------------------------------------------
+  // renderList
+  // -------------------------------------------------------------------------
+
+  /**
+   * Build and return a container element listing all records for an entity,
+   * newest-first. Rows pass through withComputed. Each row has a tap target
+   * for editing and a Delete button.
+   *
+   * @param {object} schema      — parsed schema object
+   * @param {string} entityName  — which entity to list
+   * @param {object} [options]
+   * @param {function} [options.onEdit]       — called with (record) when row is tapped
+   * @param {function} [options.renderItem]   — custom row inner content; receives
+   *                                            enriched record, returns Element|string
+   */
+  function renderList(schema, entityName, options = {}) {
+    const { onEdit = null, renderItem = null } = options;
+
+    const entityMap = {};
+    for (const e of (schema.entities || [])) entityMap[e.name] = e;
+    const entity = entityMap[entityName];
+    if (!entity) throw new Error(`renderList: unknown entity "${entityName}"`);
+
+    const fields = entity.fields || [];
+    const computedDefs = entity.computed || [];
+    const titleField = firstTextField(entity);
+
+    const container = document.createElement('div');
+    container.className = 'sk-list';
+
+    async function refresh() {
+      container.innerHTML = '';
+      let records;
+      try {
+        records = await db[entityName].list();
+      } catch (err) {
+        const errEl = document.createElement('p');
+        errEl.style.color = '#c0392b';
+        errEl.textContent = `Error loading records: ${err}`;
+        container.appendChild(errEl);
+        return;
+      }
+
+      if (records.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'sk-list-empty';
+        empty.style.cssText = 'color:#888;font-style:italic;padding:12px 0;';
+        empty.textContent = `No ${entityName} records yet.`;
+        container.appendChild(empty);
+        return;
+      }
+
+      for (const rawRecord of records) {
+        // Enrich with computed fields
+        let record;
+        try {
+          record = await db[entityName].withComputed(rawRecord);
+        } catch (_) {
+          record = rawRecord;
+        }
+
+        const row = document.createElement('div');
+        row.className = 'sk-list-row';
+        row.style.cssText = [
+          'background:#fff',
+          'border:1px solid #ddd',
+          'border-radius:6px',
+          'padding:12px 14px',
+          'margin-bottom:8px',
+          'cursor:pointer',
+          'position:relative',
+          'min-height:48px',
+          'box-sizing:border-box',
+        ].join(';');
+
+        const inner = document.createElement('div');
+        inner.style.cssText = 'flex:1;min-width:0;';
+
+        if (renderItem) {
+          // Custom renderer
+          const result = renderItem(record);
+          if (typeof result === 'string') {
+            inner.innerHTML = result;
+          } else if (result instanceof Node) {
+            inner.appendChild(result);
+          }
+        } else {
+          // Default renderer
+          // Title from first text field
+          if (titleField) {
+            const title = document.createElement('div');
+            title.className = 'sk-row-title';
+            title.style.cssText = 'font-weight:700;font-size:1em;margin-bottom:6px;';
+            title.textContent = record[titleField.name] || `#${record.id}`;
+            inner.appendChild(title);
+          }
+
+          // All stored fields (skip the title field, skip system fields)
+          const systemKeys = new Set(['id', 'createdAt', 'updatedAt', '_entityName']);
+          for (const field of fields) {
+            if (titleField && field.name === titleField.name) continue;
+            const v = record[field.name];
+            if (v === undefined || v === null || v === '') continue;
+            const line = fieldLine(field.name, field.type, v);
+            inner.appendChild(line);
+          }
+
+          // Computed fields
+          for (const comp of computedDefs) {
+            const v = record[comp.name];
+            if (v === undefined || v === null) continue;
+            // Computed money-like (name contains 'balance' or 'amount')
+            const isMoney = /balance|amount/i.test(comp.name);
+            const line = fieldLine(comp.name, isMoney ? 'money' : 'computed', v);
+            inner.appendChild(line);
+          }
+        }
+
+        // Tap target for editing
+        inner.addEventListener('click', () => {
+          if (onEdit) onEdit(record);
+        });
+
+        // Delete button
+        const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.textContent = 'Delete';
+        deleteBtn.style.cssText = [
+          'position:absolute',
+          'top:10px',
+          'right:10px',
+          'background:#e74c3c',
+          'color:#fff',
+          'border:none',
+          'border-radius:4px',
+          'padding:6px 12px',
+          'font-size:0.8em',
+          'cursor:pointer',
+          'min-height:36px',
+          'min-width:48px',
+        ].join(';');
+
+        deleteBtn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const title = titleField ? (record[titleField.name] || `#${record.id}`) : `#${record.id}`;
+          if (!confirm(`Delete "${title}"? This cannot be undone.`)) return;
+          try {
+            await db[entityName].remove(record.id);
+            await refresh();
+          } catch (err) {
+            alert(`Delete failed: ${err}`);
+          }
+        });
+
+        row.style.display = 'flex';
+        row.style.alignItems = 'flex-start';
+        row.style.gap = '8px';
+
+        row.appendChild(inner);
+        row.appendChild(deleteBtn);
+        container.appendChild(row);
+      }
+    }
+
+    // Trigger initial load
+    refresh();
+
+    // Expose refresh so callers can re-render after a save
+    container.refresh = refresh;
+
+    return container;
+  }
+
+  return { renderForm, renderList };
+}
+
+// ---------------------------------------------------------------------------
+// Private style helpers
+// ---------------------------------------------------------------------------
+
+function styleControl(el) {
+  el.style.cssText = [
+    'padding:10px 12px',
+    'border:1px solid #bbb',
+    'border-radius:4px',
+    'font-size:1em',
+    'width:100%',
+    'box-sizing:border-box',
+    'min-height:44px',
+    'background:#fff',
+    'color:#222',
+  ].join(';');
+}
+
+function styleButton(el, variant) {
+  const base = [
+    'padding:10px 20px',
+    'border:none',
+    'border-radius:4px',
+    'font-size:1em',
+    'cursor:pointer',
+    'min-height:44px',
+    'font-weight:600',
+  ];
+  if (variant === 'primary') {
+    base.push('background:#2c7be5', 'color:#fff');
+  } else {
+    base.push('background:#eee', 'color:#333', 'border:1px solid #bbb');
+  }
+  el.style.cssText = base.join(';');
+}
+
+/**
+ * Build a label/value line element for a row.
+ * Handles money (₦ + thousands) and date (YYYY-MM-DD) formatting.
+ */
+function fieldLine(name, type, value) {
+  const line = document.createElement('div');
+  line.style.cssText = 'font-size:0.9em;color:#444;margin-bottom:2px;';
+
+  let display;
+  if (type === 'money' || type === 'computed') {
+    // For computed numeric values try to format as money if it looks like a number
+    if (typeof value === 'number' || (typeof value === 'string' && !Number.isNaN(Number(value)))) {
+      display = formatMoney(value);
+    } else {
+      display = String(value);
+    }
+  } else if (type === 'date' || value instanceof Date) {
+    display = formatDate(value);
+  } else {
+    display = String(value);
+  }
+
+  line.innerHTML = `<span style="font-weight:600">${name}:</span> ${display}`;
+  return line;
+}
