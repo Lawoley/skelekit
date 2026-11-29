@@ -34,8 +34,8 @@ Ordered so a working end-to-end slice exists as early as possible. Do not skip a
 
 ## Phase 6 — Prove it, then score it (ship discipline — never skipped)
 
-- [ ] **T16. Adversarial pass.** Write `VERIFY.md` at the repo root: for each headline claim (balance invariant, Reanimate regeneration, offline usability), record what was done to try to break it and what actually happened. Failures found here get fixed and re-attacked, or the claim is removed from the README and every description.
-- [ ] **T17. Self-evaluation.** In `VERIFY.md`, score the finished build 1–5 on Potential Impact, Technological Implementation, Design, Innovation/Idea and Presentation, one line of evidence per score. Any score under 3 gets a fix task or an honest note carried into the submission text.
+- [x] **T16. Adversarial pass.** Write `VERIFY.md` at the repo root: for each headline claim (balance invariant, Reanimate regeneration, offline usability), record what was done to try to break it and what actually happened. Failures found here get fixed and re-attacked, or the claim is removed from the README and every description.
+- [x] **T17. Self-evaluation.** In `VERIFY.md`, score the finished build 1–5 on Potential Impact, Technological Implementation, Design, Innovation/Idea and Presentation, one line of evidence per score. Any score under 3 gets a fix task or an honest note carried into the submission text.
 
 ## Explicitly NOT tasks (cut in win-plan v2 — do not build)
 - No custom agent (SkeleSmith). No test-gate hook. No property-based tests beyond T11. No MCP setup unless it slots in during T3 with zero friction. No ClassRegister report printing beyond what T7 gives for free (stretch only).
