@@ -1,0 +1,152 @@
+// GENERATED FROM schemas/classregister.schema.md — do not edit by hand.
+
+export const schema = {
+  "app": "classregister",
+  "title": "ClassRegister",
+  "version": 1,
+  "entities": [
+    {
+      "name": "Pupil",
+      "title": "Pupil",
+      "fields": [
+        {
+          "name": "fullName",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "gender",
+          "type": "enum",
+          "values": [
+            "female",
+            "male"
+          ]
+        },
+        {
+          "name": "admissionNo",
+          "type": "text"
+        }
+      ],
+      "computed": [
+        {
+          "name": "attendancePercent",
+          "from": "Attendance",
+          "rule": "100 x (Attendance rows for this pupil with status = present) / (all Attendance rows for this pupil); empty if the pupil has no attendance rows"
+        },
+        {
+          "name": "averageScore",
+          "from": "Score",
+          "rule": "mean of Score.score over all Score rows for this pupil; empty if the pupil has no scores"
+        },
+        {
+          "name": "gradeBand",
+          "from": "Score",
+          "rule": "from averageScore: A = 70-100, B = 60-69, C = 50-59, D = 45-49, E = 40-44, F = 0-39; empty if the pupil has no scores"
+        },
+        {
+          "name": "subjectAverage",
+          "from": "Score",
+          "rule": "mean of Score.score for this pupil in one chosen subject; used by the pupil summary view"
+        }
+      ]
+    },
+    {
+      "name": "Subject",
+      "title": "Subject",
+      "fields": [
+        {
+          "name": "name",
+          "type": "text",
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "Attendance",
+      "title": "Attendance",
+      "fields": [
+        {
+          "name": "pupil",
+          "type": "ref",
+          "target": "Pupil",
+          "required": true
+        },
+        {
+          "name": "date",
+          "type": "date",
+          "required": true,
+          "default": "today"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "values": [
+            "present",
+            "absent"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "Score",
+      "title": "Score",
+      "fields": [
+        {
+          "name": "pupil",
+          "type": "ref",
+          "target": "Pupil",
+          "required": true
+        },
+        {
+          "name": "subject",
+          "type": "ref",
+          "target": "Subject",
+          "required": true
+        },
+        {
+          "name": "assessment",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "score",
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "max": 100
+        }
+      ]
+    }
+  ],
+  "relations": [
+    {
+      "from": "Attendance.pupil",
+      "to": "Pupil"
+    },
+    {
+      "from": "Score.pupil",
+      "to": "Pupil"
+    },
+    {
+      "from": "Score.subject",
+      "to": "Subject"
+    }
+  ],
+  "reports": [
+    {
+      "name": "classSummary",
+      "title": "Class summary",
+      "source": "Pupil",
+      "shows": "every pupil with their attendancePercent, averageScore and gradeBand",
+      "order": "averageScore, highest first"
+    },
+    {
+      "name": "attendanceSummary",
+      "title": "Attendance summary",
+      "source": "Attendance",
+      "filter": "date = selected date",
+      "totals": "number present; number absent"
+    }
+  ]
+};

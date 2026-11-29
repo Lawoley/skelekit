@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>ClassRegister</title>
+  <meta name="theme-color" content="#00A651">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../kit/shell.css">
+</head>
+<body>
+
+  <header class="app-header">
+    <span class="app-header__title">ClassRegister</span>
+    <span class="offline-indicator is-online" id="offlineIndicator">Online</span>
+  </header>
+
+  <main class="view" id="view"></main>
+
+  <nav class="tabbar">
+    <button class="tabbar__btn is-active" data-view="pupils">
+      <span class="tabbar__icon">🧑‍🎓</span>
+      <span>Pupils</span>
+    </button>
+    <button class="tabbar__btn" data-view="subjects">
+      <span class="tabbar__icon">📚</span>
+      <span>Subjects</span>
+    </button>
+    <button class="tabbar__btn" data-view="attendance">
+      <span class="tabbar__icon">✅</span>
+      <span>Attendance</span>
+    </button>
+    <button class="tabbar__btn" data-view="scores">
+      <span class="tabbar__icon">✏️</span>
+      <span>Scores</span>
+    </button>
+    <button class="tabbar__btn" data-view="summary">
+      <span class="tabbar__icon">🏆</span>
+      <span>Summary</span>
+    </button>
+  </nav>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

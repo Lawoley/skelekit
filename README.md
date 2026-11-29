@@ -1,0 +1,90 @@
+# SkeleKit
+
+SkeleKit is a schema-driven kit that raises offline-first record-keeping PWAs for low-end Android phones from a single Markdown schema file. There is no build step, no account and no server — every app runs from static files, and all data lives in IndexedDB on the device. Built for Kiroween 2026 (Skeleton Crew).
+
+## The two proof apps
+
+Both apps are raised from the same kit, from their own schema files, with no shared app code.
+
+**[GbeseBook](apps/gbesebook/)** — the market trader's credit ledger. Customers, credit and payment entries; balances computed from entries and never typed; the who-owes-me view; a daily summary; and a printable customer statement.
+
+**[ClassRegister](apps/classregister/)** — the rural teacher's register. Class roster, daily attendance with per-tap saving, scores with averages and grade bands computed at read time, and a class summary.
+
+## Run it
+
+From the repo root:
+
+```bash
+python3 -m http.server 8000
+```
+
+Then open:
+
+- http://localhost:8000/ — the showcase page
+- http://localhost:8000/apps/gbesebook/
+- http://localhost:8000/apps/classregister/
+
+Any static file server works. After first load, the apps keep working in airplane mode: the service worker serves the cached app shell and the records live in IndexedDB.
+
+## How it works
+
+- The schema file is the single source of truth: `schemas/*.schema.md` — one fenced YAML block per app, defining entities, fields, validation rules, computed fields and reports.
+- `kit/` holds the app-agnostic engine: `schema.js` (loader + validator), `db.js` (data-layer factory over IndexedDB/Dexie), `forms.js` (form + list generator), `reports.js` (report engine) and `shell.css` (the shared app shell).
+- Each app has hand-written wiring (`app.js`, `index.html`) plus a `generated/` folder produced from its schema.
+- Computed fields — a balance, an average, a grade band — are calculated at read time from stored records and never stored.
+
+## Reanimate
+
+The agent hook lives in `.kiro/hooks/` (definition `reanimate.json`, design `reanimate.md`). When a schema file is saved in the Kiro IDE, the affected app's `generated/` folder is regenerated from the new schema and a dated entry is appended to that app's `CHANGELOG.md`. Hand-written files are never touched.
+
+## Verify it yourself
+
+The balance invariant test (`apps/gbesebook/tests/balance-invariant.js`) performs 300 randomised operations — adds, edits, kind flips, deletes, re-saves — asserting after every operation that every customer's computed balance equals the sum of their entries, and that no stored row ever carries a balance field. It also attacks the validation layer (credit without item, zero and negative amounts must be rejected without touching the balance).
+
+In Node it needs an IndexedDB shim: install `fake-indexeddb` in a scratch copy (or with `node_modules` where Node can resolve it), then:
+
+```bash
+npm i -D fake-indexeddb
+node apps/gbesebook/tests/balance-invariant.js
+```
+
+In a browser it runs as-is. Expected output:
+
+```
+BALANCE INVARIANT: PASS — 300 operations, 1806 assertions, 0 mismatches
+```
+
+## Folder map
+
+```
+skelekit/
+├── .kiro/                      # specs, steering, hooks — never gitignored
+│   └── hooks/reanimate.json    # the Reanimate hook definition
+├── schemas/
+│   ├── gbesebook.schema.md
+│   └── classregister.schema.md
+├── kit/
+│   ├── schema.js               # schema loader + validator
+│   ├── db.js                   # data-layer factory (Dexie/IndexedDB)
+│   ├── forms.js                # form + list generator
+│   ├── reports.js              # report engine
+│   ├── shell.css               # shared app-shell styles
+│   └── vendor/dexie.mjs        # vendored Dexie (no CDN)
+├── apps/
+│   ├── gbesebook/              # proof app 1 — the credit ledger
+│   │   ├── index.html
+│   │   ├── app.js              # hand-written wiring
+│   │   ├── generated/          # schema.js, db.js, forms.js (generated)
+│   │   ├── manifest.webmanifest
+│   │   ├── sw.js
+│   │   ├── tests/balance-invariant.js
+│   │   └── CHANGELOG.md
+│   └── classregister/          # proof app 2 — same internal layout
+├── index.html                  # the showcase page
+├── LICENSE                     # MIT
+└── .gitignore
+```
+
+## Licence
+
+MIT — see [LICENSE](LICENSE).

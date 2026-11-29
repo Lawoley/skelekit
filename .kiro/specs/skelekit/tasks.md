@@ -28,9 +28,9 @@ Ordered so a working end-to-end slice exists as early as possible. Do not skip a
 
 ## Phase 5 — ClassRegister (second proof app)
 
-- [ ] **T13. ClassRegister generated layer.** `apps/classregister/generated/schema.js` mirroring `schemas/classregister.schema.md`, plus its generated `db.js` and forms.
-- [ ] **T14. ClassRegister wiring + PWA.** Roster, attendance marking, score entry, averages and grade bands views; manifest + service worker; airplane-mode check.
-- [ ] **T15. README.** Run instructions for both apps (one static-server command), what SkeleKit is, and the folder map. Verify from a fresh clone: both apps run from the README alone.
+- [x] **T13. ClassRegister generated layer.** `apps/classregister/generated/schema.js` mirroring `schemas/classregister.schema.md`, plus its generated `db.js` and forms.
+- [x] **T14. ClassRegister wiring + PWA.** Roster, attendance marking, score entry, averages and grade bands views; manifest + service worker; airplane-mode check.
+- [x] **T15. README.** Run instructions for both apps (one static-server command), what SkeleKit is, and the folder map. Verify from a fresh clone: both apps run from the README alone.
 
 ## Phase 6 — Prove it, then score it (ship discipline — never skipped)
 
