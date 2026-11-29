@@ -1,0 +1,1 @@
+# ClassRegister — Changelog

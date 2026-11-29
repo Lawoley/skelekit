@@ -1,0 +1,427 @@
+/**
+ * kit/db.js — data-layer factory
+ *
+ * export: createDb(schema) → accessor object
+ *
+ * Rules:
+ *  - One Dexie database per app: "skelekit-<schema.app>"
+ *  - One table per entity: ++id, createdAt, updatedAt + indexes on
+ *    every ref and date field.
+ *  - Each entity gets an accessor: add, update, remove, get, list,
+ *    withComputed.
+ *  - add / update validate against the schema before writing.
+ *    createdAt / updatedAt are managed here, never by callers.
+ *  - withComputed evaluates schema-defined computed fields from live
+ *    queries; computed values are NEVER stored.
+ *
+ * Dexie is loaded from the vendored local file — no CDN.
+ */
+import Dexie from './vendor/dexie.mjs';
+
+// ---------------------------------------------------------------------------
+// Field-level validation
+// ---------------------------------------------------------------------------
+
+/**
+ * Validate a plain record object against one entity's field definitions.
+ * Returns an array of human-readable failure strings.
+ * Pass `isUpdate = true` to skip "required" checks for fields absent from
+ * the patch (partial updates only touch what is provided).
+ */
+function validateRecord(fields, record, isUpdate = false) {
+  const failures = [];
+
+  for (const field of fields) {
+    const { name, type, required, values, target, min, max } = field;
+    const present = Object.prototype.hasOwnProperty.call(record, name);
+    const value = record[name];
+    const isEmpty = value === null || value === undefined || value === '';
+
+    // required check — skipped for absent patch keys on update
+    if (required && !isUpdate) {
+      if (isEmpty) {
+        failures.push(`"${name}" is required`);
+        continue; // no point doing further checks on an empty required field
+      }
+    }
+    if (required && isUpdate && present && isEmpty) {
+      failures.push(`"${name}" is required and cannot be cleared`);
+      continue;
+    }
+
+    // skip further checks if value is absent or empty (optional field)
+    if (isEmpty) continue;
+
+    switch (type) {
+      case 'number':
+      case 'money': {
+        const num = Number(value);
+        if (Number.isNaN(num)) {
+          failures.push(`"${name}" must be a number`);
+          break;
+        }
+        if (min !== undefined && num < min) {
+          failures.push(`"${name}" must be at least ${min}`);
+        }
+        if (max !== undefined && num > max) {
+          failures.push(`"${name}" must be at most ${max}`);
+        }
+        break;
+      }
+      case 'enum': {
+        if (Array.isArray(values) && !values.includes(value)) {
+          failures.push(`"${name}" must be one of: ${values.join(', ')}`);
+        }
+        break;
+      }
+      case 'ref': {
+        // ref values must be numeric ids (the caller is expected to pass the id)
+        const id = Number(value);
+        if (!Number.isInteger(id) || id < 1) {
+          failures.push(`"${name}" must be a valid record id (reference to ${target})`);
+        }
+        break;
+      }
+      case 'date': {
+        // Accept ISO-8601 date strings or Date objects
+        const d = value instanceof Date ? value : new Date(value);
+        if (Number.isNaN(d.getTime())) {
+          failures.push(`"${name}" must be a valid date`);
+        }
+        break;
+      }
+      case 'boolean': {
+        if (typeof value !== 'boolean' && value !== 'true' && value !== 'false') {
+          failures.push(`"${name}" must be true or false`);
+        }
+        break;
+      }
+      // text, phone — no structural constraints beyond presence
+      default:
+        break;
+    }
+  }
+
+  return failures;
+}
+
+// ---------------------------------------------------------------------------
+// Computed-field evaluator
+// ---------------------------------------------------------------------------
+
+/**
+ * Parse one computed field rule (a plain-English string from the schema) and
+ * evaluate it against the live Dexie tables.
+ *
+ * The rule strings follow a narrow set of patterns used in the two proof
+ * schemas. This evaluator understands those patterns; anything it cannot
+ * parse returns undefined (better silent than wrong).
+ *
+ * Supported patterns:
+ *   "sum of <Entity>.amount where <Entity>.<field> = this and
+ *      <Entity>.<otherField> = <value>, minus
+ *    sum of <Entity>.amount where ... and <Entity>.<otherField> = <value>"
+ *
+ *   "latest <Entity>.<field> where <Entity>.<refField> = this; ..."
+ *
+ *   "100 x (Attendance rows for this pupil with status = present) /
+ *           (all Attendance rows for this pupil); ..."
+ *
+ *   "mean of <Entity>.<field> over all <Entity> rows for this <refField>"
+ *
+ *   "from averageScore: A = 70-100, B = ..." (gradeBand — depends on
+ *    another computed field, evaluated after averageScore)
+ *
+ * @param {object} comp   — the computed definition from the schema
+ * @param {object} record — the host record (we need its id and computed peers)
+ * @param {object} tables — { EntityName: dexieTable, ... }
+ * @param {object} peers  — already-evaluated computed values for this record
+ */
+async function evalComputed(comp, record, tables, peers) {
+  const rule = (comp.rule || '').trim();
+  const fromEntity = comp.from;         // e.g. "Entry", "Score", "Attendance"
+  const table = tables[fromEntity];
+  if (!table) return undefined;
+
+  // ----- gradeBand: derived from averageScore, no DB query needed ----------
+  if (/^from averageScore:/i.test(rule)) {
+    const avg = peers['averageScore'];
+    if (avg === undefined || avg === null) return undefined;
+    if (avg >= 70) return 'A';
+    if (avg >= 60) return 'B';
+    if (avg >= 50) return 'C';
+    if (avg >= 45) return 'D';
+    if (avg >= 40) return 'E';
+    return 'F';
+  }
+
+  // ----- attendance percent -------------------------------------------------
+  // "100 x (... rows ... with status = present) / (all ... rows ...)"
+  if (/^100\s*x\s*\(/i.test(rule)) {
+    // Find the ref field name that links back to this entity's record
+    // The rule mentions "for this pupil" — we find the ref field on the from-table
+    // by convention: first ref field whose target matches the host entity.
+    // We detect the host entity by looking at record._entityName (set by list()).
+    const refField = findRefFieldForRecord(record, fromEntity, tables);
+    if (!refField) return undefined;
+    const id = record.id;
+    const all = await table.where(refField).equals(id).toArray();
+    if (all.length === 0) return undefined;
+    // Extract the status value name: "status = present"
+    const statusMatch = rule.match(/with\s+(\w+)\s*=\s*(\w+)/i);
+    if (!statusMatch) return undefined;
+    const [, statusField, statusVal] = statusMatch;
+    const presentCount = all.filter(r => r[statusField] === statusVal).length;
+    return Math.round((presentCount / all.length) * 100);
+  }
+
+  // ----- mean of <Entity>.<field> over all rows for this record ------------
+  // "mean of Score.score over all Score rows for this pupil"
+  if (/^mean of /i.test(rule)) {
+    const meanMatch = rule.match(/^mean of \w+\.(\w+)/i);
+    if (!meanMatch) return undefined;
+    const valueField = meanMatch[1];
+    const refField = findRefFieldForRecord(record, fromEntity, tables);
+    if (!refField) return undefined;
+    const rows = await table.where(refField).equals(record.id).toArray();
+    if (rows.length === 0) return undefined;
+    const nums = rows.map(r => Number(r[valueField])).filter(n => !Number.isNaN(n));
+    if (nums.length === 0) return undefined;
+    return Math.round((nums.reduce((a, b) => a + b, 0) / nums.length) * 100) / 100;
+  }
+
+  // ----- latest <Entity>.<field> where <Entity>.<ref> = this ---------------
+  if (/^latest /i.test(rule)) {
+    const latestMatch = rule.match(/^latest \w+\.(\w+)/i);
+    if (!latestMatch) return undefined;
+    const dateField = latestMatch[1];
+    const refField = findRefFieldForRecord(record, fromEntity, tables);
+    if (!refField) return undefined;
+    const rows = await table.where(refField).equals(record.id).toArray();
+    if (rows.length === 0) return undefined;
+    const dates = rows
+      .map(r => r[dateField])
+      .filter(Boolean)
+      .map(d => (d instanceof Date ? d : new Date(d)))
+      .filter(d => !Number.isNaN(d.getTime()));
+    if (dates.length === 0) return undefined;
+    return dates.reduce((a, b) => (a > b ? a : b));
+  }
+
+  // ----- sum ... minus sum (balance) ----------------------------------------
+  // "sum of Entry.amount where Entry.customer = this and Entry.kind = credit,
+  //  minus sum of Entry.amount where ... and Entry.kind = payment"
+  if (/^sum of /i.test(rule)) {
+    const refField = findRefFieldForRecord(record, fromEntity, tables);
+    if (!refField) return undefined;
+    const rows = await table.where(refField).equals(record.id).toArray();
+
+    // Find the field being summed
+    const sumFieldMatch = rule.match(/^sum of \w+\.(\w+)/i);
+    if (!sumFieldMatch) return undefined;
+    const sumField = sumFieldMatch[1];
+
+    // Split on ", minus " to get two halves
+    const halves = rule.split(/,\s*minus\s+sum of [^,]+/i);
+    if (halves.length < 2) {
+      // No "minus" clause — simple sum with the first filter
+      const filter = extractAndFilter(rule);
+      const total = rows
+        .filter(r => matchesFilters(r, filter, record.id, refField))
+        .reduce((a, r) => a + Number(r[sumField] || 0), 0);
+      return total;
+    }
+
+    // Extract filter values from the two "... and Entity.field = value" clauses
+    const creditFilter = extractAndFilter(halves[0]);
+    // The minus half: reconstruct enough context
+    const minusPart = rule.match(/minus sum of .+?where(.+)$/i);
+    const paymentFilter = minusPart ? extractAndFilter('where' + minusPart[1]) : {};
+
+    const creditTotal = rows
+      .filter(r => matchesFilters(r, creditFilter, record.id, refField))
+      .reduce((a, r) => a + Number(r[sumField] || 0), 0);
+    const paymentTotal = rows
+      .filter(r => matchesFilters(r, paymentFilter, record.id, refField))
+      .reduce((a, r) => a + Number(r[sumField] || 0), 0);
+
+    return creditTotal - paymentTotal;
+  }
+
+  return undefined;
+}
+
+/**
+ * Extract "field = value" constraints from a rule fragment.
+ * Returns { fieldName: expectedValue, ... } for each "and Entity.field = val".
+ * Ignores "... = this" constraints (those are the ref-field join, handled separately).
+ */
+function extractAndFilter(ruleFragment) {
+  const filters = {};
+  // Match: Entity.field = value  (but not "= this")
+  const matches = ruleFragment.matchAll(/\w+\.(\w+)\s*=\s*(?!this\b)(\w+)/g);
+  for (const m of matches) {
+    filters[m[1]] = m[2];
+  }
+  return filters;
+}
+
+/**
+ * Test whether a row matches all filter constraints.
+ */
+function matchesFilters(row, filters) {
+  for (const [field, value] of Object.entries(filters)) {
+    if (String(row[field]) !== String(value)) return false;
+  }
+  return true;
+}
+
+/**
+ * Given a record (host), find the field name on `fromEntity`'s table rows
+ * that acts as the foreign-key back to the host record.
+ *
+ * Strategy: look at the rows already in the table and find a field whose
+ * name appears in the schema as a ref pointing to the host entity.
+ * We use `tables._schema` (attached by createDb) to look this up.
+ */
+function findRefFieldForRecord(record, fromEntity, tables) {
+  const entityName = record._entityName;
+  if (!entityName) return null;
+  const fromSchema = tables._entitySchemas && tables._entitySchemas[fromEntity];
+  if (!fromSchema) return null;
+  for (const field of fromSchema.fields || []) {
+    if (field.type === 'ref' && field.target === entityName) {
+      return field.name;
+    }
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// createDb
+// ---------------------------------------------------------------------------
+
+/**
+ * Build a Dexie database from a parsed schema object and return an accessor
+ * object with one property per entity.
+ *
+ * @param {object} schema — parsed schema (from parseSchema)
+ * @returns {object} — { [EntityName]: accessor, _dexie: Dexie instance }
+ */
+export function createDb(schema) {
+  const dbName = `skelekit-${schema.app}`;
+  const db = new Dexie(dbName);
+
+  // Build Dexie store definition: one entry per entity
+  const stores = {};
+  for (const entity of schema.entities) {
+    // Always index: ++id, createdAt, updatedAt
+    // Additionally index every ref and date field
+    const extraIndexes = (entity.fields || [])
+      .filter(f => f.type === 'ref' || f.type === 'date')
+      .map(f => f.name);
+    const storeDef = ['++id', 'createdAt', 'updatedAt', ...extraIndexes].join(', ');
+    stores[entity.name] = storeDef;
+  }
+  db.version(1).stores(stores);
+
+  // Build a lookup: entityName → entity schema definition
+  const entitySchemas = {};
+  for (const entity of schema.entities) {
+    entitySchemas[entity.name] = entity;
+  }
+
+  // tables object shared by all computed evaluators
+  const tables = { _entitySchemas: entitySchemas };
+  for (const entity of schema.entities) {
+    tables[entity.name] = db[entity.name];
+  }
+
+  // Build the accessor object
+  const accessor = { _dexie: db };
+
+  for (const entity of schema.entities) {
+    const entityName = entity.name;
+    const fields = entity.fields || [];
+    const computedDefs = entity.computed || [];
+    const table = db[entityName];
+
+    // ---- withComputed -------------------------------------------------------
+    async function withComputed(record, _entityName = entityName, _computedDefs = computedDefs) {
+      // Attach _entityName so findRefFieldForRecord can work
+      const annotated = { ...record, _entityName };
+      const computed = {};
+      for (const comp of _computedDefs) {
+        computed[comp.name] = await evalComputed(comp, annotated, tables, computed);
+      }
+      // Return a clean copy without internal _entityName
+      const { _entityName: _ignored, ...clean } = annotated;
+      return { ...clean, ...computed };
+    }
+
+    // ---- add ----------------------------------------------------------------
+    async function add(record, _entityName = entityName, _fields = fields, _table = table) {
+      const failures = validateRecord(_fields, record, false);
+      if (failures.length > 0) {
+        return Promise.reject(failures);
+      }
+      const now = new Date().toISOString();
+      const toStore = { ...record, createdAt: now, updatedAt: now };
+      // Strip any computed or internal keys callers might accidentally pass
+      delete toStore._entityName;
+      const id = await _table.add(toStore);
+      return id;
+    }
+
+    // ---- update -------------------------------------------------------------
+    async function update(id, patch, _entityName = entityName, _fields = fields, _table = table) {
+      const failures = validateRecord(_fields, patch, true);
+      if (failures.length > 0) {
+        return Promise.reject(failures);
+      }
+      const now = new Date().toISOString();
+      const toPatch = { ...patch, updatedAt: now };
+      delete toPatch._entityName;
+      delete toPatch.createdAt; // callers must not overwrite createdAt
+      await _table.update(id, toPatch);
+      return id;
+    }
+
+    // ---- remove -------------------------------------------------------------
+    async function remove(id, _table = table) {
+      await _table.delete(id);
+    }
+
+    // ---- get ----------------------------------------------------------------
+    async function get(id, _table = table) {
+      const record = await _table.get(id);
+      return record ?? null;
+    }
+
+    // ---- list ---------------------------------------------------------------
+    async function list(filter, _table = table) {
+      let collection = _table.orderBy('createdAt').reverse();
+      if (filter) {
+        collection = collection.filter(record => {
+          for (const [key, val] of Object.entries(filter)) {
+            if (record[key] !== val) return false;
+          }
+          return true;
+        });
+      }
+      return collection.toArray();
+    }
+
+    // Bind the entity-specific closures
+    accessor[entityName] = {
+      add:          (record)        => add(record, entityName, fields, table),
+      update:       (id, patch)     => update(id, patch, entityName, fields, table),
+      remove:       (id)            => remove(id, table),
+      get:          (id)            => get(id, table),
+      list:         (filter)        => list(filter, table),
+      withComputed: (record)        => withComputed(record, entityName, computedDefs),
+    };
+  }
+
+  return accessor;
+}
