@@ -24,7 +24,7 @@ Ordered so a working end-to-end slice exists as early as possible. Do not skip a
 
 ## Phase 4 — Reanimate hook
 
-- [ ] **T12. Reanimate hook live.** Create the hook per `.kiro/hooks/reanimate.md`. Verify: edit `schemas/gbesebook.schema.md` (add a harmless field), save, watch `apps/gbesebook/generated/` regenerate and `CHANGELOG.md` gain an entry. Then remove the test field and regenerate back.
+- [x] **T12. Reanimate hook live.** Create the hook per `.kiro/hooks/reanimate.md`. Verify: edit `schemas/gbesebook.schema.md` (add a harmless field), save, watch `apps/gbesebook/generated/` regenerate and `CHANGELOG.md` gain an entry. Then remove the test field and regenerate back.
 
 ## Phase 5 — ClassRegister (second proof app)
 
