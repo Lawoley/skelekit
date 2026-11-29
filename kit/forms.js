@@ -447,7 +447,7 @@ export function createFormEngine(db) {
    *                                            enriched record, returns Element|string
    */
   function renderList(schema, entityName, options = {}) {
-    const { onEdit = null, renderItem = null } = options;
+    const { onEdit = null, renderItem = null, filter = null } = options;
 
     const entityMap = {};
     for (const e of (schema.entities || [])) entityMap[e.name] = e;
@@ -465,7 +465,7 @@ export function createFormEngine(db) {
       container.innerHTML = '';
       let records;
       try {
-        records = await db[entityName].list();
+        records = await db[entityName].list(filter);
       } catch (err) {
         const errEl = document.createElement('p');
         errEl.style.color = '#c0392b';

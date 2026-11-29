@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SkeleKit — offline-first apps from a schema</title>
+  <meta name="description" content="A skeleton kit that raises offline-first record-keeping apps from a single schema file.">
+  <link rel="stylesheet" href="kit/shell.css">
+  <style>
+    /* -----------------------------------------------------------------------
+       Showcase-only layout — uses the same :root tokens as kit/shell.css
+    ----------------------------------------------------------------------- */
+
+    /* Override body padding: no tab bar on the showcase page */
+    body {
+      padding-bottom: 0;
+    }
+
+    .sc-hero {
+      background: var(--color-bg);
+      padding: 60px var(--space-4) 48px;
+      text-align: center;
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .sc-wordmark {
+      font-size: 2.6rem;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      color: var(--color-text);
+      line-height: 1;
+      margin-bottom: var(--space-3);
+    }
+
+    .sc-wordmark span {
+      color: var(--color-accent);
+    }
+
+    .sc-tagline {
+      font-size: 1.1rem;
+      color: var(--color-text-secondary);
+      max-width: 520px;
+      margin: 0 auto var(--space-6);
+      line-height: 1.5;
+    }
+
+    .sc-facts {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: var(--space-2) var(--space-5);
+      font-size: 0.85rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--color-accent-dark);
+    }
+
+    .sc-facts span::before {
+      content: '·';
+      margin-right: var(--space-2);
+      color: var(--color-border);
+    }
+    .sc-facts span:first-child::before { content: none; }
+
+    /* Sections */
+    .sc-section {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 48px var(--space-4);
+    }
+
+    .sc-section + .sc-section {
+      border-top: 1px solid var(--color-border-subtle);
+    }
+
+    .sc-section-label {
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--color-accent);
+      margin-bottom: var(--space-2);
+    }
+
+    .sc-section h2 {
+      font-size: 1.5rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--color-text);
+      margin-bottom: var(--space-4);
+    }
+
+    .sc-section p {
+      color: var(--color-text-secondary);
+      line-height: 1.65;
+      max-width: 600px;
+    }
+
+    /* Code panel */
+    .sc-code {
+      background: var(--color-text);
+      color: #E2DDD5;
+      border-radius: var(--radius-lg);
+      padding: var(--space-5) var(--space-5);
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      line-height: 1.65;
+      overflow-x: auto;
+      box-shadow: var(--shadow-3);
+      margin-top: var(--space-5);
+    }
+
+    .sc-code .hl-key   { color: #A8E6C0; }  /* accent tint — keys */
+    .sc-code .hl-val   { color: #FAF8F3; }  /* bone — string values */
+    .sc-code .hl-rule  { color: #F5C07A; }  /* amber — rule text */
+    .sc-code .hl-cmt   { color: #6B8C7A; }  /* muted — comments */
+
+    /* App cards */
+    .sc-app-cards {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: var(--space-5);
+      margin-top: var(--space-5);
+    }
+
+    @media (max-width: 520px) {
+      .sc-app-cards { grid-template-columns: 1fr; }
+    }
+
+    .sc-app-card {
+      display: block;
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-lg);
+      padding: var(--space-5);
+      text-decoration: none;
+      box-shadow: var(--shadow-1);
+      transition: box-shadow var(--transition-fast), border-color var(--transition-fast),
+                  transform var(--transition-fast);
+    }
+
+    .sc-app-card:hover {
+      box-shadow: var(--shadow-3);
+      border-color: var(--color-accent);
+      transform: translateY(-2px);
+      color: inherit;
+    }
+
+    .sc-app-card__icon {
+      font-size: 2rem;
+      line-height: 1;
+      margin-bottom: var(--space-3);
+    }
+
+    .sc-app-card__title {
+      font-size: 1.1rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--color-text);
+      margin-bottom: var(--space-2);
+    }
+
+    .sc-app-card__desc {
+      font-size: 0.88rem;
+      color: var(--color-text-secondary);
+      line-height: 1.5;
+    }
+
+    .sc-app-card__open {
+      display: inline-block;
+      margin-top: var(--space-3);
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--color-accent);
+      letter-spacing: 0.03em;
+    }
+
+    /* Footer */
+    .sc-footer {
+      border-top: 1px solid var(--color-border);
+      padding: var(--space-6) var(--space-4);
+      text-align: center;
+      font-size: 0.85rem;
+      color: var(--color-text-disabled);
+    }
+
+    .sc-footer strong {
+      color: var(--color-text-secondary);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ======= HERO ======= -->
+  <section class="sc-hero">
+    <div class="sc-wordmark">Skele<span>Kit</span></div>
+    <p class="sc-tagline">
+      A skeleton kit that raises offline-first record-keeping apps from a single schema file.
+    </p>
+    <div class="sc-facts">
+      <span>No build step</span>
+      <span>No accounts</span>
+      <span>Works in airplane mode</span>
+      <span>MIT licensed</span>
+    </div>
+  </section>
+
+  <!-- ======= PANEL 1: One schema file ======= -->
+  <section class="sc-section">
+    <div class="sc-section-label">How it works</div>
+    <h2>One schema file</h2>
+    <p>
+      Every entity, field, validation rule, computed value and report definition
+      lives in a single Markdown file. The kit reads it; the apps are generated
+      from it. If the schema changes, the generated layer is rebuilt — data layer,
+      forms, validators — and the change is logged to the app's changelog.
+    </p>
+    <pre class="sc-code"><code><span class="hl-cmt"># schemas/gbesebook.schema.md (excerpt)</span>
+
+<span class="hl-key">entities:</span>
+  - <span class="hl-key">name:</span> <span class="hl-val">Customer</span>
+    <span class="hl-key">fields:</span>
+      - { <span class="hl-key">name:</span> <span class="hl-val">fullName</span>, <span class="hl-key">type:</span> <span class="hl-val">text</span>, <span class="hl-key">required:</span> <span class="hl-val">true</span> }
+      - { <span class="hl-key">name:</span> <span class="hl-val">phone</span>,    <span class="hl-key">type:</span> <span class="hl-val">phone</span> }
+      - { <span class="hl-key">name:</span> <span class="hl-val">notes</span>,    <span class="hl-key">type:</span> <span class="hl-val">text</span> }
+    <span class="hl-key">computed:</span>
+      - <span class="hl-key">name:</span> <span class="hl-val">balance</span>
+        <span class="hl-key">from:</span> <span class="hl-val">Entry</span>
+        <span class="hl-key">rule:</span> <span class="hl-rule">"sum of Entry.amount where Entry.kind = credit,
+               minus sum where Entry.kind = payment"</span></code></pre>
+  </section>
+
+  <!-- ======= PANEL 2: Two working apps ======= -->
+  <section class="sc-section">
+    <div class="sc-section-label">Proof of concept</div>
+    <h2>Two working apps</h2>
+    <p>
+      Both apps run entirely in the browser with no server, no account and no
+      network. All records live in IndexedDB. Computed values — balances, averages,
+      grade bands — are derived at read time from stored records; they are never
+      typed in or stored.
+    </p>
+    <div class="sc-app-cards">
+      <a class="sc-app-card" href="apps/gbesebook/">
+        <div class="sc-app-card__icon">₦</div>
+        <div class="sc-app-card__title">GbeseBook</div>
+        <div class="sc-app-card__desc">
+          The market trader's credit ledger: who owes what, computed from every
+          entry, never typed. Credit sales, part-payments, the defaulter view,
+          and a printable customer statement.
+        </div>
+        <span class="sc-app-card__open">Open app →</span>
+      </a>
+      <a class="sc-app-card" href="apps/classregister/">
+        <div class="sc-app-card__icon">📋</div>
+        <div class="sc-app-card__title">ClassRegister</div>
+        <div class="sc-app-card__desc">
+          The rural teacher's register: class roster, daily attendance, and
+          continuous-assessment scores. Averages and grade bands are computed
+          at read time from the stored scores.
+        </div>
+        <span class="sc-app-card__open">Open app →</span>
+      </a>
+    </div>
+  </section>
+
+  <!-- ======= PANEL 3: Reanimate ======= -->
+  <section class="sc-section">
+    <div class="sc-section-label">The agent hook</div>
+    <h2>Reanimate</h2>
+    <p>
+      An agent hook in <code>/.kiro</code>: save a schema file and the affected
+      app's generated layer is rebuilt from it — data layer, forms and validators —
+      with the change logged to the app's changelog. The two apps never share code
+      directly; everything reusable lives in the kit.
+    </p>
+  </section>
+
+  <!-- ======= FOOTER ======= -->
+  <footer class="sc-footer">
+    Built with <strong>Kiro</strong> for <strong>Kiroween 2026</strong> &middot; Skeleton Crew
+  </footer>
+
+</body>
+</html>

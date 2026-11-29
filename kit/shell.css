@@ -1,52 +1,87 @@
 /*
- * kit/shell.css — shared app-shell stylesheet
+ * kit/shell.css — SkeleKit shared app-shell stylesheet
  *
+ * Identity: bone-white surfaces, deep ink text, single emerald-green accent.
  * Offline-first, app-agnostic. No external assets, no webfonts, no images.
- * Designed for low-end Android: big touch targets, readable contrast,
- * no animation that blocks input.
+ * Low-end Android: 48 px+ touch targets, readable contrast, no blocking animation.
  */
 
 /* =========================================================================
-   CUSTOM PROPERTIES — palette, spacing, radii, shadows
+   CUSTOM PROPERTIES
    ========================================================================= */
 
 :root {
-  /* --- Primary palette: deep ledger-green --------------------------------- */
-  --color-primary:        #1a5c3a;   /* deep forest green — ledger / register */
-  --color-primary-dark:   #0f3d26;   /* pressed state                         */
-  --color-primary-light:  #e8f5ee;   /* tinted backgrounds, active tab fill   */
-  --color-primary-text:   #ffffff;   /* text on primary surfaces              */
+  /* ------------------------------------------------------------------ */
+  /* Surfaces                                                             */
+  /* ------------------------------------------------------------------ */
+  --color-bg:              #FAF8F3;   /* bone-white — app background          */
+  --color-surface:         #FFFDF9;   /* near-white — cards, forms            */
+  --color-surface-raised:  #FFFDF9;   /* elevated cards (shadow lifts them)   */
+  --color-border:          #E2DDD5;   /* warm grey rule                       */
+  --color-border-subtle:   #EDE9E2;   /* very faint divider                   */
 
-  /* --- Surface & background (warm paper) ---------------------------------- */
-  --color-bg:             #f7f4ef;   /* warm off-white — aged paper           */
-  --color-surface:        #ffffff;   /* cards, forms, reports                 */
-  --color-surface-raised: #ffffff;   /* elevated cards (same value, shadow does the work) */
-  --color-border:         #d6cfc4;   /* muted warm rule line                  */
-  --color-border-focus:   #1a5c3a;   /* focus ring — primary green            */
+  /* ------------------------------------------------------------------ */
+  /* Text — deep ink family                                               */
+  /* ------------------------------------------------------------------ */
+  --color-text:            #191C1E;   /* primary ink                          */
+  --color-text-secondary:  #585350;   /* muted secondary                      */
+  --color-text-disabled:   #A09C96;   /* placeholder, disabled                */
 
-  /* --- Ink text ----------------------------------------------------------- */
-  --color-text:           #1c1a17;   /* primary text — near-black ink         */
-  --color-text-secondary: #5a5450;   /* secondary / muted labels              */
-  --color-text-disabled:  #9e9890;   /* placeholder, disabled                 */
+  /* ------------------------------------------------------------------ */
+  /* Accent — ONE vivid emerald (brand only, never decoration)           */
+  /* ------------------------------------------------------------------ */
+  --color-accent:          #00A651;   /* emerald green — SkeleKit brand       */
+  --color-accent-dark:     #007A3D;   /* hover / pressed                      */
+  --color-accent-deeper:   #005C2E;   /* active / very pressed                */
+  --color-accent-tint:     #E6F7EE;   /* tinted bg — active tab, chips, rings */
+  --color-accent-text:     #FFFFFF;   /* text on accent surfaces              */
 
-  /* --- Semantic states ---------------------------------------------------- */
-  --color-online:         #217a3c;   /* green dot / online indicator          */
-  --color-offline:        #b06000;   /* amber — offline state                 */
-  --color-offline-bg:     #fff7e6;   /* amber tinted background               */
-  --color-danger:         #c0392b;   /* debt / delete / error red             */
-  --color-danger-bg:      #fdecea;   /* red tinted background                 */
-  --color-danger-dark:    #922b21;   /* pressed danger                        */
+  /* ------------------------------------------------------------------ */
+  /* Functional semantics — amber offline / ageing, red danger / debt    */
+  /* ------------------------------------------------------------------ */
+  --color-offline:         #9A5700;   /* amber text — offline pill            */
+  --color-offline-bg:      #FFF3E0;   /* amber tinted bg                      */
+  --color-offline-border:  #F5C07A;   /* amber border                         */
 
-  /* --- Spacing scale (4-pt grid) ----------------------------------------- */
+  --color-warn:            #A05000;   /* warning / ageing amber text          */
+  --color-warn-bg:         #FFF3E0;   /* amber tinted bg                      */
+  --color-warn-border:     #F5C07A;
+
+  --color-danger:          #C0392B;   /* debt / delete / error red            */
+  --color-danger-dark:     #922B21;   /* pressed danger                       */
+  --color-danger-bg:       #FDECEA;   /* red tinted bg                        */
+  --color-danger-border:   #E8A39E;
+
+  /* ------------------------------------------------------------------ */
+  /* Header                                                               */
+  /* ------------------------------------------------------------------ */
+  --color-header-bg:       #FFFDF9;   /* bone surface header                  */
+  --color-header-text:     #191C1E;   /* ink title                            */
+  --color-header-border:   #E2DDD5;   /* thin rule beneath header             */
+  --color-header-accent:   #00A651;   /* accent underline on header           */
+
+  /* ------------------------------------------------------------------ */
+  /* Shadows — warm-tinted, layered                                      */
+  /* ------------------------------------------------------------------ */
+  --shadow-1: 0 1px 3px rgba(25,20,10,.07), 0 1px 2px rgba(25,20,10,.05);
+  --shadow-2: 0 4px 14px rgba(25,20,10,.09), 0 2px 4px rgba(25,20,10,.06);
+  --shadow-3: 0 8px 24px rgba(25,20,10,.12), 0 3px 6px rgba(25,20,10,.07);
+
+  /* ------------------------------------------------------------------ */
+  /* Spacing (4-pt grid)                                                  */
+  /* ------------------------------------------------------------------ */
   --space-1:  4px;
   --space-2:  8px;
   --space-3: 12px;
   --space-4: 16px;
   --space-5: 20px;
   --space-6: 24px;
+  --space-7: 28px;
   --space-8: 32px;
 
-  /* --- Typography --------------------------------------------------------- */
+  /* ------------------------------------------------------------------ */
+  /* Typography                                                           */
+  /* ------------------------------------------------------------------ */
   --font-stack: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
                 Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue",
                 Arial, sans-serif;
@@ -54,23 +89,36 @@
   --font-size-base: 16px;
   --line-height: 1.55;
 
-  /* --- Radii -------------------------------------------------------------- */
-  --radius-sm:  4px;
-  --radius-md:  8px;
-  --radius-lg: 12px;
+  /* ------------------------------------------------------------------ */
+  /* Radii                                                                */
+  /* ------------------------------------------------------------------ */
+  --radius-sm:   4px;
+  --radius-md:   8px;
+  --radius-lg:  14px;
+  --radius-xl:  20px;
+  --radius-pill: 999px;
 
-  /* --- Shadows (layered surfaces) ---------------------------------------- */
-  --shadow-1: 0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.06);
-  --shadow-2: 0 4px 12px rgba(0,0,0,.10), 0 2px 4px rgba(0,0,0,.07);
+  /* ------------------------------------------------------------------ */
+  /* Touch & layout                                                       */
+  /* ------------------------------------------------------------------ */
+  --touch-min:      48px;
+  --tabbar-height:  56px;
 
-  /* --- Touch target minimum ---------------------------------------------- */
-  --touch-min: 48px;
-
-  /* --- Tab bar height ----------------------------------------------------- */
-  --tabbar-height: 56px;
-
-  /* --- Transitions -------------------------------------------------------- */
+  /* ------------------------------------------------------------------ */
+  /* Transitions                                                          */
+  /* ------------------------------------------------------------------ */
   --transition-fast: 120ms ease;
+  --transition-med:  200ms ease;
+
+  /* ------------------------------------------------------------------ */
+  /* Legacy aliases — keep existing consumers working unchanged          */
+  /* ------------------------------------------------------------------ */
+  --color-primary:        var(--color-accent);
+  --color-primary-dark:   var(--color-accent-dark);
+  --color-primary-light:  var(--color-accent-tint);
+  --color-primary-text:   var(--color-accent-text);
+  --color-border-focus:   var(--color-accent);
+  --color-online:         var(--color-accent);
 }
 
 /* =========================================================================
@@ -97,53 +145,59 @@ body {
   line-height: var(--line-height);
   color: var(--color-text);
   background: var(--color-bg);
-  /* Reserve space at the bottom for the sticky tab bar */
   padding-bottom: calc(var(--tabbar-height) + var(--space-4));
   min-height: 100dvh;
+  /* Prevent overscroll glow revealing white behind bone bg */
+  overscroll-behavior-y: none;
 }
 
+/* Stronger heading hierarchy */
 h1, h2, h3, h4 {
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
   color: var(--color-text);
 }
 
-h1 { font-size: 1.4rem; }
+h1 { font-size: 1.5rem; }
 h2 { font-size: 1.2rem; }
-h3 { font-size: 1.05rem; }
+h3 { font-size: 1.0rem; }
+h4 { font-size: 0.9rem;  text-transform: uppercase; letter-spacing: 0.05em; }
 
 a {
-  color: var(--color-primary);
+  color: var(--color-accent);
   text-decoration: underline;
+  text-underline-offset: 2px;
 }
-a:hover { color: var(--color-primary-dark); }
+a:hover { color: var(--color-accent-dark); }
 
 p + p { margin-top: var(--space-3); }
 
 /* =========================================================================
-   APP HEADER
+   APP HEADER — bone surface, ink title, accent underline
    ========================================================================= */
 
 .app-header {
   position: sticky;
   top: 0;
   z-index: 100;
-  background: var(--color-primary);
-  color: var(--color-primary-text);
+  background: var(--color-header-bg);
+  color: var(--color-header-text);
   padding: var(--space-3) var(--space-4);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
   min-height: var(--touch-min);
-  box-shadow: var(--shadow-2);
+  border-bottom: 2px solid var(--color-header-accent);
+  box-shadow: var(--shadow-1);
 }
 
 .app-header__title {
-  font-size: 1.1rem;
+  font-size: 1.15rem;
   font-weight: 700;
-  letter-spacing: 0.01em;
-  color: var(--color-primary-text);
+  letter-spacing: -0.01em;
+  color: var(--color-header-text);
 }
 
 /* =========================================================================
@@ -154,18 +208,18 @@ p + p { margin-top: var(--space-3); }
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 600;
   padding: var(--space-1) var(--space-3);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   white-space: nowrap;
   transition: background var(--transition-fast), color var(--transition-fast);
 }
 
-/* Online state — green dot */
+/* Online — accent green dot */
 .offline-indicator.is-online {
-  background: rgba(255,255,255,.15);
-  color: var(--color-primary-text);
+  background: var(--color-accent-tint);
+  color: var(--color-accent-dark);
 }
 .offline-indicator.is-online::before {
   content: '';
@@ -173,14 +227,15 @@ p + p { margin-top: var(--space-3); }
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #6dd99a;
+  background: var(--color-accent);
   flex-shrink: 0;
 }
 
-/* Offline state — amber */
+/* Offline — amber pill */
 .offline-indicator.is-offline {
   background: var(--color-offline-bg);
   color: var(--color-offline);
+  border: 1px solid var(--color-offline-border);
 }
 .offline-indicator.is-offline::before {
   content: '';
@@ -193,7 +248,7 @@ p + p { margin-top: var(--space-3); }
 }
 
 /* =========================================================================
-   TAB BAR — sticky bottom
+   TAB BAR — bone surface, ink labels, accent active
    ========================================================================= */
 
 .tabbar {
@@ -206,9 +261,8 @@ p + p { margin-top: var(--space-3); }
   align-items: stretch;
   background: var(--color-surface);
   border-top: 1px solid var(--color-border);
-  box-shadow: 0 -2px 8px rgba(0,0,0,.07);
+  box-shadow: 0 -2px 10px rgba(25,20,10,.07);
   min-height: var(--tabbar-height);
-  /* safe area for notched devices */
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
@@ -224,7 +278,7 @@ p + p { margin-top: var(--space-3); }
   min-width: 0;
   font-size: 0.72rem;
   font-weight: 600;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--color-text-secondary);
   background: none;
@@ -236,15 +290,15 @@ p + p { margin-top: var(--space-3); }
 
 .tabbar__btn:hover,
 .tabbar__btn:focus-visible {
-  color: var(--color-primary);
-  background: var(--color-primary-light);
+  color: var(--color-accent);
+  background: var(--color-accent-tint);
   outline: none;
 }
 
 .tabbar__btn.is-active {
-  color: var(--color-primary);
-  border-top: 3px solid var(--color-primary);
-  background: var(--color-primary-light);
+  color: var(--color-accent);
+  background: var(--color-accent-tint);
+  border-top: 3px solid var(--color-accent);
 }
 
 .tabbar__icon {
@@ -262,7 +316,6 @@ p + p { margin-top: var(--space-3); }
   padding: var(--space-5) var(--space-4);
 }
 
-/* View enter transition — short fade-in, respects reduced-motion */
 .view-enter {
   animation: view-fade-in 140ms ease both;
 }
@@ -290,66 +343,64 @@ p + p { margin-top: var(--space-3); }
   font-weight: 600;
   line-height: 1.2;
   border-radius: var(--radius-md);
-  border: 2px solid transparent;
+  border: 2px solid var(--color-border);
   cursor: pointer;
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
+  background: var(--color-surface);
+  color: var(--color-text);
   transition: background var(--transition-fast), color var(--transition-fast),
               border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
 .btn:focus-visible {
-  outline: 3px solid var(--color-border-focus);
+  outline: 3px solid var(--color-accent);
   outline-offset: 2px;
 }
 
 .btn:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: not-allowed;
   pointer-events: none;
 }
 
-/* Default / secondary */
-.btn {
-  background: var(--color-surface);
-  color: var(--color-text);
-  border-color: var(--color-border);
-}
 .btn:hover:not(:disabled) {
-  background: var(--color-primary-light);
-  border-color: var(--color-primary);
-  color: var(--color-primary);
+  background: var(--color-accent-tint);
+  border-color: var(--color-accent);
+  color: var(--color-accent-dark);
 }
 
-/* Primary */
+/* Primary — emerald fill */
 .btn-primary {
-  background: var(--color-primary);
-  color: var(--color-primary-text);
-  border-color: var(--color-primary);
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+  border-color: var(--color-accent);
 }
 .btn-primary:hover:not(:disabled) {
-  background: var(--color-primary-dark);
-  border-color: var(--color-primary-dark);
-  color: var(--color-primary-text);
+  background: var(--color-accent-dark);
+  border-color: var(--color-accent-dark);
+  color: var(--color-accent-text);
 }
 .btn-primary:active:not(:disabled) {
-  background: var(--color-primary-dark);
+  background: var(--color-accent-deeper);
+  border-color: var(--color-accent-deeper);
 }
 
-/* Danger */
+/* Danger — outlined red */
 .btn-danger {
   background: var(--color-surface);
   color: var(--color-danger);
-  border-color: var(--color-danger);
+  border-color: var(--color-danger-border);
 }
 .btn-danger:hover:not(:disabled) {
   background: var(--color-danger-bg);
   color: var(--color-danger-dark);
-  border-color: var(--color-danger-dark);
+  border-color: var(--color-danger);
 }
 .btn-danger:active:not(:disabled) {
   background: var(--color-danger);
   color: #fff;
+  border-color: var(--color-danger);
 }
 
 /* Full-width helper */
@@ -364,26 +415,25 @@ p + p { margin-top: var(--space-3); }
 
 .sk-form {
   background: var(--color-surface);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-1);
-  padding: var(--space-5) var(--space-5);
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
 }
 
-/* Error summary box at top of form */
 .sk-form-errors,
 .sk-error-summary {
   background: var(--color-danger-bg);
-  border: 1px solid var(--color-danger);
+  border: 1px solid var(--color-danger-border);
   border-radius: var(--radius-sm);
   padding: var(--space-3) var(--space-4);
   color: var(--color-danger);
   font-size: 0.9rem;
 }
 
-/* Individual field wrapper */
 .sk-field {
   display: flex;
   flex-direction: column;
@@ -391,14 +441,13 @@ p + p { margin-top: var(--space-3); }
 }
 
 .sk-field label {
-  font-size: 0.88rem;
-  font-weight: 600;
+  font-size: 0.8rem;
+  font-weight: 700;
   color: var(--color-text-secondary);
-  letter-spacing: 0.03em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
-/* All text-like controls */
 .sk-field input,
 .sk-field select,
 .sk-field textarea {
@@ -408,7 +457,7 @@ p + p { margin-top: var(--space-3); }
   font-family: inherit;
   font-size: 1rem;
   color: var(--color-text);
-  background: var(--color-surface);
+  background: var(--color-bg);
   border: 1.5px solid var(--color-border);
   border-radius: var(--radius-md);
   appearance: none;
@@ -417,19 +466,21 @@ p + p { margin-top: var(--space-3); }
 }
 
 .sk-field select {
-  /* custom dropdown chevron */
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%231a5c3a' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  /* custom dropdown chevron — emerald stroke */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2300A651' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 12px center;
+  background-color: var(--color-bg);
   padding-right: 36px;
 }
 
 .sk-field input:focus,
 .sk-field select:focus,
 .sk-field textarea:focus {
-  border-color: var(--color-border-focus);
-  box-shadow: 0 0 0 3px rgba(26,92,58,.18);
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px rgba(0,166,81,.16);
   outline: none;
+  background: var(--color-surface);
 }
 
 .sk-field input::placeholder,
@@ -437,17 +488,15 @@ p + p { margin-top: var(--space-3); }
   color: var(--color-text-disabled);
 }
 
-/* Checkbox wrapper (boolean fields) */
 .sk-field input[type="checkbox"] {
   width: 22px;
   height: 22px;
   min-height: unset;
   padding: 0;
-  accent-color: var(--color-primary);
+  accent-color: var(--color-accent);
   cursor: pointer;
 }
 
-/* Per-field inline error */
 .sk-field-error {
   color: var(--color-danger);
   font-size: 0.84rem;
@@ -473,28 +522,30 @@ p + p { margin-top: var(--space-3); }
   gap: var(--space-3);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   padding: var(--space-4);
   box-shadow: var(--shadow-1);
   cursor: pointer;
-  transition: box-shadow var(--transition-fast), border-color var(--transition-fast);
+  transition: box-shadow var(--transition-fast), border-color var(--transition-fast),
+              transform var(--transition-fast);
   -webkit-tap-highlight-color: transparent;
 }
 
 .sk-list-row:hover,
 .sk-list-row:focus-within {
   box-shadow: var(--shadow-2);
-  border-color: var(--color-primary);
+  border-color: var(--color-accent);
+  transform: translateY(-1px);
 }
 
 .sk-row-title {
   font-weight: 700;
   font-size: 1rem;
+  letter-spacing: -0.01em;
   color: var(--color-text);
   margin-bottom: var(--space-1);
 }
 
-/* Secondary label/value lines beneath the title */
 .sk-list-row div:not(.sk-row-title) {
   font-size: 0.88rem;
   color: var(--color-text-secondary);
@@ -506,10 +557,11 @@ p + p { margin-top: var(--space-3); }
 .sk-list-row [class*="balance"],
 .sk-list-row [class*="amount"] {
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--color-text);
 }
 
-/* Delete button inside a list row — quiet danger */
+/* Delete button inside list row — quiet danger, sits top-right */
 .sk-list-row button {
   flex-shrink: 0;
   min-height: 36px;
@@ -519,7 +571,7 @@ p + p { margin-top: var(--space-3); }
   font-weight: 600;
   background: transparent;
   color: var(--color-danger);
-  border: 1px solid var(--color-danger);
+  border: 1px solid var(--color-danger-border);
   border-radius: var(--radius-sm);
   cursor: pointer;
   transition: background var(--transition-fast), color var(--transition-fast);
@@ -527,19 +579,219 @@ p + p { margin-top: var(--space-3); }
 }
 .sk-list-row button:hover {
   background: var(--color-danger-bg);
+  border-color: var(--color-danger);
 }
 .sk-list-row button:active {
   background: var(--color-danger);
   color: #fff;
+  border-color: var(--color-danger);
 }
 
-/* Empty state */
 .sk-list-empty {
   text-align: center;
   padding: var(--space-8) var(--space-4);
-  color: var(--color-text-secondary);
+  color: var(--color-text-disabled);
   font-style: italic;
   font-size: 0.95rem;
+}
+
+/* =========================================================================
+   SKELETON LOADING  (.sk-skeleton, .sk-skeleton-row, .sk-skeleton-card)
+   ========================================================================= */
+
+@keyframes sk-sheen {
+  0%   { background-position: -300px 0; }
+  100% { background-position: 300px 0; }
+}
+
+.sk-skeleton {
+  background: var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  position: relative;
+  overflow: hidden;
+}
+.sk-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255,255,255,.55) 50%,
+    transparent 100%
+  );
+  background-size: 300px 100%;
+  animation: sk-sheen 1.2s linear infinite;
+}
+
+.sk-skeleton-row {
+  height: 20px;
+  margin-bottom: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-border-subtle);
+  position: relative;
+  overflow: hidden;
+}
+.sk-skeleton-row::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255,255,255,.55) 50%,
+    transparent 100%
+  );
+  background-size: 300px 100%;
+  animation: sk-sheen 1.2s linear infinite;
+}
+
+.sk-skeleton-card {
+  height: 88px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  position: relative;
+  overflow: hidden;
+  box-shadow: var(--shadow-1);
+}
+.sk-skeleton-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255,255,255,.65) 50%,
+    transparent 100%
+  );
+  background-size: 300px 100%;
+  animation: sk-sheen 1.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sk-skeleton::after,
+  .sk-skeleton-row::after,
+  .sk-skeleton-card::after {
+    animation: none;
+    background: rgba(255,255,255,.3);
+  }
+}
+
+/* =========================================================================
+   BALANCE CARD  (.balance-card)
+   ========================================================================= */
+
+.balance-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--color-warn);    /* ageing accent on left edge */
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  box-shadow: var(--shadow-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.balance-card__name {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--color-text);
+}
+
+.balance-card__amount {
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-danger);    /* debt is red — functional semantic */
+  line-height: 1.1;
+}
+
+.balance-card__sub {
+  font-size: 0.85rem;
+  color: var(--color-text-secondary);
+}
+
+/* =========================================================================
+   AGEING BADGES  (.age-badge, .age-fresh, .age-warn, .age-danger)
+   ========================================================================= */
+
+.age-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.age-badge.age-fresh {
+  background: var(--color-accent-tint);
+  color: var(--color-accent-dark);
+}
+
+.age-badge.age-warn {
+  background: var(--color-warn-bg);
+  color: var(--color-warn);
+  border: 1px solid var(--color-warn-border);
+}
+
+.age-badge.age-danger {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-dark);
+  border: 1px solid var(--color-danger-border);
+}
+
+/* =========================================================================
+   GRADE BAND CHIPS  (.band-chip + variants)
+   ========================================================================= */
+
+.band-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+.band-chip.band-a {
+  background: var(--color-accent-tint);
+  color: var(--color-accent-dark);
+}
+
+.band-chip.band-b {
+  background: #E8F4EC;
+  color: #3A6B4A;
+}
+
+.band-chip.band-c {
+  background: var(--color-warn-bg);
+  color: var(--color-warn);
+}
+
+.band-chip.band-d {
+  background: #FFF0E0;
+  color: #8A4500;
+}
+
+.band-chip.band-e {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-dark);
+}
+
+.band-chip.band-f {
+  background: var(--color-danger);
+  color: #fff;
 }
 
 /* =========================================================================
@@ -548,19 +800,21 @@ p + p { margin-top: var(--space-3); }
 
 .report {
   background: var(--color-surface);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-2);
   padding: var(--space-6);
-  overflow-x: auto;    /* wide tables scroll on small screens */
+  overflow-x: auto;
 }
 
 .report h2 {
-  font-size: 1.15rem;
+  font-size: 1.2rem;
   font-weight: 700;
-  color: var(--color-primary);
+  letter-spacing: -0.01em;
+  color: var(--color-text);
   margin-bottom: var(--space-5);
   padding-bottom: var(--space-3);
-  border-bottom: 2px solid var(--color-primary-light);
+  border-bottom: 2px solid var(--color-accent-tint);
 }
 
 .report table {
@@ -570,21 +824,22 @@ p + p { margin-top: var(--space-3); }
 }
 
 .report thead tr {
-  background: var(--color-primary);
-  color: var(--color-primary-text);
+  background: var(--color-bg);
+  border-bottom: 2px solid var(--color-border);
 }
 
 .report thead th {
   padding: var(--space-2) var(--space-3);
   text-align: left;
-  font-weight: 600;
-  font-size: 0.82rem;
-  letter-spacing: 0.04em;
+  font-weight: 700;
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
+  color: var(--color-text-secondary);
   white-space: nowrap;
 }
 
-/* Right-align columns that look numeric/money */
+/* Right-align numeric / money columns */
 .report thead th.col-number,
 .report thead th.col-money,
 .report thead th.col-computed,
@@ -595,20 +850,13 @@ p + p { margin-top: var(--space-3); }
 }
 
 .report tbody tr {
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border-subtle);
 }
 
-/* Zebra rows */
-.report tbody tr:nth-child(odd) {
-  background: var(--color-surface);
-}
-.report tbody tr:nth-child(even) {
-  background: var(--color-bg);
-}
-
-.report tbody tr:last-child {
-  border-bottom: none;
-}
+/* Zebra */
+.report tbody tr:nth-child(odd)  { background: var(--color-surface); }
+.report tbody tr:nth-child(even) { background: var(--color-bg); }
+.report tbody tr:last-child { border-bottom: none; }
 
 .report tbody td {
   padding: var(--space-2) var(--space-3);
@@ -616,13 +864,13 @@ p + p { margin-top: var(--space-3); }
   vertical-align: top;
 }
 
-/* Totals footer band */
+/* Totals footer */
 .report-totals {
   margin-top: var(--space-5);
   padding: var(--space-4) var(--space-5);
-  background: var(--color-primary-light);
+  background: var(--color-accent-tint);
   border-radius: var(--radius-md);
-  border: 1px solid var(--color-border);
+  border: 1px solid rgba(0,166,81,.18);
 }
 
 .report-totals ul {
@@ -640,7 +888,91 @@ p + p { margin-top: var(--space-3); }
   color: var(--color-text);
 }
 
-/* Money / numeric emphasis ------------------------------------------------- */
+/* =========================================================================
+   STATEMENT REPORT  (.report.statement)
+   ========================================================================= */
+
+.report.statement {
+  padding: var(--space-7) var(--space-7);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-3);
+}
+
+/* Letterhead area */
+.statement-head,
+.doc-head {
+  margin-bottom: var(--space-6);
+  padding-bottom: var(--space-5);
+  border-bottom: 2px solid var(--color-text);
+}
+
+.statement-head__business,
+.doc-head__business {
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--color-text);
+}
+
+.statement-head__title,
+.doc-head__title {
+  font-size: 1.0rem;
+  font-weight: 600;
+  color: var(--color-accent);
+  margin-top: var(--space-1);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.statement-head__meta,
+.doc-head__meta {
+  font-size: 0.85rem;
+  color: var(--color-text-secondary);
+  margin-top: var(--space-2);
+}
+
+/* Statement table: bottom-borders only, no zebra, no header fill */
+.report.statement table {
+  font-size: 0.92rem;
+}
+
+.report.statement thead tr {
+  background: transparent;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.report.statement thead th {
+  color: var(--color-text-secondary);
+  font-weight: 700;
+}
+
+.report.statement tbody tr {
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.report.statement tbody tr:nth-child(odd),
+.report.statement tbody tr:nth-child(even) {
+  background: transparent;
+}
+
+/* Double rule before totals — set off closing balance */
+.report.statement .report-totals {
+  background: transparent;
+  border: none;
+  border-top: 3px double var(--color-text);
+  border-radius: 0;
+  padding: var(--space-4) 0 0;
+}
+
+.report.statement .report-totals li {
+  font-size: 1.0rem;
+  font-weight: 700;
+}
+
+/* =========================================================================
+   MONEY / NUMERIC EMPHASIS
+   ========================================================================= */
+
 .money {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
@@ -651,7 +983,6 @@ p + p { margin-top: var(--space-3); }
    ========================================================================= */
 
 @media print {
-  /* Hide all app chrome and interactive elements */
   .app-header,
   .tabbar,
   .btn,
@@ -663,7 +994,6 @@ p + p { margin-top: var(--space-3); }
     display: none !important;
   }
 
-  /* Page setup */
   @page {
     margin: 20mm 15mm;
   }
@@ -675,10 +1005,10 @@ p + p { margin-top: var(--space-3); }
     font-size: 11pt;
   }
 
-  /* Show only report content */
   .report {
     background: #fff;
     box-shadow: none;
+    border: none;
     border-radius: 0;
     padding: 0;
     overflow: visible;
@@ -695,29 +1025,82 @@ p + p { margin-top: var(--space-3); }
   }
 
   .report thead tr {
-    background: #e0e0e0;
+    background: #f0f0f0;
     color: #000;
+    border-bottom: 1pt solid #999;
   }
 
   .report thead th {
-    border: 1pt solid #999;
+    border: 0.5pt solid #ccc;
+    color: #333;
   }
 
   .report tbody td {
-    border: 0.5pt solid #ccc;
+    border: 0.5pt solid #e0e0e0;
   }
 
   .report tbody tr:nth-child(even) {
-    background: #f5f5f5;
+    background: #f8f8f8;
   }
 
   .report-totals {
     background: #f0f0f0;
     border: 1pt solid #999;
+    border-radius: 0;
   }
 
-  /* Avoid splitting table rows across page breaks */
+  /* Statement in print: real business document, black on white */
+  .report.statement {
+    padding: 0;
+    border: none;
+    box-shadow: none;
+  }
+
+  .statement-head,
+  .doc-head {
+    border-bottom: 1.5pt solid #000;
+  }
+
+  .statement-head__business,
+  .doc-head__business { color: #000; }
+
+  .statement-head__title,
+  .doc-head__title { color: #000; letter-spacing: 0.06em; }
+
+  .report.statement table { font-size: 10pt; }
+
+  .report.statement thead tr {
+    background: transparent;
+    border-bottom: 0.75pt solid #000;
+  }
+
+  .report.statement tbody tr {
+    border-bottom: 0.5pt solid #ccc;
+  }
+
+  .report.statement tbody tr:nth-child(odd),
+  .report.statement tbody tr:nth-child(even) {
+    background: transparent;
+  }
+
+  .report.statement .report-totals {
+    border-top: 2pt double #000;
+    border-radius: 0;
+    background: transparent;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    padding-top: 6pt;
+  }
+
   .report tbody tr {
     page-break-inside: avoid;
+  }
+
+  /* Skeleton is irrelevant in print */
+  .sk-skeleton,
+  .sk-skeleton-row,
+  .sk-skeleton-card {
+    display: none;
   }
 }

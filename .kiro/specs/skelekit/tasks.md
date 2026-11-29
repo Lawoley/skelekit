@@ -12,15 +12,15 @@ Ordered so a working end-to-end slice exists as early as possible. Do not skip a
 
 ## Phase 2 — Kit completion
 
-- [ ] **T6. Form generator.** Implement `kit/forms.js` (`renderForm`, `renderList`) per design.md.
-- [ ] **T7. Report engine.** Implement `kit/reports.js` (`renderReport` + print stylesheet behaviour) per design.md.
-- [ ] **T8. Shell styles.** Implement `kit/shell.css`: layout, big touch targets, offline indicator styles, print rules (app chrome hidden when printing).
+- [x] **T6. Form generator.** Implement `kit/forms.js` (`renderForm`, `renderList`) per design.md.
+- [x] **T7. Report engine.** Implement `kit/reports.js` (`renderReport` + print stylesheet behaviour) per design.md.
+- [x] **T8. Shell styles.** Implement `kit/shell.css`: layout, big touch targets, offline indicator styles, print rules (app chrome hidden when printing).
 
 ## Phase 3 — GbeseBook full app
 
-- [ ] **T9. GbeseBook wiring.** `apps/gbesebook/app.js` + `index.html`: entity tabs (Customers, Entries), forms and lists from the kit, defaulter view, reports tab (daily summary, defaulter list, customer statement).
-- [ ] **T10. GbeseBook PWA.** `manifest.webmanifest` + `sw.js`; verify installable and fully usable in airplane mode.
-- [ ] **T11. Balance invariant check.** A small runnable check (`apps/gbesebook/tests/balance-invariant.js`): generate random customers/entries, then attack the invariant — edit amounts, delete entries, re-save customers — asserting after EVERY operation that each customer's computed balance equals the sum of their surviving entries. Must pass. (This is the entry's only property-based test — it guards the money path.)
+- [x] **T9. GbeseBook wiring.** `apps/gbesebook/app.js` + `index.html`: entity tabs (Customers, Entries), forms and lists from the kit, defaulter view, reports tab (daily summary, defaulter list, customer statement).
+- [x] **T10. GbeseBook PWA.** `manifest.webmanifest` + `sw.js`; verify installable and fully usable in airplane mode.
+- [x] **T11. Balance invariant check.** A small runnable check (`apps/gbesebook/tests/balance-invariant.js`): generate random customers/entries, then attack the invariant — edit amounts, delete entries, re-save customers — asserting after EVERY operation that each customer's computed balance equals the sum of their surviving entries. Must pass. (This is the entry's only property-based test — it guards the money path.)
 
 ## Phase 4 — Reanimate hook
 

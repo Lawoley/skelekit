@@ -1,8 +1,10 @@
 /**
  * kit/reports.js — report engine
  *
- * export: createReportEngine(db) → { renderReport }
- * export: formatMoney(value), formatDate(value) — pure helpers
+ * Exports:
+ *   createReportEngine(db) → { renderReport, getReportData }
+ *   formatMoney(value)
+ *   formatDate(value)
  *
  * The kit is app-agnostic: every behaviour is driven by the schema object
  * (report definitions, field types, computed rules). No domain words are
@@ -67,12 +69,10 @@ function firstTextFieldOf(entityDef) {
   return (entityDef && entityDef.fields || []).find(f => f.type === 'text');
 }
 
-/** First enum field of an entity, or null. */
 function firstEnumFieldOf(entityDef) {
   return (entityDef && entityDef.fields || []).find(f => f.type === 'enum');
 }
 
-/** First money field of an entity, or null. */
 function firstMoneyFieldOf(entityDef) {
   return (entityDef && entityDef.fields || []).find(f => f.type === 'money');
 }
@@ -97,30 +97,265 @@ function parseBalanceDiscriminator(ruleText) {
 
 export function createReportEngine(db) {
 
-  /**
-   * Render one report.
-   *
-   * @param {object} schema
-   * @param {string} reportName
-   * @param {object} [params] — { date, recordId, customerId }
-   * @returns {Promise<HTMLElement>} element with class "report"
-   */
-  async function renderReport(schema, reportName, params = {}) {
+  // -------------------------------------------------------------------------
+  // Filter
+  // -------------------------------------------------------------------------
+
+  function applyFilter(filterText, sourceEntity, entityMap, rows, params, recordId) {
+    if (!filterText) return rows;
+    const fields = sourceEntity.fields || [];
+    const fieldNames = new Set(fields.map(f => f.name));
+    const computedNames = new Set((sourceEntity.computed || []).map(c => c.name));
+
+    // Pattern: '<computedField> > 0'
+    let m = filterText.match(/^(\w+)\s*>\s*(\d+)$/);
+    if (m && computedNames.has(m[1])) {
+      const compName = m[1];
+      const threshold = Number(m[2]);
+      return rows.filter(r => {
+        const v = Number(r[compName]);
+        return !Number.isNaN(v) && v > threshold;
+      });
+    }
+
+    // Pattern: '<dateField> = today'
+    m = filterText.match(/^(\w+)\s*=\s*today$/i);
+    if (m) {
+      const dateField = m[1];
+      const today = todayISO();
+      return rows.filter(r => formatDate(r[dateField]) === today);
+    }
+
+    // Pattern: '<dateField> = selected date'
+    m = filterText.match(/^(\w+)\s*=\s*selected date$/i);
+    if (m && params.date) {
+      const dateField = m[1];
+      return rows.filter(r => formatDate(r[dateField]) === formatDate(params.date));
+    }
+
+    // Pattern: '<refField> = selected <anything>'
+    m = filterText.match(/^(\w+)\s*=\s*selected\b/i);
+    if (m && fieldNames.has(m[1])) {
+      const refName = m[1];
+      const refField = fields.find(f => f.name === refName);
+      if (refField && refField.type === 'ref' && recordId != null) {
+        return rows.filter(r => String(r[refName]) === String(recordId));
+      }
+    }
+
+    return rows;
+  }
+
+  // -------------------------------------------------------------------------
+  // Order
+  // -------------------------------------------------------------------------
+
+  function applyOrder(orderText, sourceEntity, rows) {
+    if (!orderText) return rows;
+
+    if (/^oldest unpaid/i.test(orderText)) {
+      return [...rows].sort((a, b) => {
+        const av = a.owingSince ? new Date(a.owingSince).getTime() : Infinity;
+        const bv = b.owingSince ? new Date(b.owingSince).getTime() : Infinity;
+        return av - bv;
+      });
+    }
+
+    let m = orderText.match(/^(\w+),\s*oldest first$/i);
+    if (m) {
+      const f = m[1];
+      return [...rows].sort((a, b) => {
+        const av = a[f] ? new Date(a[f]).getTime() : Infinity;
+        const bv = b[f] ? new Date(b[f]).getTime() : Infinity;
+        return av - bv;
+      });
+    }
+
+    m = orderText.match(/^(\w+),\s*highest first$/i);
+    if (m) {
+      const f = m[1];
+      return [...rows].sort((a, b) => {
+        const av = Number(a[f]);
+        const bv = Number(b[f]);
+        if (Number.isNaN(av) && Number.isNaN(bv)) return 0;
+        if (Number.isNaN(av)) return 1;
+        if (Number.isNaN(bv)) return -1;
+        return bv - av;
+      });
+    }
+
+    return rows;
+  }
+
+  // -------------------------------------------------------------------------
+  // Defaulter enrichment
+  // -------------------------------------------------------------------------
+
+  async function computeOwingEnrichment(schema, entityMap, sourceEntity, rows) {
+    const comp = (sourceEntity.computed || []).find(c => /minus sum/i.test(c.rule || ''));
+    if (!comp) return null;
+
+    const disc = parseBalanceDiscriminator(comp.rule);
+    if (!disc) return null;
+
+    const fromEntityName = comp.from;
+    const fromEntity = entityMap[fromEntityName];
+    if (!fromEntity) return null;
+
+    const refBack = (fromEntity.fields || []).find(
+      f => f.type === 'ref' && f.target === sourceEntity.name
+    );
+    if (!refBack) return null;
+
+    const dateField = (fromEntity.fields || []).find(f => f.type === 'date');
+    if (!dateField) return null;
+
+    const fromRows = await db[fromEntityName].list();
+
+    for (const row of rows) {
+      const linked = fromRows
+        .filter(r => String(r[refBack.name]) === String(row.id))
+        .filter(r => String(r[disc.field]) === String(disc.value))
+        .map(r => r[dateField.name])
+        .filter(Boolean)
+        .sort();
+      if (linked.length > 0) {
+        row.owingSince = formatDate(linked[0]);
+        row.daysOwing = daysSince(row.owingSince);
+      }
+    }
+
+    return { discriminator: disc, added: ['owingSince', 'daysOwing'] };
+  }
+
+  // -------------------------------------------------------------------------
+  // Columns
+  // -------------------------------------------------------------------------
+
+  function buildColumns(sourceEntity, report, enrichInfo) {
+    const columns = [];
+    for (const field of sourceEntity.fields || []) {
+      columns.push({ label: field.name, field: field.name, type: field.type, kind: 'stored' });
+    }
+    for (const comp of sourceEntity.computed || []) {
+      // Skip parameter-dependent computed fields (rule mentions 'chosen')
+      if (/\bchosen\b/i.test(comp.rule || '')) continue;
+      columns.push({ label: comp.name, field: comp.name, type: 'computed', kind: 'computed' });
+    }
+    const showsText = (report.shows || '') + ' ' + (report.order || '');
+    if (enrichInfo) {
+      if (/days since/i.test(showsText)) {
+        columns.push({ label: 'daysOwing', field: 'daysOwing', type: 'number', kind: 'extra' });
+      }
+      if (/oldest unpaid/i.test(showsText)) {
+        columns.push({ label: 'owingSince', field: 'owingSince', type: 'date', kind: 'extra' });
+      }
+    }
+    return columns;
+  }
+
+  function renderCellValue(col, row, refDisplay) {
+    let v = row[col.field];
+    if (v === undefined || v === null) return '—';
+    if (col.kind === 'stored' && col.type === 'ref') {
+      const map = refDisplay[col.field];
+      if (map && map.has(v)) return map.get(v);
+      return `#${v}`;
+    }
+    if (col.type === 'date' || v instanceof Date) return formatDate(v);
+    if (col.type === 'money') return formatMoney(v);
+    if (col.type === 'computed' && typeof v === 'number' && looksLikeMoney(col.field)) return formatMoney(v);
+    if (col.type === 'computed' && v instanceof Date) return formatDate(v);
+    return String(v);
+  }
+
+  // -------------------------------------------------------------------------
+  // Footer lines (shared)
+  // -------------------------------------------------------------------------
+
+  async function buildFooterLines(schema, entityMap, sourceEntity, report, rows, recordId) {
+    const footerLines = []; // { label, value } strings
+    const title = sourceEntity.title || sourceEntity.name;
+
+    const enumField = firstEnumFieldOf(sourceEntity);
+    const moneyField = firstMoneyFieldOf(sourceEntity);
+
+    if (enumField && moneyField && rows.length > 0) {
+      const groups = {};
+      for (const value of enumField.values || []) groups[value] = 0;
+      for (const row of rows) {
+        const key = row[enumField.name];
+        if (key in groups) groups[key] += Number(row[moneyField.name] || 0);
+      }
+      for (const [value, total] of Object.entries(groups)) {
+        if (total === 0 && !rows.some(r => r[enumField.name] === value)) continue;
+        footerLines.push({ label: value, value: formatMoney(total) });
+      }
+    } else if (enumField && rows.length > 0) {
+      const counts = {};
+      for (const value of enumField.values || []) counts[value] = 0;
+      for (const row of rows) {
+        const key = row[enumField.name];
+        if (key in counts) counts[key]++;
+      }
+      for (const [value, n] of Object.entries(counts)) {
+        if (n === 0 && !rows.some(r => r[enumField.name] === value)) continue;
+        footerLines.push({ label: value, value: String(n) });
+      }
+    }
+
+    footerLines.push({ label: pluralize(title), value: String(rows.length) });
+
+    if (recordId != null) {
+      const refFields = (sourceEntity.fields || []).filter(f => f.type === 'ref');
+      const filterRefMatch = (report.filter || '').match(/^(\w+)\s*=\s*selected\b/i);
+      const refField = filterRefMatch
+        ? refFields.find(f => f.name === filterRefMatch[1])
+        : refFields[0];
+
+      if (refField) {
+        const hostEntity = entityMap[refField.target];
+        const host = await db[refField.target].get(recordId);
+        if (host && hostEntity && (hostEntity.computed || []).length > 0) {
+          const enrichedHost = await db[refField.target].withComputed(host);
+          for (const comp of hostEntity.computed || []) {
+            const v = enrichedHost[comp.name];
+            if (v === undefined || v === null) continue;
+            const labelField = firstTextFieldOf(hostEntity);
+            const hostLabel = labelField ? (host[labelField.name] || `#${recordId}`) : `#${recordId}`;
+            let display;
+            if (typeof v === 'number' && looksLikeMoney(comp.name)) display = formatMoney(v);
+            else if (v instanceof Date) display = formatDate(v);
+            else display = String(v);
+            footerLines.push({ label: `${hostLabel} ${comp.name}`, value: display });
+          }
+        }
+      }
+    }
+
+    return footerLines;
+  }
+
+  // -------------------------------------------------------------------------
+  // Core pipeline — shared by renderReport and getReportData
+  // -------------------------------------------------------------------------
+
+  async function _computeReportData(schema, reportName, params) {
     const report = (schema.reports || []).find(r => r.name === reportName);
-    if (!report) throw new Error(`renderReport: unknown report "${reportName}"`);
+    if (!report) throw new Error(`report "${reportName}" not found in schema`);
 
     const entityMap = buildEntityMap(schema);
     const sourceName = report.source;
     const sourceEntity = entityMap[sourceName];
-    if (!sourceEntity) throw new Error(`renderReport: source entity "${sourceName}" not found in schema`);
+    if (!sourceEntity) throw new Error(`source entity "${sourceName}" not found in schema`);
 
     const recordId = params.recordId ?? params.customerId ?? null;
 
-    // ---- 1. Load rows through the data layer, enrich with computed fields ----
+    // 1. Load + enrich with computed fields
     let rows = await db[sourceName].list();
     rows = await Promise.all(rows.map(r => db[sourceName].withComputed(r)));
 
-    // ---- 2. Defaulter enrichment (computed-balance reports) ----------------
+    // 2. Defaulter enrichment
     const wantsOwing = /oldest unpaid|days since/i.test(report.shows || '') ||
                        /oldest unpaid/i.test(report.order || '');
     let enrichInfo = null;
@@ -128,24 +363,18 @@ export function createReportEngine(db) {
       enrichInfo = await computeOwingEnrichment(schema, entityMap, sourceEntity, rows);
     }
 
-    // ---- 3. Filter -----------------------------------------------------------
+    // 3. Filter
     rows = applyFilter(report.filter, sourceEntity, entityMap, rows, params, recordId);
 
-    // ---- 4. Order ------------------------------------------------------------
+    // 4. Order
     rows = applyOrder(report.order, sourceEntity, rows);
 
-    // ---- 5. Build the element ------------------------------------------------
-    const el = document.createElement('div');
-    el.className = 'report';
+    // 5. Columns
+    const columns = buildColumns(sourceEntity, report, enrichInfo);
 
-    const h2 = document.createElement('h2');
-    h2.textContent = report.title || reportName;
-    el.appendChild(h2);
-
-    // ---- 6. Resolve ref values for display ------------------------------------
-    // Map: row id → displayed value per ref field
+    // 6. Resolve ref display labels
     const refFields = (sourceEntity.fields || []).filter(f => f.type === 'ref');
-    const refDisplay = {}; // fieldName → Map(id → label)
+    const refDisplay = {};
     for (const rf of refFields) {
       refDisplay[rf.name] = new Map();
       const targetEntity = entityMap[rf.target];
@@ -156,9 +385,34 @@ export function createReportEngine(db) {
       }
     }
 
-    // ---- 7. Table -------------------------------------------------------------
-    const columns = buildColumns(sourceEntity, report, enrichInfo);
+    // 7. Footer lines
+    const totals = await buildFooterLines(schema, entityMap, sourceEntity, report, rows, recordId);
 
+    return { report, sourceEntity, rows, columns, refDisplay, totals };
+  }
+
+  // -------------------------------------------------------------------------
+  // renderReport  — DOM rendering, unchanged output contract
+  // -------------------------------------------------------------------------
+
+  /**
+   * @param {object} schema
+   * @param {string} reportName
+   * @param {object} [params] — { date, recordId, customerId }
+   * @returns {Promise<HTMLElement>} element with class "report"
+   */
+  async function renderReport(schema, reportName, params = {}) {
+    const { report, rows, columns, refDisplay, totals } =
+      await _computeReportData(schema, reportName, params);
+
+    const el = document.createElement('div');
+    el.className = 'report';
+
+    const h2 = document.createElement('h2');
+    h2.textContent = report.title || reportName;
+    el.appendChild(h2);
+
+    // Table
     const table = document.createElement('table');
     const thead = document.createElement('thead');
     const headRow = document.createElement('tr');
@@ -191,297 +445,53 @@ export function createReportEngine(db) {
     table.appendChild(tbody);
     el.appendChild(table);
 
-    // ---- 8. Totals footer -------------------------------------------------------
-    const footer = await buildFooter(schema, entityMap, sourceEntity, report, rows, recordId, refDisplay);
-    if (footer) el.appendChild(footer);
+    // Totals footer
+    if (totals.length > 0) {
+      const footer = document.createElement('div');
+      footer.className = 'report-totals';
+      footer.style.cssText = 'margin-top:12px;font-weight:600;';
+      const ul = document.createElement('ul');
+      ul.style.cssText = 'list-style:none;padding:0;margin:0;';
+      for (const { label, value } of totals) {
+        const li = document.createElement('li');
+        li.textContent = `${label}: ${value}`;
+        ul.appendChild(li);
+      }
+      footer.appendChild(ul);
+      el.appendChild(footer);
+    }
 
     return el;
   }
 
   // -------------------------------------------------------------------------
-  // Filter
-  // -------------------------------------------------------------------------
-
-  function applyFilter(filterText, sourceEntity, entityMap, rows, params, recordId) {
-    if (!filterText) return rows;
-    const fields = sourceEntity.fields || [];
-    const fieldNames = new Set(fields.map(f => f.name));
-    const computedNames = new Set((sourceEntity.computed || []).map(c => c.name));
-
-    // Pattern: '<computedField> > 0'
-    let m = filterText.match(/^(\w+)\s*>\s*(\d+)$/);
-    if (m && computedNames.has(m[1])) {
-      const compName = m[1];
-      const threshold = Number(m[2]);
-      return rows.filter(r => {
-        const v = Number(r[compName]);
-        return !Number.isNaN(v) && v > threshold;
-      });
-    }
-
-    // Pattern: '<dateField> = today'  (any date field name)
-    m = filterText.match(/^(\w+)\s*=\s*today$/i);
-    if (m) {
-      const dateField = m[1];
-      const today = todayISO();
-      return rows.filter(r => formatDate(r[dateField]) === today);
-    }
-
-    // Pattern: '<dateField> = selected date'
-    m = filterText.match(/^(\w+)\s*=\s*selected date$/i);
-    if (m && params.date) {
-      const dateField = m[1];
-      return rows.filter(r => formatDate(r[dateField]) === formatDate(params.date));
-    }
-
-    // Pattern: '<refField> = selected <anything>' — ref field equals recordId
-    m = filterText.match(/^(\w+)\s*=\s*selected\b/i);
-    if (m && fieldNames.has(m[1])) {
-      const refName = m[1];
-      const refField = fields.find(f => f.name === refName);
-      if (refField && refField.type === 'ref' && recordId != null) {
-        return rows.filter(r => String(r[refName]) === String(recordId));
-      }
-    }
-
-    // Unknown filter pattern — return all rows (never fail the whole report)
-    return rows;
-  }
-
-  // -------------------------------------------------------------------------
-  // Order
-  // -------------------------------------------------------------------------
-
-  function applyOrder(orderText, sourceEntity, rows) {
-    if (!orderText) return rows;
-
-    // 'oldest unpaid entry first' → sort ascending by owingSince
-    if (/^oldest unpaid/i.test(orderText)) {
-      return [...rows].sort((a, b) => {
-        const av = a.owingSince ? new Date(a.owingSince).getTime() : Infinity;
-        const bv = b.owingSince ? new Date(b.owingSince).getTime() : Infinity;
-        return av - bv;
-      });
-    }
-
-    // '<field>, oldest first' → ascending
-    let m = orderText.match(/^(\w+),\s*oldest first$/i);
-    if (m) {
-      const f = m[1];
-      return [...rows].sort((a, b) => {
-        const av = a[f] ? new Date(a[f]).getTime() : Infinity;
-        const bv = b[f] ? new Date(b[f]).getTime() : Infinity;
-        return av - bv;
-      });
-    }
-
-    // '<field>, highest first' → descending (stored or computed)
-    m = orderText.match(/^(\w+),\s*highest first$/i);
-    if (m) {
-      const f = m[1];
-      return [...rows].sort((a, b) => {
-        const av = Number(a[f]);
-        const bv = Number(b[f]);
-        if (Number.isNaN(av) && Number.isNaN(bv)) return 0;
-        if (Number.isNaN(av)) return 1;  // undefined last
-        if (Number.isNaN(bv)) return -1;
-        return bv - av;
-      });
-    }
-
-    return rows;
-  }
-
-  // -------------------------------------------------------------------------
-  // Defaulter enrichment
+  // getReportData  — pure data export, no DOM
   // -------------------------------------------------------------------------
 
   /**
-   * When a report filters on a computed balance > 0, enrich each row with
-   * owingSince (oldest linked record with the discriminator value) and
-   * daysOwing. Returns metadata about the enrichment, or null.
+   * Return the same data renderReport would render, as plain objects.
+   *
+   * @param {object} schema
+   * @param {string} reportName
+   * @param {object} [params] — { date, recordId, customerId }
+   * @returns {Promise<{
+   *   title: string,
+   *   columns: Array<{label:string, field:string, type:string, kind:string}>,
+   *   rows: Array<object>,        // enriched plain records (computed fields resolved)
+   *   totals: Array<{label:string, value:string}>
+   * }>}
    */
-  async function computeOwingEnrichment(schema, entityMap, sourceEntity, rows) {
-    // Find the balance-style computed field: rule contains 'minus sum'
-    const comp = (sourceEntity.computed || []).find(c => /minus sum/i.test(c.rule || ''));
-    if (!comp) return null;
+  async function getReportData(schema, reportName, params = {}) {
+    const { report, rows, columns, totals } =
+      await _computeReportData(schema, reportName, params);
 
-    const disc = parseBalanceDiscriminator(comp.rule);
-    if (!disc) return null;
-
-    const fromEntityName = comp.from;
-    const fromEntity = entityMap[fromEntityName];
-    if (!fromEntity) return null;
-
-    // Find the ref field on the from-entity pointing back at the source entity
-    const refBack = (fromEntity.fields || []).find(
-      f => f.type === 'ref' && f.target === sourceEntity.name
-    );
-    if (!refBack) return null;
-
-    // Date field on the from-entity
-    const dateField = (fromEntity.fields || []).find(f => f.type === 'date');
-    if (!dateField) return null;
-
-    const fromRows = await db[fromEntityName].list();
-
-    for (const row of rows) {
-      // Oldest linked record whose discriminator equals the positive value
-      const linked = fromRows
-        .filter(r => String(r[refBack.name]) === String(row.id))
-        .filter(r => String(r[disc.field]) === String(disc.value))
-        .map(r => r[dateField.name])
-        .filter(Boolean)
-        .sort(); // ISO date strings sort chronologically
-      if (linked.length > 0) {
-        row.owingSince = formatDate(linked[0]);
-        row.daysOwing = daysSince(row.owingSince);
-      }
-    }
-
-    return { discriminator: disc, added: ['owingSince', 'daysOwing'] };
+    return {
+      title: report.title || reportName,
+      columns,
+      rows,
+      totals,
+    };
   }
 
-  // -------------------------------------------------------------------------
-  // Columns
-  // -------------------------------------------------------------------------
-
-  function buildColumns(sourceEntity, report, enrichInfo) {
-    const columns = [];
-    for (const field of sourceEntity.fields || []) {
-      columns.push({ label: field.name, field: field.name, type: field.type, kind: 'stored' });
-    }
-    for (const comp of sourceEntity.computed || []) {
-      // Skip parameter-dependent computed fields (rule mentions 'chosen') unless
-      // the caller supplied the needed parameter.
-      if (/\bchosen\b/i.test(comp.rule || '')) continue;
-      columns.push({ label: comp.name, field: comp.name, type: 'computed', kind: 'computed' });
-    }
-    // Extra owing columns only when the report's 'shows' mentions them
-    const showsText = (report.shows || '') + ' ' + (report.order || '');
-    if (enrichInfo) {
-      if (/days since/i.test(showsText)) {
-        columns.push({ label: 'daysOwing', field: 'daysOwing', type: 'number', kind: 'extra' });
-      }
-      if (/oldest unpaid/i.test(showsText)) {
-        columns.push({ label: 'owingSince', field: 'owingSince', type: 'date', kind: 'extra' });
-      }
-    }
-    return columns;
-  }
-
-  function renderCellValue(col, row, refDisplay) {
-    let v = row[col.field];
-
-    if (v === undefined || v === null) return '—';
-
-    if (col.kind === 'stored' && col.type === 'ref') {
-      const map = refDisplay[col.field];
-      if (map && map.has(v)) return map.get(v);
-      return `#${v}`;
-    }
-    if (col.type === 'date' || v instanceof Date) {
-      return formatDate(v);
-    }
-    if (col.type === 'money') {
-      return formatMoney(v);
-    }
-    if (col.type === 'computed' && typeof v === 'number' && looksLikeMoney(col.field)) {
-      return formatMoney(v);
-    }
-    if (col.type === 'computed' && v instanceof Date) {
-      return formatDate(v);
-    }
-    return String(v);
-  }
-
-  // -------------------------------------------------------------------------
-  // Footer
-  // -------------------------------------------------------------------------
-
-  async function buildFooter(schema, entityMap, sourceEntity, report, rows, recordId, refDisplay) {
-    const footerLines = [];
-    const title = sourceEntity.title || sourceEntity.name;
-
-    // --- money totals grouped by first enum field ---
-    const enumField = firstEnumFieldOf(sourceEntity);
-    const moneyField = firstMoneyFieldOf(sourceEntity);
-
-    if (enumField && moneyField && rows.length > 0) {
-      const groups = {};
-      for (const value of enumField.values || []) groups[value] = 0;
-      for (const row of rows) {
-        const key = row[enumField.name];
-        if (key in groups) groups[key] += Number(row[moneyField.name] || 0);
-      }
-      for (const [value, total] of Object.entries(groups)) {
-        if (total === 0 && !rows.some(r => r[enumField.name] === value)) continue;
-        footerLines.push(`${value}: ${formatMoney(total)}`);
-      }
-    } else if (enumField && rows.length > 0) {
-      // No money field — show counts per enum value
-      const counts = {};
-      for (const value of enumField.values || []) counts[value] = 0;
-      for (const row of rows) {
-        const key = row[enumField.name];
-        if (key in counts) counts[key]++;
-      }
-      for (const [value, n] of Object.entries(counts)) {
-        if (n === 0 && !rows.some(r => r[enumField.name] === value)) continue;
-        footerLines.push(`${value}: ${n}`);
-      }
-    }
-
-    // --- row count ---
-    footerLines.push(`${pluralize(title)}: ${rows.length}`);
-
-    // --- single-record context: host record's computed fields ---
-    if (recordId != null) {
-      // Find the ref field on the source entity that could point at the host
-      const refFields = (sourceEntity.fields || []).filter(f => f.type === 'ref');
-      const filterRefMatch = (report.filter || '').match(/^(\w+)\s*=\s*selected\b/i);
-      const refField = filterRefMatch
-        ? refFields.find(f => f.name === filterRefMatch[1])
-        : refFields[0];
-
-      if (refField) {
-        const hostEntity = entityMap[refField.target];
-        const host = await db[refField.target].get(recordId);
-        if (host && hostEntity && (hostEntity.computed || []).length > 0) {
-          const enrichedHost = await db[refField.target].withComputed(host);
-          for (const comp of hostEntity.computed || []) {
-            const v = enrichedHost[comp.name];
-            if (v === undefined || v === null) continue;
-            const label = firstTextFieldOf(hostEntity);
-            const hostLabel = label ? (host[label.name] || `#${recordId}`) : `#${recordId}`;
-            if (typeof v === 'number' && looksLikeMoney(comp.name)) {
-              footerLines.push(`${hostLabel} ${comp.name}: ${formatMoney(v)}`);
-            } else if (v instanceof Date) {
-              footerLines.push(`${hostLabel} ${comp.name}: ${formatDate(v)}`);
-            } else {
-              footerLines.push(`${hostLabel} ${comp.name}: ${v}`);
-            }
-          }
-        }
-      }
-    }
-
-    if (footerLines.length === 0) return null;
-
-    const footer = document.createElement('div');
-    footer.className = 'report-totals';
-    footer.style.cssText = 'margin-top:12px;font-weight:600;';
-
-    const ul = document.createElement('ul');
-    ul.style.cssText = 'list-style:none;padding:0;margin:0;';
-    for (const line of footerLines) {
-      const li = document.createElement('li');
-      li.textContent = line;
-      ul.appendChild(li);
-    }
-    footer.appendChild(ul);
-    return footer;
-  }
-
-  return { renderReport };
+  return { renderReport, getReportData };
 }

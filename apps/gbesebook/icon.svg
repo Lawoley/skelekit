@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+  <!-- bone-white rounded square -->
+  <rect width="192" height="192" rx="44" fill="#FAF8F3"/>
+  <!-- ink ledger lines -->
+  <line x1="40" y1="132" x2="152" y2="132" stroke="#191C1E" stroke-width="4" stroke-linecap="round"/>
+  <line x1="40" y1="150" x2="120" y2="150" stroke="#191C1E" stroke-width="4" stroke-linecap="round"/>
+  <!-- accent ₦ glyph -->
+  <text x="96" y="122" font-family="system-ui,Arial,sans-serif" font-size="104"
+        font-weight="800" fill="#00A651" text-anchor="middle">₦</text>
+</svg>

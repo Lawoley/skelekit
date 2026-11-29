@@ -2,12 +2,41 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>GbeseBook — smoke test</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>GbeseBook</title>
+  <meta name="theme-color" content="#1a5c3a">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../kit/shell.css">
 </head>
 <body>
-  <h1>GbeseBook — smoke test</h1>
-  <div id="output">Running…</div>
+
+  <header class="app-header">
+    <span class="app-header__title">GbeseBook</span>
+    <span class="offline-indicator is-online" id="offlineIndicator">Online</span>
+  </header>
+
+  <main class="view" id="view"></main>
+
+  <nav class="tabbar">
+    <button class="tabbar__btn is-active" data-view="customers">
+      <span class="tabbar__icon">👥</span>
+      <span>Customers</span>
+    </button>
+    <button class="tabbar__btn" data-view="entries">
+      <span class="tabbar__icon">📝</span>
+      <span>Entries</span>
+    </button>
+    <button class="tabbar__btn" data-view="owing">
+      <span class="tabbar__icon">⏳</span>
+      <span>Who Owes Me</span>
+    </button>
+    <button class="tabbar__btn" data-view="reports">
+      <span class="tabbar__icon">📊</span>
+      <span>Reports</span>
+    </button>
+  </nav>
+
   <script type="module" src="app.js"></script>
 </body>
 </html>
