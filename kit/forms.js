@@ -518,31 +518,48 @@ export function createFormEngine(db) {
       container.appendChild(searchInput);
     }
     if (Array.isArray(sorts) && sorts.length > 1) {
-      const switchEl = document.createElement('div');
-      switchEl.className = 'sk-sort-switch';
-      switchEl.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;';
-      const buttons = [];
-      const renderSwitch = () => {
-        buttons.forEach(({ btn, entry }) => {
-          btn.style.cssText = 'padding:6px 14px;border-radius:999px;border:1px solid #bbb;background:#fff;color:#333;font-size:0.9em;cursor:pointer;min-height:36px;font-weight:600;box-sizing:border-box;'
-            + (entry.key === activeSortKey ? 'background:#00A651;color:#fff;border-color:#00A651;' : '');
-        });
-      };
-      for (const entry of sorts) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'sk-sort-btn';
-        btn.textContent = entry.label;
-        btn.addEventListener('click', () => {
-          activeSortKey = entry.key;
-          renderSwitch();
-          paint();
-        });
-        buttons.push({ btn, entry });
-        switchEl.appendChild(btn);
+      const mk = (tag, cls) => { const n = document.createElement(tag); n.className = cls; return n; };
+      const sortOrders = sorts.map(e => [e.key, e.label]);
+      const wrap = mk('div', 'sk-sort-control');
+      wrap.style.cssText = 'margin-bottom:12px;';
+      const sortBtn = mk('button', 'sk-sort-button');
+      sortBtn.type = 'button';
+      sortBtn.style.cssText = 'background:#fff;border:1px solid #bbb;border-radius:8px;padding:8px 14px;min-height:40px;font-weight:600;cursor:pointer;color:#333;box-sizing:border-box;';
+      const sortMenu = mk('div', 'sk-sort-menu');
+      sortMenu.style.cssText = 'background:#fff;border:1px solid #ddd;border-radius:8px;margin-top:4px;overflow:hidden;display:none;';
+      let menuOpen = false;
+      const closeOnOutside = () => setMenu(false);
+      function setMenu(open) {
+        menuOpen = open;
+        sortMenu.style.display = open ? 'block' : 'none';
+        document.removeEventListener('click', closeOnOutside);
+        if (open) document.addEventListener('click', closeOnOutside);
       }
-      renderSwitch();
-      container.appendChild(switchEl);
+      function renderSort() {
+        const active = sortOrders.find(o => o[0] === activeSortKey) || sortOrders[0];
+        sortBtn.textContent = `Sort by: ${active[1]} ▾`;
+        sortMenu.innerHTML = '';
+        for (const [key, label] of sortOrders) {
+          const isActive = key === active[0];
+          const opt = mk('button', 'sk-sort-option');
+          opt.type = 'button';
+          opt.textContent = isActive ? `✓ ${label}` : label;
+          opt.style.cssText = 'display:block;width:100%;text-align:left;padding:10px 14px;min-height:44px;background:none;border:none;border-bottom:1px solid #eee;cursor:pointer;box-sizing:border-box;' + (isActive ? 'font-weight:700;' : '');
+          opt.addEventListener('click', () => {
+            activeSortKey = key;
+            setMenu(false);
+            renderSort();
+            paint();
+          });
+          sortMenu.appendChild(opt);
+        }
+      }
+      sortBtn.addEventListener('click', () => setMenu(!menuOpen));
+      wrap.addEventListener('click', (e) => e.stopPropagation());
+      wrap.appendChild(sortBtn);
+      wrap.appendChild(sortMenu);
+      renderSort();
+      container.appendChild(wrap);
     }
     const rowsHolder = document.createElement('div');
     container.appendChild(rowsHolder);

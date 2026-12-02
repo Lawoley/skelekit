@@ -11,7 +11,7 @@ import { formFor, listFor } from './generated/forms.js';
 import { schema } from './generated/schema.js';
 import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFormatDate } from '../../kit/reports.js';
 
-const BUILD = 'Build 18 · 2 Dec 2026';
+const BUILD = 'Build 19 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -817,31 +817,49 @@ async function renderOwingView() {
     return rows; // 'oldest' = engine order untouched
   }
 
-  const owingSwitch = el('div', 'sk-sort-switch');
-  owingSwitch.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;';
-  const owingButtons = [];
-  for (const [key, label] of [['biggest', 'Biggest'], ['oldest', 'Oldest Debt'], ['name', 'Name']]) {
-    const btn = el('button', 'sk-sort-btn', label);
-    btn.type = 'button';
-    btn.addEventListener('click', () => {
-      owingSort = key;
-      styleOwingSwitch();
-      paintOwing();
-    });
-    owingButtons.push({ btn, key });
-    owingSwitch.appendChild(btn);
+  const owingOrders = [['biggest', 'Biggest'], ['oldest', 'Oldest Debt'], ['name', 'Name']];
+  const wrap = el('div', 'sk-sort-control');
+  wrap.style.cssText = 'margin-bottom:12px;';
+  const sortBtn = el('button', 'sk-sort-button');
+  sortBtn.type = 'button';
+  sortBtn.style.cssText = 'background:#fff;border:1px solid #bbb;border-radius:8px;padding:8px 14px;min-height:40px;font-weight:600;cursor:pointer;color:#333;box-sizing:border-box;';
+  const sortMenu = el('div', 'sk-sort-menu');
+  sortMenu.style.cssText = 'background:#fff;border:1px solid #ddd;border-radius:8px;margin-top:4px;overflow:hidden;display:none;';
+  let menuOpen = false;
+  const closeOnOutside = () => setMenu(false);
+  function setMenu(open) {
+    menuOpen = open;
+    sortMenu.style.display = open ? 'block' : 'none';
+    document.removeEventListener('click', closeOnOutside);
+    if (open) document.addEventListener('click', closeOnOutside);
   }
-
-  function styleOwingSwitch() {
-    owingButtons.forEach(({ btn, key }) => {
-      btn.style.cssText = 'padding:6px 14px;border-radius:999px;border:1px solid #bbb;background:#fff;color:#333;font-size:0.9em;cursor:pointer;min-height:36px;font-weight:600;box-sizing:border-box;'
-        + (key === owingSort ? 'background:#00A651;color:#fff;border-color:#00A651;' : '');
-    });
+  function renderSort() {
+    const active = owingOrders.find(o => o[0] === owingSort) || owingOrders[0];
+    sortBtn.textContent = `Sort by: ${active[1]} ▾`;
+    sortMenu.innerHTML = '';
+    for (const [key, label] of owingOrders) {
+      const isActive = key === active[0];
+      const opt = el('button', 'sk-sort-option');
+      opt.type = 'button';
+      opt.textContent = isActive ? `✓ ${label}` : label;
+      opt.style.cssText = 'display:block;width:100%;text-align:left;padding:10px 14px;min-height:44px;background:none;border:none;border-bottom:1px solid #eee;cursor:pointer;box-sizing:border-box;' + (isActive ? 'font-weight:700;' : '');
+      opt.addEventListener('click', () => {
+        owingSort = key;
+        setMenu(false);
+        renderSort();
+        paintOwing();
+      });
+      sortMenu.appendChild(opt);
+    }
   }
-  styleOwingSwitch();
+  sortBtn.addEventListener('click', () => setMenu(!menuOpen));
+  wrap.addEventListener('click', (e) => e.stopPropagation());
+  wrap.appendChild(sortBtn);
+  wrap.appendChild(sortMenu);
+  renderSort();
 
   viewEl.appendChild(searchInput);
-  viewEl.appendChild(owingSwitch);
+  viewEl.appendChild(wrap);
   viewEl.appendChild(cardsHolder);
 
   function paintCards(rowsToShow) {

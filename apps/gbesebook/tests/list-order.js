@@ -3,8 +3,11 @@
  *
  * Phase 17 — sorting + search across GbeseBook (kit list renderer,
  * hand-written views, report chooser):
+ *   - Sorting is one "Sort by: <current> ▾" dropdown (.sk-sort-button,
+ *     .sk-sort-menu, .sk-sort-option): the current order is ticked, choosing
+ *     applies at once, clicking elsewhere closes it without changing the order.
  *   - Customers: alphabetical by name by default (case-insensitive);
- *     the sort switch re-orders by Biggest Balance; the search bar
+ *     the sort dropdown re-orders by Biggest Balance; the search bar
  *     filters by name and by phone digits, and clearing restores.
  *   - Entries (global): newest date first by default; Oldest reverses.
  *     The entry form's Customer dropdown is alphabetical.
@@ -103,8 +106,20 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 function btnByText(text, root = document) {
   return $$('button', root).find(b => b.textContent.trim() === text);
 }
-function sortBtn(text, root = document) {
-  return $$('.sk-sort-btn', root).find(b => b.textContent.trim() === text);
+function openSortMenu(root = document) {
+  click($$('.sk-sort-button', root)[0]);
+  return $$('.sk-sort-option', root);
+}
+function chooseSort(label, root = document) {
+  const opt = openSortMenu(root).find(o => o.textContent.replace(/^✓ /, '').trim() === label);
+  if (!opt) throw new Error('no sort option: ' + label);
+  click(opt);
+}
+function sortButtonText(root = document) {
+  return $$('.sk-sort-button', root)[0].textContent;
+}
+function menuIsOpen(root = document) {
+  return $$('.sk-sort-menu', root).some(m => m.style.display !== 'none');
 }
 function click(elm) {
   elm.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
@@ -144,13 +159,26 @@ await until(() => rowTitles().length === 3, 'customers list renders');
 check('customers default order is alphabetical, case-insensitive',
   JSON.stringify(rowTitles()) === JSON.stringify(['adaeze Obi', 'Bola Ahmed', 'Zainab Bello']));
 
-click(sortBtn('Biggest Balance'));
+check('sort button rests as "Sort by: Name ▾"', sortButtonText() === 'Sort by: Name ▾');
+{
+  const opts = openSortMenu();
+  const ticked = opts.filter(o => o.textContent.startsWith('✓'));
+  check('open menu ticks exactly one option, the current order (Name)',
+    ticked.length === 1 && ticked[0].textContent === '✓ Name');
+  click(document.body);
+  check('clicking elsewhere closes the menu', !menuIsOpen());
+  check('closing without choosing leaves the order and label unchanged',
+    sortButtonText() === 'Sort by: Name ▾'
+    && JSON.stringify(rowTitles()) === JSON.stringify(['adaeze Obi', 'Bola Ahmed', 'Zainab Bello']));
+}
+chooseSort('Biggest Balance');
 await until(() => rowTitles()[0] === 'adaeze Obi' && rowTitles()[1] === 'Zainab Bello',
   'customers re-order by biggest balance');
+check('button label updates to the chosen order', sortButtonText() === 'Sort by: Biggest Balance ▾');
 check('Biggest Balance order: 8000, 5000, 3000',
   JSON.stringify(rowTitles()) === JSON.stringify(['adaeze Obi', 'Zainab Bello', 'Bola Ahmed']));
 
-click(sortBtn('Name'));
+chooseSort('Name');
 await until(() => rowTitles()[2] === 'Zainab Bello', 'customers back to name order');
 
 const custSearch = document.querySelector('.sk-list-search');
@@ -175,7 +203,7 @@ await until(() => rowTitles().length === 4, 'entries list renders');
 check('entries default order is newest date first',
   JSON.stringify(rowTitles()) === JSON.stringify([daysAgo(2), daysAgo(10), daysAgo(30), daysAgo(60)]));
 
-click(sortBtn('Oldest'));
+chooseSort('Oldest');
 await until(() => rowTitles()[0] === daysAgo(60), 'entries re-order oldest first');
 check('Oldest order reverses the list',
   JSON.stringify(rowTitles()) === JSON.stringify([daysAgo(60), daysAgo(30), daysAgo(10), daysAgo(2)]));
@@ -201,7 +229,7 @@ await until(() => rowTitles().length === 2, 'detail entry list renders');
 check('detail entries are newest first',
   rowTitles()[0].startsWith(daysAgo(2)) && rowTitles()[1].startsWith(daysAgo(10)));
 
-click(sortBtn('Biggest Amount'));
+chooseSort('Biggest Amount');
 await until(() => rowTitles()[0].startsWith(daysAgo(10)), 'detail entries re-order by amount');
 check('Biggest Amount puts the ₦9,000 credit first',
   rowTitles()[0].startsWith(daysAgo(10)) && rowTitles()[1].startsWith(daysAgo(2)));
@@ -213,13 +241,24 @@ check('Biggest Amount puts the ₦9,000 credit first',
 tab('owing');
 const cardNames = () => $$('.balance-card__name').map(t => t.textContent.trim());
 await until(() => cardNames().length === 3, 'owing cards render');
+check('owing sort button rests as "Sort by: Biggest ▾"', sortButtonText() === 'Sort by: Biggest ▾');
 check('owing default order is Biggest balance first',
   JSON.stringify(cardNames()) === JSON.stringify(['adaeze Obi', 'Zainab Bello', 'Bola Ahmed']));
 
-click(btnByText('Oldest Debt'));
+chooseSort('Oldest Debt');
 await until(() => cardNames()[0] === 'Zainab Bello', 'owing re-orders to oldest debt');
 check('Oldest Debt keeps the defaulter order (oldest unpaid first)',
   JSON.stringify(cardNames()) === JSON.stringify(['Zainab Bello', 'Bola Ahmed', 'adaeze Obi']));
+
+check('owing sort button reads "Sort by: Oldest Debt ▾" after choosing', sortButtonText() === 'Sort by: Oldest Debt ▾');
+{
+  const opts = openSortMenu();
+  const ticked = opts.filter(o => o.textContent.startsWith('✓'));
+  check('owing menu ticks exactly the current order', ticked.length === 1 && ticked[0].textContent === '✓ Oldest Debt');
+  click(document.body);
+  check('owing menu closes on outside click, order unchanged',
+    !menuIsOpen() && JSON.stringify(cardNames()) === JSON.stringify(['Zainab Bello', 'Bola Ahmed', 'adaeze Obi']));
+}
 
 const owingSearch = document.querySelector('.sk-owing-search');
 check('owing search bar present', !!owingSearch);

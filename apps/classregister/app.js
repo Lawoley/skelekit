@@ -12,7 +12,7 @@ import { formFor, listFor } from './generated/forms.js';
 import { schema } from './generated/schema.js';
 import { createReportEngine, formatDate } from '../../kit/reports.js';
 
-const BUILD = 'Build 18 · 2 Dec 2026';
+const BUILD = 'Build 19 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 

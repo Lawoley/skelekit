@@ -559,3 +559,9 @@ Joseph, using the apps himself: "Customer entry should be sorted in some order. 
 - Matches are capped at 30 rendered, with a "Showing 30 of N matches" line.
 - Tapping a name runs the statement and records the recent.
 - Browsing lists keep the Phase 17 scroll and search unchanged.
+
+## Phase 19 addendum
+
+- Sort pills are replaced by a single "Sort by: <current> ▾" dropdown everywhere: the kit list renderer and Who Owes Me.
+- The open menu ticks the current order. Choosing an order applies immediately, with no confirm step (the pattern from the VA.gov Sort research). Clicking elsewhere closes the menu and leaves the order unchanged.
+- Orders, labels and defaults are the same as Phase 17.

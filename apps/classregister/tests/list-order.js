@@ -4,12 +4,15 @@
  * Phase 17 — sorting + search across ClassRegister (kit list renderer
  * + kit form selects):
  *   - Pupils: alphabetical by name by default (case-insensitive);
- *     search narrows and clearing restores; the sort switch re-orders
+ *     search narrows and clearing restores; the sort dropdown re-orders
  *     by Highest Average.
+ *   - Sorting is one "Sort by: <current> ▾" dropdown (.sk-sort-button,
+ *     .sk-sort-menu, .sk-sort-option): the current order is ticked, choosing
+ *     applies at once, clicking elsewhere closes it without changing the order.
  *   - Subjects list: alphabetical.
  *   - Score form: Pupil and Subject dropdowns alphabetical.
  *   - Scores list: most recently added first by default (Score has no
- *     date field); the Oldest switch reverses.
+ *     date field); the Oldest option reverses.
  *
  * Run in Node (from the repo root):
  *   node apps/classregister/tests/list-order.js
@@ -99,8 +102,20 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 function btnByText(text, root = document) {
   return $$('button', root).find(b => b.textContent.trim() === text);
 }
-function sortBtn(text, root = document) {
-  return $$('.sk-sort-btn', root).find(b => b.textContent.trim() === text);
+function openSortMenu(root = document) {
+  click($$('.sk-sort-button', root)[0]);
+  return $$('.sk-sort-option', root);
+}
+function chooseSort(label, root = document) {
+  const opt = openSortMenu(root).find(o => o.textContent.replace(/^✓ /, '').trim() === label);
+  if (!opt) throw new Error('no sort option: ' + label);
+  click(opt);
+}
+function sortButtonText(root = document) {
+  return $$('.sk-sort-button', root)[0].textContent;
+}
+function menuIsOpen(root = document) {
+  return $$('.sk-sort-menu', root).some(m => m.style.display !== 'none');
 }
 function click(elm) {
   elm.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
@@ -152,9 +167,22 @@ type(pupilSearch, '');
 await until(() => rowTitles().length === 3, 'pupil search clear restores');
 check('clearing pupil search restores all pupils', rowTitles().length === 3);
 
-click(sortBtn('Highest Average'));
+check('sort button rests as "Sort by: Name ▾"', sortButtonText() === 'Sort by: Name ▾');
+{
+  const opts = openSortMenu();
+  const ticked = opts.filter(o => o.textContent.startsWith('✓'));
+  check('open menu ticks exactly one option, the current order (Name)',
+    ticked.length === 1 && ticked[0].textContent === '✓ Name');
+  click(document.body);
+  check('clicking elsewhere closes the menu', !menuIsOpen());
+  check('closing without choosing leaves the order and label unchanged',
+    sortButtonText() === 'Sort by: Name ▾'
+    && JSON.stringify(rowTitles()) === JSON.stringify(['adaeze Obi', 'Bola Ahmed', 'Zainab Bello']));
+}
+chooseSort('Highest Average');
 await until(() => rowTitles()[0] === 'adaeze Obi' && rowTitles()[2] === 'Zainab Bello',
   'pupils re-order by highest average');
+check('button label updates to the chosen order', sortButtonText() === 'Sort by: Highest Average ▾');
 check('Highest Average order: 90, 70, 40',
   JSON.stringify(rowTitles()) === JSON.stringify(['adaeze Obi', 'Bola Ahmed', 'Zainab Bello']));
 
@@ -177,7 +205,7 @@ check('scores default order is most recently added first',
   JSON.stringify(rowTitles()) === JSON.stringify(
     ['Bola Ahmed · Test 3', 'adaeze Obi · Test 2', 'Zainab Bello · Test 1']));
 
-click(sortBtn('Oldest'));
+chooseSort('Oldest');
 await until(() => rowTitles()[0] === 'Zainab Bello · Test 1', 'scores re-order oldest first');
 check('Oldest order reverses the scores list',
   JSON.stringify(rowTitles()) === JSON.stringify(
