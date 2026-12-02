@@ -139,8 +139,8 @@ await import('../app.js');
 // ---------------------------------------------------------------------------
 
 tab('scores');
-await until(() => btnByText('Add score'), 'scores view renders');
-click(btnByText('Add score'));
+await until(() => btnByText('Add Score'), 'scores view renders');
+click(btnByText('Add Score'));
 await until(() => document.querySelector('form'), 'score form opens');
 const form = document.querySelector('form');
 const pupilPicker = form.querySelector('[data-field="pupil"] .sk-ref-picker');
@@ -215,8 +215,8 @@ check('shell.css picker option rule sets ink colour',
   ruleFor('.sk-ref-picker-option').includes('color: var(--color-text)'));
 
 tab('pupils');
-await until(() => btnByText('Add pupil'), 'pupils view renders');
-click(btnByText('Add pupil'));
+await until(() => btnByText('Add Pupil'), 'pupils view renders');
+click(btnByText('Add Pupil'));
 await until(() => document.querySelector('form'), 'pupil form opens');
 const pupilForm = document.querySelector('form');
 const admLabel = pupilForm.querySelector('[data-field="admissionNo"] label');

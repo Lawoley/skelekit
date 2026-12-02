@@ -43,7 +43,7 @@ import { createReportEngine, formatDate } from '../../kit/reports.js';
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 30 · 2 Dec 2026';
+const BUILD = 'Build 31 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -88,18 +88,14 @@ function el(tag, className, text) {
 }
 
 function viewHeader(title, onBack) {
-  const row = el('div');
-  row.style.cssText = 'display:flex;align-items:center;gap:12px;margin-bottom:20px;';
+  const box = el('div');
   if (onBack) {
-    const back = el('button', 'btn', '← Back');
-    back.style.minHeight = '40px';
+    const back = el('button', 'btn-text back-btn', '← Back');
     back.addEventListener('click', onBack);
-    row.appendChild(back);
+    box.appendChild(back);
   }
-  const h = el('h1', null, title);
-  h.style.flex = '1';
-  row.appendChild(h);
-  return row;
+  box.appendChild(el('h1', null, title));
+  return box;
 }
 
 /** Build a .band-chip element for a grade band letter (A–F). */
@@ -204,14 +200,14 @@ async function renderPupilsView() {
   viewEl.appendChild(viewHeader('Pupils'));
 
   let formEl = null;
-  const addBtn = el('button', 'btn btn-primary btn-block', 'Add pupil');
+  const addBtn = el('button', 'btn btn-primary btn-block', 'Add Pupil');
   addBtn.style.marginBottom = '20px';
   addBtn.addEventListener('click', () => {
-    if (formEl) { formEl.remove(); formEl = null; addBtn.textContent = 'Add pupil'; return; }
-    addBtn.textContent = 'Close form';
+    if (formEl) { formEl.remove(); formEl = null; addBtn.textContent = 'Add Pupil'; return; }
+    addBtn.textContent = 'Close Form';
     formEl = formFor('Pupil', {
       onSaved: () => navigate('pupils'),
-      onCancel: () => { formEl.remove(); formEl = null; addBtn.textContent = 'Add pupil'; },
+      onCancel: () => { formEl.remove(); formEl = null; addBtn.textContent = 'Add Pupil'; },
     });
     addBtn.after(formEl);
   });
@@ -277,27 +273,37 @@ async function renderPupilDetailView(pupilId) {
   const backBtn = el('button', 'btn-text', '← Back');
   backBtn.addEventListener('click', () => navigate('pupils'));
   viewEl.appendChild(backBtn);
-  viewEl.appendChild(el('h1', 'detail-name', pupil.fullName));
 
-  // --- Computed summary card ---
-  const card = el('div', 'balance-card age-fresh');
-  const nameRow = el('div');
-  nameRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;';
-  nameRow.appendChild(el('div', 'balance-card__name', 'Computed results'));
-  if (enriched.gradeBand) nameRow.appendChild(bandChip(enriched.gradeBand));
-  card.appendChild(nameRow);
-
-  const bigLine = el('div', 'balance-card__amount');
-  bigLine.textContent = enriched.averageScore != null
-    ? `Average ${enriched.averageScore}` : 'No scores yet';
-  bigLine.style.fontSize = '1.6rem';
-  card.appendChild(bigLine);
-
-  card.appendChild(el('div', 'balance-card__sub',
+  // --- Header unit: disc, name, meta lines, then the figure ---
+  const head = el('section', 'detail-head');
+  const top = el('div', 'detail-head-top');
+  const words = String(pupil.fullName || '').trim().split(/\s+/).filter(Boolean);
+  const initials = (words[0] ? words[0][0] : '') + (words[1] ? words[1][0] : '');
+  top.appendChild(el('div', 'detail-disc', initials.toUpperCase()));
+  const info = el('div');
+  info.appendChild(el('h1', 'detail-name', pupil.fullName));
+  const metaParts = [];
+  if (pupil.gender) {
+    const g = String(pupil.gender);
+    metaParts.push(g.charAt(0).toUpperCase() + g.slice(1).toLowerCase());
+  }
+  if (pupil.admissionNo) metaParts.push(String(pupil.admissionNo));
+  if (metaParts.length) info.appendChild(el('p', 'detail-meta', metaParts.join(' · ')));
+  info.appendChild(el('p', 'detail-meta',
     enriched.attendancePercent != null
       ? `Attendance: ${enriched.attendancePercent}%`
       : 'Attendance: no marks yet'));
-  viewEl.appendChild(card);
+  top.appendChild(info);
+  head.appendChild(top);
+  const figure = el('div', 'detail-figure');
+  figure.appendChild(document.createTextNode(enriched.averageScore != null
+    ? `Average ${enriched.averageScore}` : 'No scores yet'));
+  if (enriched.gradeBand) {
+    figure.appendChild(document.createTextNode(' '));
+    figure.appendChild(bandChip(enriched.gradeBand));
+  }
+  head.appendChild(figure);
+  viewEl.appendChild(head);
 
   // --- Page management: a quiet row of small text buttons ---
   const manageRow = el('div', 'detail-manage');
@@ -379,14 +385,14 @@ async function renderSubjectsView() {
   viewEl.appendChild(viewHeader('Subjects'));
 
   let formEl = null;
-  const addBtn = el('button', 'btn btn-primary btn-block', 'Add subject');
+  const addBtn = el('button', 'btn btn-primary btn-block', 'Add Subject');
   addBtn.style.marginBottom = '20px';
   addBtn.addEventListener('click', () => {
-    if (formEl) { formEl.remove(); formEl = null; addBtn.textContent = 'Add subject'; return; }
-    addBtn.textContent = 'Close form';
+    if (formEl) { formEl.remove(); formEl = null; addBtn.textContent = 'Add Subject'; return; }
+    addBtn.textContent = 'Close Form';
     formEl = formFor('Subject', {
       onSaved: () => navigate('subjects'),
-      onCancel: () => { formEl.remove(); formEl = null; addBtn.textContent = 'Add subject'; },
+      onCancel: () => { formEl.remove(); formEl = null; addBtn.textContent = 'Add Subject'; },
     });
     addBtn.after(formEl);
   });
@@ -437,7 +443,7 @@ async function renderAttendanceView() {
   const markAllRow = el('div');
   markAllRow.style.cssText = 'margin-bottom:16px;';
   const markAllBtn = el('button', 'btn btn-primary sk-mark-all-present', 'Mark All Present');
-  markAllBtn.style.minHeight = '48px';
+  markAllBtn.style.minHeight = '44px';
   markAllRow.appendChild(markAllBtn);
   viewEl.appendChild(markAllRow);
 
@@ -486,7 +492,7 @@ async function renderAttendanceView() {
       const presentBtn = el('button', 'btn', 'Present');
       const absentBtn  = el('button', 'btn', 'Absent');
       for (const b of [presentBtn, absentBtn]) {
-        b.style.minHeight = '48px';
+        b.style.minHeight = '44px';
         b.style.minWidth = '88px';
       }
 
@@ -576,14 +582,14 @@ async function renderScoresView() {
 
   // --- Add score form (toggle) ---
   let formEl = null;
-  const addBtn = el('button', 'btn btn-primary btn-block', 'Add score');
+  const addBtn = el('button', 'btn btn-primary btn-block', 'Add Score');
   addBtn.style.marginBottom = '20px';
   addBtn.addEventListener('click', () => {
-    if (formEl) { formEl.remove(); formEl = null; addBtn.textContent = 'Add score'; return; }
-    addBtn.textContent = 'Close form';
+    if (formEl) { formEl.remove(); formEl = null; addBtn.textContent = 'Add Score'; return; }
+    addBtn.textContent = 'Close Form';
     formEl = formFor('Score', {
       onSaved: () => navigate('scores'),
-      onCancel: () => { formEl.remove(); formEl = null; addBtn.textContent = 'Add score'; },
+      onCancel: () => { formEl.remove(); formEl = null; addBtn.textContent = 'Add Score'; },
     });
     addBtn.after(formEl);
   });
@@ -680,15 +686,16 @@ async function renderSummaryView() {
       const nameTd = el('td', 'col-text', row.fullName);
       nameTd.dataset.label = 'Pupil';
       tr.appendChild(nameTd);
-      const attTd = el('td', null,
+      const attTd = el('td', row.attendancePercent != null ? null : 'is-empty',
         row.attendancePercent != null ? `${row.attendancePercent}%` : '—');
       attTd.dataset.label = 'Attendance';
       tr.appendChild(attTd);
-      const avgTd = el('td', null,
+      const avgTd = el('td', row.averageScore != null ? null : 'is-empty',
         row.averageScore != null ? String(row.averageScore) : '—');
       avgTd.dataset.label = 'Average';
       tr.appendChild(avgTd);
       const bandTd = document.createElement('td');
+      if (!row.gradeBand) bandTd.className = 'is-empty';
       bandTd.dataset.label = 'Band';
       bandTd.appendChild(row.gradeBand ? bandChip(row.gradeBand) : el('span', null, '—'));
       tr.appendChild(bandTd);
@@ -702,9 +709,6 @@ async function renderSummaryView() {
   }
 
   // ---- (b) Attendance summary ----
-  const h2 = el('h2', null, 'Attendance summary');
-  h2.style.margin = '28px 0 12px 0';
-  viewEl.appendChild(h2);
 
   const dateRow = el('div');
   dateRow.style.cssText = 'display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap;';

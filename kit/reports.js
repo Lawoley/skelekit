@@ -362,7 +362,7 @@ export function createReportEngine(db) {
       }
       for (const [value, total] of Object.entries(groups)) {
         if (total === 0 && !rows.some(r => r[enumField.name] === value)) continue;
-        footerLines.push({ label: value, value: formatMoney(total) });
+        footerLines.push({ label: humanLabel(value), value: formatMoney(total) });
       }
     } else if (enumField && rows.length > 0) {
       const counts = {};
@@ -373,7 +373,7 @@ export function createReportEngine(db) {
       }
       for (const [value, n] of Object.entries(counts)) {
         if (n === 0 && !rows.some(r => r[enumField.name] === value)) continue;
-        footerLines.push({ label: value, value: String(n) });
+        footerLines.push({ label: humanLabel(value), value: String(n) });
       }
     }
 
@@ -524,6 +524,7 @@ export function createReportEngine(db) {
         const td = document.createElement('td');
         td.textContent = renderCellValue(col, row, refDisplay);
         td.className = `col-${col.type}`;
+        if (td.textContent === '—') td.classList.add('is-empty');
         td.dataset.label = col.label;
         tr.appendChild(td);
       }

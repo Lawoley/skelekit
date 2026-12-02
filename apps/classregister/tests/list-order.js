@@ -211,7 +211,7 @@ check('Oldest order reverses the scores list',
   JSON.stringify(rowTitles()) === JSON.stringify(
     ['Zainab Bello · Test 1', 'adaeze Obi · Test 2', 'Bola Ahmed · Test 3']));
 
-click(btnByText('Add score'));
+click(btnByText('Add Score'));
 await until(() => document.querySelector('#view form'), 'score form opens');
 const pupilPicker = document.querySelector('[data-field="pupil"] .sk-ref-picker');
 click(pupilPicker.querySelector('.sk-ref-picker-button'));

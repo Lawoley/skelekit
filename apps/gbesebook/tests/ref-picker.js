@@ -237,15 +237,13 @@ await until(() => !document.querySelector('form'), 'edit cancel closes the form'
 tab('customers');
 await until(() => $$('.sk-list-row').length > 0, 'customers list renders');
 click($$('.sk-list-row').find(r => r.textContent.includes('Cust 07')).querySelector('div'));
-await until(() => btnByText('Add entry'), 'customer page opens');
-click(btnByText('Add entry'));
-await until(() => document.querySelector('form'), 'preset entry form opens');
-const presetPicker = document.querySelector('form').querySelector('[data-field="customer"] .sk-ref-picker');
-await until(() => presetPicker.querySelector('.sk-ref-picker-button').textContent.includes('Cust 07'),
-  'preset picker shows the customer name');
-check('the defaults preset pre-chooses the customer',
-  presetPicker.value === String(ids['Cust 07'])
-  && presetPicker.querySelector('.sk-ref-picker-button').textContent.includes('Cust 07'));
+await until(() => btnByText('Add Entries'), 'customer page opens');
+check('the customer page has no single-entry Add entry button (Phase 31)',
+  !btnByText('Add entry'));
+click(btnByText('Add Entries'));
+await until(() => document.querySelector('.sk-batch-rows'), 'invoice form opens');
+check('the invoice form is the customer page’s one create path',
+  !!document.querySelector('.sk-batch-rows'));
 
 // ---------------------------------------------------------------------------
 // D — Stylesheet standard + report chooser names (Phase 24)

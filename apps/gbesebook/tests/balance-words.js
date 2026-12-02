@@ -166,10 +166,10 @@ await until(() => viewText().includes('Advance: ₦1,000,000'), 'James page rend
 check('header reads "Advance: ₦1,000,000"',
   viewText().includes('Advance: ₦1,000,000'));
 check('the page never prints negative money', !viewText().includes('₦-'));
-const headerAdvance = [...document.querySelectorAll('#view .money')]
-  .find(e => e.textContent.trim() === 'Advance: ₦1,000,000');
-check('the header advance renders in the payment green',
-  !!headerAdvance && headerAdvance.style.color === 'rgb(0, 166, 81)');
+const headerAdvance = document.querySelector('#view .detail-figure');
+check('the header advance wears the advance style (green pill, Phase 31)',
+  !!headerAdvance && headerAdvance.textContent.trim() === 'Advance: ₦1,000,000'
+  && headerAdvance.classList.contains('detail-figure--advance'));
 tab('customers');
 await until(() => rowFor('Dan Debtor'), 'back to the list');
 click(rowFor('Dan Debtor').querySelector('div'));
@@ -237,9 +237,8 @@ check('the debtor is under Who Owes Me', true);
 check('James is NOT under Who Owes Me', !owingCards().some(c => c.textContent.includes('James Abiola')));
 check('both debtors are under Who Owes Me',
   owingCards().some(c => c.textContent.includes('Musa Debtor')));
-const owingHeading = document.querySelector('.sk-owing-heading');
-check('the Who Owes Me section heading shows', !!owingHeading && owingHeading.textContent.trim() === 'Who Owes Me'
-  && owingHeading.style.display !== 'none');
+check('the Who Owes Me heading is NOT printed twice (Phase 31: the view title is the heading)',
+  !document.querySelector('.sk-owing-heading'));
 check('the owed total sums every debtor', viewText().includes('Total owed: ₦50,000'));
 const heading = document.querySelector('.sk-advance-heading');
 check('the Advance Payments heading shows', !!heading && heading.textContent.trim() === 'Advance Payments'

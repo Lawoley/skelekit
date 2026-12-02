@@ -431,7 +431,7 @@ export function createFormEngine(db) {
         for (const v of (values || [])) {
           const opt = document.createElement('option');
           opt.value = v;
-          opt.textContent = v;
+          opt.textContent = humanLabel(v);
           control.appendChild(opt);
         }
         if (initialValues && initialValues[name] !== undefined) control.value = initialValues[name];
@@ -853,6 +853,7 @@ export function createFormEngine(db) {
 
       let enriched = [];
       for (const rawRecord of visible) {
+        if (token !== paintToken) return;
         try {
           enriched.push(await db[entityName].withComputed(rawRecord));
         } catch (_) {
@@ -955,18 +956,15 @@ export function createFormEngine(db) {
           deleteBtn.className = 'sk-row-delete';
           deleteBtn.textContent = 'Delete';
           deleteBtn.style.cssText = [
-            'position:absolute',
-            'top:10px',
-            'right:10px',
-            'background:#e74c3c',
-            'color:#fff',
+            'background:none',
             'border:none',
-            'border-radius:4px',
-            'padding:10px 14px',
-            'font-size:1em',
+            'color:#C0392B',
+            'font-weight:600',
+            'font-size:0.95em',
             'cursor:pointer',
-            'min-height:48px',
-            'min-width:48px',
+            'padding:8px 4px',
+            'min-height:44px',
+            'align-self:flex-start',
           ].join(';');
 
           deleteBtn.addEventListener('click', (e) => {
@@ -1054,7 +1052,7 @@ export function createFormEngine(db) {
           more.type = 'button';
           more.className = 'sk-list-more';
           more.textContent = 'Show More';
-          more.style.cssText = 'min-height:48px;padding:8px 16px;border:1.5px solid #bbb;border-radius:8px;background:#fff;font-weight:600;cursor:pointer;font-size:1em;color:#16191D;';
+          more.style.cssText = 'min-height:44px;padding:8px 16px;border:1.5px solid #bbb;border-radius:8px;background:#fff;font-weight:600;cursor:pointer;font-size:1em;color:#16191D;';
           more.addEventListener('click', () => { shownCount += 50; paint(); });
           footerHolder.appendChild(count);
           footerHolder.appendChild(more);
@@ -1082,7 +1080,7 @@ export function createFormEngine(db) {
         more.type = 'button';
         more.className = 'sk-list-more';
         more.textContent = 'Show More';
-        more.style.cssText = 'min-height:48px;padding:8px 16px;border:1.5px solid #bbb;border-radius:8px;background:#fff;font-weight:600;cursor:pointer;font-size:1em;color:#16191D;';
+        more.style.cssText = 'min-height:44px;padding:8px 16px;border:1.5px solid #bbb;border-radius:8px;background:#fff;font-weight:600;cursor:pointer;font-size:1em;color:#16191D;';
         more.addEventListener('click', () => { shownCount += 50; paint(); });
         footerHolder.appendChild(count);
         footerHolder.appendChild(more);
@@ -1121,7 +1119,7 @@ function styleControl(el) {
 
 function styleButton(el, variant) {
   const base = [
-    'padding:10px 20px',
+    'padding:8px 18px',
     'border:none',
     'border-radius:4px',
     'font-size:1em',
@@ -1130,7 +1128,7 @@ function styleButton(el, variant) {
     'font-weight:600',
   ];
   if (variant === 'primary') {
-    base.push('background:#2c7be5', 'color:#fff');
+    base.push('background:#00A651', 'color:#fff');
   } else {
     base.push('background:#eee', 'color:#333', 'border:1px solid #bbb');
   }

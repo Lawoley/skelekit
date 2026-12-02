@@ -163,8 +163,9 @@ check('Add Entries button present', !!btnByText('Add Entries'));
 click(btnByText('Add Entries'));
 await until(() => document.querySelector('#view form'), 'batch form opens');
 const batchForm = document.querySelector('#view form');
-check('batch heading names the customer',
-  batchForm.parentElement.textContent.includes('Add Entries — Adaeze Obi'));
+check('batch heading is just Add Entries — the page already names the customer (Phase 31)',
+  batchForm.parentElement.textContent.includes('Add Entries')
+  && !batchForm.parentElement.textContent.includes('Add Entries — Adaeze Obi'));
 
 const rowsHolder = batchForm.querySelector('.sk-batch-rows');
 check('batch starts with one item row', rowsHolder.children.length === 1);
@@ -210,7 +211,8 @@ check('summary paid now is ₦60,000', summaryValue('Paid Now: ') === '₦60,000
 check('summary added to owed is ₦150,000', summaryValue("Added to What's Owed: ") === '₦150,000');
 
 submitForm(batchForm);
-await until(() => !document.querySelector('#view form') && viewText().includes('Outstanding: ₦150,000'),
+await until(() => !document.querySelector('#view form') && viewText().includes('Outstanding: ₦150,000')
+  && viewText().includes('3 × Bags of Rice @ ₦50,000'),
   'save returns to the detail view with the net balance');
 check('balance after batch save is ₦150,000', viewText().includes('Outstanding: ₦150,000'));
 check('detail list shows the quantity format',
@@ -404,19 +406,22 @@ check('no-customer save created nothing', allEntries.length === 8);
 click(btnByText('Cancel', nForm));
 
 // ---------------------------------------------------------------------------
-// H — single entry form (customer page): derivation + payment hides fields
+// H — entry edit form: derivation + payment hides fields (Phase 31: the
+// single-entry form survives only as the edit form, so its kind-aware
+// behaviour is exercised by opening one of Adaeze's lines for editing)
 // ---------------------------------------------------------------------------
 
 click(document.querySelector('.tabbar__btn[data-view="customers"]'));
 await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Adaeze Obi')), 'customers list returns');
 click($$('.sk-list-row').find(r => r.textContent.includes('Adaeze Obi')).querySelector('div'));
-await until(() => btnByText('Add entry'), 'Adaeze detail renders');
-click(btnByText('Add entry'));
-await until(() => document.querySelector('#view form'), 'single entry form opens');
+await until(() => btnByText('Add Entries'), 'Adaeze detail renders');
+await until(() => $$('.sk-order-line-text').some(t => t.textContent.includes('Bags of Rice')), 'Adaeze order lines paint');
+click($$('.sk-order-line-text').find(t => t.textContent.includes('Bags of Rice')));
+await until(() => document.querySelector('#view form'), 'entry edit form opens');
 const singleForm = document.querySelector('#view form');
 
 const custPicker = singleForm.querySelector('[data-field="customer"] .sk-ref-picker');
-check('single form customer picker is preset to Adaeze', custPicker.value === String(custId));
+check('edit form customer picker shows Adaeze', custPicker.value === String(custId));
 const kindSelect = singleForm.querySelector('[data-field="kind"] select');
 change(kindSelect, 'credit');
 
@@ -427,8 +432,10 @@ const qtyInput = qtyWrap.querySelector('input');
 const priceInput = priceWrap.querySelector('input');
 const amountInput = singleForm.querySelector('[data-field="amount"] input');
 check('quantity field visible for credit', qtyWrap.style.display !== 'none');
+const amountBefore = amountInput.value;
+type(priceInput, '');
 type(qtyInput, '4');
-check('amount not derived from quantity alone', amountInput.value === '');
+check('amount not derived from quantity alone', amountInput.value === amountBefore);
 type(priceInput, '250');
 check('amount derived as 4 × 250 = 1000', amountInput.value === '1000');
 type(qtyInput, '5');
@@ -446,7 +453,10 @@ check('credit shows quantity again', qtyWrap.style.display !== 'none');
 // ---------------------------------------------------------------------------
 
 click(btnByText('Cancel', singleForm));
-await until(() => !document.querySelector('#view form'), 'single form cancelled');
+await until(() => !document.querySelector('#view form'), 'edit form cancelled');
+// The edit page replaced the detail page; its Back returns to Adaeze.
+click(btnByText('← Back'));
+await until(() => btnByText('Add Entries'), 'back on Adaeze detail');
 check('one save, one orderId on all three of Adaeze\'s entries',
   entries.length === 3 && entries.every(e => !!e.orderId)
   && new Set(entries.map(e => e.orderId)).size === 1);

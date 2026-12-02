@@ -81,9 +81,9 @@ await section('F13', async () => {
   report('F13 dailySummary: only today\'s 2 rows', data.rows.length === 2, `rows=${data.rows.length}`);
   const t = data.totals;
   report('F13 dailySummary: credit total ₦5,000',
-    t.some(x => x.label === 'credit' && x.value === '₦5,000'), JSON.stringify(t));
+    t.some(x => x.label === 'Credit' && x.value === '₦5,000'), JSON.stringify(t));
   report('F13 dailySummary: payment total ₦2,000',
-    t.some(x => x.label === 'payment' && x.value === '₦2,000'), JSON.stringify(t));
+    t.some(x => x.label === 'Payment' && x.value === '₦2,000'), JSON.stringify(t));
   report('F13 dailySummary: entries count 2', t.some(x => x.value === '2'), JSON.stringify(t));
 });
 

@@ -42,7 +42,7 @@ import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFor
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 30 · 2 Dec 2026';
+const BUILD = 'Build 31 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -106,20 +106,16 @@ function el(tag, className, text) {
   return e;
 }
 
-/** A heading row with a back button. */
+/** A quiet Back text button on its own line, then the title alone, full width. */
 function viewHeader(title, onBack) {
-  const row = el('div');
-  row.style.cssText = 'display:flex;align-items:center;gap:12px;margin-bottom:20px;';
+  const box = el('div');
   if (onBack) {
-    const back = el('button', 'btn', '← Back');
-    back.style.minHeight = '40px';
+    const back = el('button', 'btn-text back-btn', '← Back');
     back.addEventListener('click', onBack);
-    row.appendChild(back);
+    box.appendChild(back);
   }
-  const h = el('h1', null, title);
-  h.style.flex = '1';
-  row.appendChild(h);
-  return row;
+  box.appendChild(el('h1', null, title));
+  return box;
 }
 
 // ---------------------------------------------------------------------------
@@ -212,15 +208,15 @@ async function renderCustomersView() {
 
   // --- Add customer form (toggle) ---
   let formEl = null;
-  const addBtn = el('button', 'btn btn-primary btn-block', 'Add customer');
+  const addBtn = el('button', 'btn btn-primary btn-block', 'Add Customer');
   addBtn.style.marginBottom = '20px';
 
   addBtn.addEventListener('click', () => {
-    if (formEl) { formEl.remove(); formEl = null; addBtn.textContent = 'Add customer'; return; }
-    addBtn.textContent = 'Close form';
+    if (formEl) { formEl.remove(); formEl = null; addBtn.textContent = 'Add Customer'; return; }
+    addBtn.textContent = 'Close Form';
     formEl = formFor('Customer', {
       onSaved: () => navigate('customers'),
-      onCancel: () => { formEl.remove(); formEl = null; addBtn.textContent = 'Add customer'; },
+      onCancel: () => { formEl.remove(); formEl = null; addBtn.textContent = 'Add Customer'; },
     });
     addBtn.after(formEl);
   });
@@ -244,14 +240,14 @@ async function renderCustomersView() {
       balanceLine.classList.add('money');
       // An advance renders in the payment green, like the page header.
       if ((Number(record.balance) || 0) < 0) balanceLine.style.color = '#00A651';
-      const phoneLine = record.phone
-        ? el('div', null, record.phone)
-        : el('div', null, '—');
-      phoneLine.style.color = '#585350';
-      phoneLine.style.fontSize = '0.85em';
       wrapper.appendChild(title);
       wrapper.appendChild(balanceLine);
-      wrapper.appendChild(phoneLine);
+      if (typeof record.phone === 'string' && record.phone.trim() !== '') {
+        const phoneLine = el('div', null, record.phone);
+        phoneLine.style.color = '#585350';
+        phoneLine.style.fontSize = '0.85em';
+        wrapper.appendChild(phoneLine);
+      }
       return wrapper;
     },
   });
@@ -274,31 +270,31 @@ async function renderCustomerDetailView(customerId) {
   const backBtn = el('button', 'btn-text', '← Back');
   backBtn.addEventListener('click', () => navigate('customers'));
   viewEl.appendChild(backBtn);
-  viewEl.appendChild(el('h1', 'detail-name', customer.fullName));
-
-  // --- Summary band: the money on its own line under the name ---
-  const summary = el('div', 'detail-summary');
   const balN = Number(enriched.balance) || 0;
-  const balance = el('span', 'money', formatBalance(balN));
-  // Colour follows meaning: red while the customer owes; green when the
-  // figure is a plus from them (an advance, or settled).
-  balance.style.color = balN > 0 ? '#C0392B' : '#00A651';
-  summary.appendChild(balance);
+  const words = String(customer.fullName || '').trim().split(/\s+/).filter(Boolean);
+  const initials = (words[0] ? words[0][0] : '') + (words[1] ? words[1][0] : '');
+  const head = el('section', 'detail-head');
+  const headTop = el('div', 'detail-head-top');
+  headTop.appendChild(el('div', 'detail-disc', initials.toUpperCase()));
+  const nameWrap = el('div');
+  nameWrap.appendChild(el('h1', 'detail-name', customer.fullName));
+  if (customer.phone) nameWrap.appendChild(el('p', 'detail-meta', customer.phone));
+  headTop.appendChild(nameWrap);
+  head.appendChild(headTop);
   if (enriched.lastActivity) {
-    summary.appendChild(el('div', 'detail-summary__sub',
+    head.appendChild(el('p', 'detail-meta',
       `Last activity: ${kitFormatDate(enriched.lastActivity)}`));
   }
-  viewEl.appendChild(summary);
+  const figClass = 'detail-figure' + (balN > 0 ? ' detail-figure--owed' : balN < 0 ? ' detail-figure--advance' : '');
+  head.appendChild(el('div', figClass, formatBalance(enriched.balance)));
+  viewEl.appendChild(head);
 
   // --- Actions: one primary, one even row, one quiet management row ---
-  const addEntriesBtn = el('button', 'btn btn-primary btn-block', 'Add Entries');
-  addEntriesBtn.style.marginBottom = '12px';
-  viewEl.appendChild(addEntriesBtn);
+  const addEntriesBtn = el('button', 'btn btn-primary', 'Add Entries');
 
   const actionsRow = el('div', 'detail-actions');
-  const addEntryBtn = el('button', 'btn', 'Add entry');
   const statementBtn = el('button', 'btn', 'Statement');
-  actionsRow.append(addEntryBtn, statementBtn);
+  actionsRow.append(addEntriesBtn, statementBtn);
   if (balN > 0) {
     let digits = String(customer.phone || '').replace(/\D/g, '');
     if (digits.startsWith('0')) digits = '234' + digits.slice(1);
@@ -323,19 +319,11 @@ async function renderCustomerDetailView(customerId) {
 
   // --- Entry form (pre-set to this customer) ---
   let entryForm = null;
-  addEntryBtn.addEventListener('click', () => {
-    if (batchForm) { batchForm.remove(); batchForm = null; }
-    if (entryForm) { entryForm.remove(); entryForm = null; return; }
-    entryForm = makeEntryForm({ customerId });
-    formAnchor.after(entryForm);
-    if (entryForm.scrollIntoView) entryForm.scrollIntoView({ block: 'nearest' });
-  });
-
   // --- Statement report (document presentation) ---
   statementBtn.addEventListener('click', async () => {
     clearView();
-    viewEl.appendChild(viewHeader(`Statement — ${customer.fullName}`, () => navigate('customer', { customerId })));
-    const printBtn = el('button', 'btn btn-primary', 'Print');
+    viewEl.appendChild(viewHeader('Statement', () => navigate('customer', { customerId })));
+    const printBtn = el('button', 'btn', 'Print');
     printBtn.style.margin = '0 0 16px 0';
     printBtn.addEventListener('click', () => window.print());
     viewEl.appendChild(printBtn);
@@ -423,6 +411,7 @@ async function renderCustomerDetailView(customerId) {
  */
 async function renderStatementDocument(customerId, customerName) {
   const reportEl = await reports.renderReport(schema, 'customerStatement', { recordId: customerId });
+  reportEl.querySelector('h2')?.remove();
   // Merge quantity × item @ unit price into the Item cell; drop the
   // separate Quantity and Unit Price columns on the statement only.
   try {
@@ -587,7 +576,7 @@ async function renderEntriesView(params = {}) {
   };
   addBtn.addEventListener('click', () => {
     if (entryForm) { closeEntryForm(); return; }
-    addBtn.textContent = 'Close form';
+    addBtn.textContent = 'Close Form';
     entryForm = makeBatchEntryForm({
       onCancel: closeEntryForm,
       onSaved: (savedCustomerId) => navigate('entries', { customerId: savedCustomerId }),
@@ -787,7 +776,7 @@ function makeEntryForm({ record = null, customerId = null } = {}) {
   // confirm-and-report pattern as the lists' standard delete; leaving
   // re-renders the entries list, which is the refresh. ---
   if (record) {
-    const deleteBtn = el('button', 'btn btn-danger', 'Delete entry');
+    const deleteBtn = el('button', 'btn-text btn-text-danger', 'Delete entry');
     deleteBtn.type = 'button';
     deleteBtn.addEventListener('click', async () => {
       if (!confirm('Delete this entry? This cannot be undone.')) return;
@@ -806,7 +795,7 @@ function makeEntryForm({ record = null, customerId = null } = {}) {
 
 function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, onSaved = null }) {
   const wrap = el('div');
-  const heading = el('h2', null, customerName ? 'Add Entries — ' + customerName : 'Add Entries');
+  const heading = el('h2', null, 'Add Entries');
   heading.style.cssText = 'font-size:1.05em;margin:6px 0 12px 0;';
   wrap.appendChild(heading);
 
@@ -1096,6 +1085,7 @@ function ageingBadge(daysOwing) {
   return el('span', `age-badge ${ageingClass(daysOwing)}`, `${daysOwing} days`);
 }
 
+
 async function renderOwingView() {
   viewEl.appendChild(viewHeader('Who Owes Me'));
 
@@ -1172,7 +1162,7 @@ async function renderOwingView() {
   wrap.style.cssText = 'margin-bottom:12px;';
   const sortBtn = el('button', 'sk-sort-button');
   sortBtn.type = 'button';
-  sortBtn.style.cssText = 'background:#fff;border:1px solid #bbb;border-radius:8px;padding:8px 14px;min-height:48px;font-size:1em;font-weight:600;cursor:pointer;color:#333;box-sizing:border-box;';
+  sortBtn.style.cssText = 'background:#fff;border:1px solid #bbb;border-radius:8px;padding:8px 14px;min-height:42px;font-size:1em;font-weight:600;cursor:pointer;color:#333;box-sizing:border-box;';
   const sortMenu = el('div', 'sk-sort-menu');
   sortMenu.style.cssText = 'background:#fff;border:1px solid #ddd;border-radius:8px;margin-top:4px;overflow:hidden;display:none;';
   let menuOpen = false;
@@ -1212,11 +1202,8 @@ async function renderOwingView() {
   viewEl.appendChild(searchInput);
 
   // --- Section 1 of 2: Who Owes Me — the debts, in red, with their total ---
-  const owingHeading = el('h2', 'sk-owing-heading', 'Who Owes Me');
-  owingHeading.style.cssText = 'margin:4px 0 4px 0;';
   const owingTotal = el('div', 'sk-section-total');
   owingTotal.style.cssText = 'color:#57616C;font-weight:600;margin-bottom:12px;';
-  viewEl.appendChild(owingHeading);
   viewEl.appendChild(owingTotal);
   viewEl.appendChild(wrap);
   viewEl.appendChild(cardsHolder);
@@ -1257,7 +1244,7 @@ async function renderOwingView() {
       card.style.cursor = 'pointer';
       card.appendChild(el('div', 'balance-card__name', row.fullName));
       card.appendChild(el('div', 'balance-card__amount', formatMoney(-row.balance)));
-      card.appendChild(el('div', 'balance-card__sub', row.aheadSince ? `Advance since ${row.aheadSince}` : 'Advance since —'));
+      card.appendChild(el('div', 'balance-card__sub', row.aheadSince ? `Advance since ${row.aheadSince}` : ''));
       card.addEventListener('click', () => navigate('customer', { customerId: row.id }));
       advanceHolder.appendChild(card);
     }
@@ -1288,9 +1275,10 @@ async function renderOwingView() {
       card.appendChild(el('div', 'balance-card__amount', formatMoney(row.balance)));
 
       // Sub-line: owing since + days
-      const since = row.owingSince
-        ? `Owing since ${row.owingSince} · ${row.daysOwing ?? 0} day${row.daysOwing === 1 ? '' : 's'}`
-        : 'Owing since —';
+      const since = [
+        row.owingSince ? `Owing since ${row.owingSince}` : null,
+        row.daysOwing != null ? `${row.daysOwing} day${row.daysOwing === 1 ? '' : 's'}` : null,
+      ].filter(Boolean).join(' · ');
       card.appendChild(el('div', 'balance-card__sub', since));
 
       // Tap opens the customer detail view
@@ -1302,7 +1290,7 @@ async function renderOwingView() {
       count.style.cssText = 'color:#888;margin:8px 0;';
       const more = el('button', 'sk-owing-more', 'Show More');
       more.type = 'button';
-      more.style.cssText = 'min-height:48px;padding:8px 16px;border:1.5px solid #bbb;border-radius:8px;background:#fff;font-weight:600;cursor:pointer;font-size:1em;color:#16191D;';
+      more.style.cssText = 'min-height:44px;padding:8px 16px;border:1.5px solid #bbb;border-radius:8px;background:#fff;font-weight:600;cursor:pointer;font-size:1em;color:#16191D;';
       more.addEventListener('click', () => { owingShown += 50; paintOwing(); });
       owingFooter.appendChild(count);
       owingFooter.appendChild(more);
@@ -1314,7 +1302,6 @@ async function renderOwingView() {
     // every debtor, not just the ones the search leaves visible.
     const allRows = data.rows || [];
     const hasOwing = allRows.length > 0;
-    owingHeading.style.display = hasOwing ? '' : 'none';
     owingTotal.style.display = hasOwing ? '' : 'none';
     wrap.style.display = hasOwing ? '' : 'none';
     owingTotal.textContent = `Total owed: ${formatMoney(allRows.reduce((s, r) => s + (Number(r.balance) || 0), 0))}`;

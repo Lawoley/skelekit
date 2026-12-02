@@ -246,30 +246,31 @@ check('balance after the line delete is -60000 (advance)',
   afterDelete.balance === -60000);
 
 // ---------------------------------------------------------------------------
-// D — the single-entry form stamps the next order (Order #2)
+// D — a one-row invoice save stamps the next order (Order #2)
+// (Phase 31: the invoice form is the only create path; one row is one line)
 // ---------------------------------------------------------------------------
 
 tab('customers');
 await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Ebunoluwa Ojo')),
   'customers list returns');
 click($$('.sk-list-row').find(r => r.textContent.includes('Ebunoluwa Ojo')).querySelector('div'));
-await until(() => btnByText('Add entry'), 'customer detail renders');
+await until(() => btnByText('Add Entries'), 'customer detail renders');
 
-click(btnByText('Add entry'));
-await until(() => document.querySelector('#view form'), 'single entry form opens');
-const singleForm = document.querySelector('#view form');
-change(singleForm.querySelector('[data-field="kind"] select'), 'credit');
-type(singleForm.querySelector('[data-field="item"] input'), 'Sugar');
-type(singleForm.querySelector('[data-field="quantity"] input'), '2');
-type(singleForm.querySelector('[data-field="unitPrice"] input'), '1000');
-submitForm(singleForm);
+click(btnByText('Add Entries'));
+await until(() => document.querySelector('.sk-batch-rows > div'), 'invoice form opens');
+const brow = document.querySelector('.sk-batch-rows > div');
+const [bItem, bQty, bPrice] = $$('input', brow);
+type(bItem, 'Sugar');
+type(bQty, '2');
+type(bPrice, '1000');
+click(btnByText('Save Entries'));
 await until(() => $$('.sk-list-row.sk-list-group')
   .some(g => g.textContent.includes('Order #2')), 'the single save renders as Order #2');
 const sugarCard = $$('.sk-list-row.sk-list-group').find(g => g.textContent.includes('Order #2'));
-check('Order #2 holds the single-form line', sugarCard.textContent.includes('2 × Sugar @ ₦1,000 — ₦2,000'));
+check('Order #2 holds the one-row line', sugarCard.textContent.includes('2 × Sugar @ ₦1,000 — ₦2,000'));
 stored = await db.Entry.list({ customer: custId });
 const sugar = stored.find(e => e.item === 'Sugar');
-check('the single-form entry is stamped orderNo 2 with its own orderId',
+check('the one-row entry is stamped orderNo 2 with its own orderId',
   !!sugar && sugar.orderNo === 2 && !!sugar.orderId
   && sugar.orderId !== orderEntries[0].orderId);
 

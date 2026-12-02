@@ -1,16 +1,20 @@
 /**
  * apps/gbesebook/tests/detail-header.js
  *
- * Phase 30 — the customer page header and actions, rebuilt. The name
- * stands alone as the page header (a quiet text Back above it, nothing
- * beside it); the money gets its own summary band under the name —
- * "Outstanding: ₦…" in red while the customer owes, "Advance: ₦…" in
- * the payment green when the figure is a plus from them; Last activity
- * sits quietly inside the band. Actions are arranged: Add Entries one
- * full-width primary; one even row (Add entry · Statement · Remind on
- * WhatsApp, Remind only while money is owed); Edit/Delete as small
- * text buttons in a quiet management row, Delete in red text. Every
- * action still opens what it opened before.
+ * Phase 30 built this page's header; Phase 31 gives it a designed
+ * identity and removes the duplicate create path. The header is one
+ * unit (.detail-head): an initials disc, the name as the page header,
+ * phone and Last activity as quiet meta lines, and the money as a
+ * figure pill on its own line inside the unit — red-tinted while the
+ * customer owes ("Outstanding: ₦…"), green-tinted when the figure is
+ * a plus from them ("Advance: ₦…"), plain at zero. A quiet text Back
+ * sits above the unit. Actions: ONE row — Add Entries (the page's one
+ * create path, filled, standard size, no longer a full-width banner) ·
+ * Statement · Remind on WhatsApp (Remind only while money is owed);
+ * there is NO single-entry 'Add entry' button anywhere on the page.
+ * Edit/Delete stay small text buttons in the quiet management row,
+ * Delete in red text. The single-entry form survives only as the edit
+ * form when an existing entry is opened.
  *
  * Run: node apps/gbesebook/tests/detail-header.js
  */
@@ -139,36 +143,43 @@ await openDetail('Ebunoluwa Ojo');
 const h1s = $$('#view h1');
 check('the page has exactly one h1', h1s.length === 1);
 const nameHead = document.querySelector('h1.detail-name');
-check('the name is the header, standing alone', !!nameHead && nameHead.textContent.trim() === 'Ebunoluwa Ojo');
+check('the name is the header', !!nameHead && nameHead.textContent.trim() === 'Ebunoluwa Ojo');
 const backBtn = btnByText('← Back');
 check('Back is a small quiet text button', !!backBtn && backBtn.classList.contains('btn-text')
   && !backBtn.classList.contains('btn'));
-check('Back and the name share no row — both sit directly in the view',
-  !!backBtn && backBtn.parentElement === view && nameHead.parentElement === view
-  && (backBtn.compareDocumentPosition(nameHead) & window.Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
-const band = document.querySelector('.detail-summary');
-check('the summary band sits in the view, under the name',
-  !!band && band.parentElement === view
-  && (nameHead.compareDocumentPosition(band) & window.Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
-const bandMoney = band ? band.querySelector('.money') : null;
-check('the figure lives in the band, on its own line — not in the name’s line',
-  !!bandMoney && bandMoney.textContent.trim() === 'Outstanding: ₦550,000'
-  && !nameHead.contains(bandMoney));
-check('an owed figure is red', !!bandMoney && bandMoney.style.color === 'rgb(192, 57, 43)');
-check('Last activity is a quiet line inside the band',
-  !!band && band.textContent.includes('Last activity: 2026-12-02'));
+check('Back sits directly in the view, above the header unit',
+  !!backBtn && backBtn.parentElement === view);
+const head = document.querySelector('.detail-head');
+check('the header is one designed unit in the view, under the Back',
+  !!head && head.parentElement === view
+  && (backBtn.compareDocumentPosition(head) & window.Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
+check('the name lives inside the header unit', !!head && head.contains(nameHead));
+const disc = head ? head.querySelector('.detail-disc') : null;
+check('the unit carries an initials disc with her initials', !!disc && disc.textContent.trim() === 'EO');
+check('the phone is a quiet meta line inside the unit',
+  !!head && [...head.querySelectorAll('.detail-meta')].some(m => m.textContent.trim() === '08031112222'));
+check('Last activity is a quiet meta line inside the unit',
+  !!head && [...head.querySelectorAll('.detail-meta')].some(m => m.textContent.includes('Last activity: 2026-12-02')));
+const fig = head ? head.querySelector('.detail-figure') : null;
+check('the figure is a pill inside the unit, on its own line — not in the name’s line',
+  !!fig && fig.textContent.trim() === 'Outstanding: ₦550,000' && !nameHead.contains(fig));
+check('an owed figure wears the owed style', !!fig && fig.classList.contains('detail-figure--owed'));
 
 // ---------------------------------------------------------------------------
 // B — The arrangement of the actions
 // ---------------------------------------------------------------------------
 
 const addEntries = btnByText('Add Entries');
-check('Add Entries is the one full-width primary',
-  !!addEntries && addEntries.classList.contains('btn-primary') && addEntries.classList.contains('btn-block'));
 const actionsRow = document.querySelector('.detail-actions');
+check('Add Entries sits in the actions row at standard size — filled, not a banner',
+  !!addEntries && addEntries.classList.contains('btn-primary')
+  && !addEntries.classList.contains('btn-block')
+  && !!actionsRow && actionsRow.contains(addEntries));
 const actionTexts = actionsRow ? [...actionsRow.children].map(c => c.textContent.trim()) : [];
-check('one even row: Add entry · Statement · Remind on WhatsApp',
-  JSON.stringify(actionTexts) === JSON.stringify(['Add entry', 'Statement', 'Remind on WhatsApp']));
+check('one even row: Add Entries · Statement · Remind on WhatsApp',
+  JSON.stringify(actionTexts) === JSON.stringify(['Add Entries', 'Statement', 'Remind on WhatsApp']));
+check('there is NO single-entry Add entry button anywhere on the page',
+  !btnByText('Add entry'));
 check('Remind is the WhatsApp anchor, as before',
   !!document.querySelector('.detail-actions a.sk-whatsapp-remind'));
 const manageRow = document.querySelector('.detail-manage');
@@ -187,13 +198,17 @@ check('no shouting danger block remains anywhere on the page',
 // C — Every action still opens what it opened before
 // ---------------------------------------------------------------------------
 
-click(btnByText('Add entry'));
-await until(() => document.querySelector('#view form'), 'single entry form opens');
-check('Add entry opens the entry form', true);
+await until(() => $$('.sk-list-row').length > 0, 'entries list paints');
+click($$('.sk-list-row')[0].querySelector('div'));
+await until(() => document.querySelector('#view form'), 'entry edit form opens');
+check('opening an entry opens its edit form', true);
+check('the edit form’s Delete entry is quiet red text, not a block',
+  !!btnByText('Delete entry') && btnByText('Delete entry').classList.contains('btn-text')
+  && btnByText('Delete entry').classList.contains('btn-text-danger'));
 await openDetail('Ebunoluwa Ojo');
 click(btnByText('Add Entries'));
-await until(() => document.querySelector('#view form'), 'batch form opens');
-check('Add Entries opens the batch form', true);
+await until(() => document.querySelector('.sk-batch-rows'), 'batch form opens');
+check('Add Entries opens the invoice form', true);
 await openDetail('Ebunoluwa Ojo');
 click(btnByText('Edit customer'));
 await until(() => document.querySelector('#view form'), 'edit form opens');
@@ -203,18 +218,24 @@ await openDetail('Ebunoluwa Ojo');
 click(btnByText('Statement'));
 await until(() => document.querySelector('#view .report.statement'), 'statement opens');
 check('Statement opens the statement document', true);
+check('the statement page title is just "Statement" — no name squeezed beside Back',
+  document.querySelector('#view h1').textContent.trim() === 'Statement');
+check('the statement heading appears once (the letterhead), the report h2 is gone',
+  !!document.querySelector('.statement-head__title')
+  && !document.querySelector('#view .report.statement h2'));
+check('the name appears once in the document, as the letterhead subject line',
+  document.querySelector('.statement-head__meta').textContent.includes('Ebunoluwa Ojo'));
 
 // ---------------------------------------------------------------------------
 // D — The advance page: the figure is a plus from them, so it is green
 // ---------------------------------------------------------------------------
 
 await openDetail('James Abiola');
-const jamesBand = document.querySelector('.detail-summary');
-const jamesMoney = jamesBand ? jamesBand.querySelector('.money') : null;
-check('the advance figure reads "Advance: ₦1,000,000" in the band',
-  !!jamesMoney && jamesMoney.textContent.trim() === 'Advance: ₦1,000,000');
-check('a plus from them renders green on this page',
-  !!jamesMoney && jamesMoney.style.color === 'rgb(0, 166, 81)');
+const jamesFig = document.querySelector('.detail-figure');
+check('the advance figure reads "Advance: ₦1,000,000" in the header unit',
+  !!jamesFig && jamesFig.textContent.trim() === 'Advance: ₦1,000,000');
+check('a plus from them wears the advance style on this page',
+  !!jamesFig && jamesFig.classList.contains('detail-figure--advance'));
 check('no Remind on an advance page, and the row shares evenly without it',
   !document.querySelector('.sk-whatsapp-remind')
   && document.querySelector('.detail-actions').children.length === 2);
@@ -225,8 +246,11 @@ check('no Remind on an advance page, and the row shares evenly without it',
 
 await openDetail('Zara Zero');
 check('no Remind at zero', !document.querySelector('.sk-whatsapp-remind'));
-check('the settled figure still reads plainly in the band',
-  document.querySelector('.detail-summary .money').textContent.trim() === 'Outstanding: ₦0');
+check('the settled figure still reads plainly in the header unit',
+  document.querySelector('.detail-figure').textContent.trim() === 'Outstanding: ₦0');
+check('the settled figure wears neither colour',
+  !document.querySelector('.detail-figure').classList.contains('detail-figure--owed')
+  && !document.querySelector('.detail-figure').classList.contains('detail-figure--advance'));
 
 console.log(failures === 0 ? `PASS: ${assertions} assertions` : `FAIL: ${failures} of ${assertions} assertions failed`);
 process.exit(failures === 0 ? 0 : 1);
