@@ -1,0 +1,163 @@
+/**
+ * apps/classregister/tests/delete-cascade.js
+ *
+ * Phase 11 acceptance: the pupil DETAIL view can delete a pupil — the
+ * same trap GbeseBook had. A pupil with no records deletes after a
+ * plain confirm; a pupil with Attendance/Score rows gets a confirm
+ * naming both counts, and only an explicit "yes" cascades (rows first,
+ * then the pupil). Declining changes nothing. The data-layer guard in
+ * kit/db.js is untouched (see apps/gbesebook/tests/delete-guard.js).
+ *
+ * Drives the real app UI under jsdom + fake-indexeddb.
+ *
+ * Run in Node:
+ *   node apps/classregister/tests/delete-cascade.js
+ * (needs jsdom and fake-indexeddb:  npm i -D jsdom fake-indexeddb)
+ */
+
+try {
+  await import('fake-indexeddb/auto');
+} catch (_) {
+  console.error('This test needs fake-indexeddb (npm i -D fake-indexeddb).');
+  // eslint-disable-next-line no-undef
+  process.exit(2);
+}
+let JSDOM;
+try {
+  ({ JSDOM } = await import('jsdom'));
+} catch (_) {
+  console.error('This test needs jsdom (npm i -D jsdom).');
+  // eslint-disable-next-line no-undef
+  process.exit(2);
+}
+
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const appDir = join(dirname(fileURLToPath(import.meta.url)), '..');
+const html = readFileSync(join(appDir, 'index.html'), 'utf8');
+const dom = new JSDOM(html, { url: 'http://localhost/apps/classregister/', pretendToBeVisual: true });
+
+// --- Browser globals the app expects ---------------------------------------
+const alerts = [];
+const confirmMessages = [];
+let confirmAnswer = true;
+
+globalThis.window = dom.window;
+globalThis.document = dom.window.document;
+Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true });
+globalThis.Option = dom.window.Option;
+globalThis.Node = dom.window.Node;
+globalThis.HTMLElement = dom.window.HTMLElement;
+globalThis.localStorage = dom.window.localStorage;
+globalThis.confirm = (msg) => { confirmMessages.push(String(msg)); return confirmAnswer; };
+globalThis.alert = (msg) => { alerts.push(String(msg)); };
+dom.window.confirm = globalThis.confirm;
+dom.window.alert = globalThis.alert;
+
+// --- Harness helpers ---------------------------------------------------------
+let passed = 0;
+let failed = 0;
+function report(name, ok, detail = '') {
+  if (ok) passed++; else failed++;
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`);
+}
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+async function until(fn, what, timeout = 5000) {
+  const start = Date.now();
+  while (Date.now() - start < timeout) {
+    if (await fn()) return true;
+    await sleep(25);
+  }
+  throw new Error('timeout waiting for: ' + what);
+}
+
+const { db } = await import('../generated/db.js');
+
+// --- Seed --------------------------------------------------------------------
+const maths = await db.Subject.add({ name: 'Maths' });
+const emeka = await db.Pupil.add({ fullName: 'Emeka Empty' });
+const ngozi = await db.Pupil.add({ fullName: 'Ngozi' });
+await db.Attendance.add({ pupil: ngozi, date: '2026-01-01', status: 'present' });
+await db.Attendance.add({ pupil: ngozi, date: '2026-01-02', status: 'absent' });
+await db.Score.add({ pupil: ngozi, subject: maths, assessment: 'Test 1', score: 70 });
+const sade = await db.Pupil.add({ fullName: 'Sade Keeper' });
+await db.Attendance.add({ pupil: sade, date: '2026-01-01', status: 'present' });
+
+// --- Boot the real app ---------------------------------------------------------
+await import('../app.js');
+const view = document.getElementById('view');
+await until(() => view.textContent.includes('Ngozi'), 'pupils list render');
+
+function rowFor(name) {
+  return [...view.querySelectorAll('.sk-list-row')].find(r => r.textContent.includes(name));
+}
+function buttonWith(text) {
+  return [...view.querySelectorAll('button')].find(b => b.textContent.trim() === text);
+}
+async function openDetail(name) {
+  rowFor(name).firstElementChild.click();
+  await until(() => buttonWith('Delete pupil'), `detail view for ${name}`);
+}
+
+// (a) Detail-view delete of a pupil with NO records
+{
+  await openDetail('Emeka Empty');
+  const btn = buttonWith('Delete pupil');
+  report('(a) Detail view offers a danger-styled "Delete pupil" button',
+    !!btn && btn.className.includes('btn-danger'), btn ? btn.className : 'missing');
+
+  confirmMessages.length = 0; alerts.length = 0; confirmAnswer = true;
+  btn.click();
+  await until(async () => (await db.Pupil.get(emeka)) === null, 'Emeka deleted');
+  report('(a) No-record pupil: plain confirm shown',
+    confirmMessages.length === 1 && confirmMessages[0] === 'Delete "Emeka Empty"? This cannot be undone.',
+    JSON.stringify(confirmMessages));
+  report('(a) No-record pupil: deleted, no alert', alerts.length === 0, JSON.stringify(alerts));
+  await until(() => view.textContent.includes('Pupils') && !view.textContent.includes('Emeka Empty'),
+    'back on pupils list without Emeka');
+  report('(a) View returns to the pupils list without him', true);
+}
+
+// (b) Pupil WITH records — declining the cascade confirm changes nothing
+{
+  await openDetail('Ngozi');
+  confirmMessages.length = 0; alerts.length = 0; confirmAnswer = false;
+  buttonWith('Delete pupil').click();
+  await sleep(300);
+  report('(b) Cascade confirm names attendance and score counts',
+    confirmMessages.length === 1 &&
+    confirmMessages[0].includes('Ngozi has 2 attendance records and 1 score') &&
+    confirmMessages[0].includes('also delete all of them') &&
+    confirmMessages[0].includes('This cannot be undone.'),
+    JSON.stringify(confirmMessages));
+  report('(b) Declined: pupil untouched', (await db.Pupil.get(ngozi)) !== null);
+  report('(b) Declined: attendance and scores untouched',
+    (await db.Attendance.list({ pupil: ngozi })).length === 2 &&
+    (await db.Score.list({ pupil: ngozi })).length === 1);
+  report('(b) Declined: no alert, still on detail view',
+    alerts.length === 0 && !!buttonWith('Delete pupil'));
+}
+
+// (c) Pupil WITH records — accepting cascades, then removes the pupil
+{
+  confirmMessages.length = 0; alerts.length = 0; confirmAnswer = true;
+  buttonWith('Delete pupil').click();
+  await until(async () => (await db.Pupil.get(ngozi)) === null, 'Ngozi deleted');
+  report('(c) Accepted: pupil deleted', true);
+  report('(c) Accepted: her attendance and scores deleted with her',
+    (await db.Attendance.list({ pupil: ngozi })).length === 0 &&
+    (await db.Score.list({ pupil: ngozi })).length === 0);
+  await until(() => !view.textContent.includes('Ngozi'), 'Ngozi gone from list');
+  report('(c) Accepted: pupils list no longer shows her', true);
+  report('(c) Accepted: no alert fired', alerts.length === 0, JSON.stringify(alerts));
+  report('(c) Other pupils untouched (Sade + her attendance row)',
+    (await db.Pupil.get(sade)) !== null &&
+    (await db.Attendance.list({ pupil: sade })).length === 1);
+}
+
+console.log(`\n${failed === 0 ? 'PASS' : 'FAIL'}: ${passed} passed, ${failed} failed`);
+// eslint-disable-next-line no-undef
+process.exit(failed === 0 ? 0 : 1);

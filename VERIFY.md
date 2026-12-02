@@ -21,6 +21,12 @@ modernized the visual identity only (CSS-led; no functional file changed).
 The "Visual identity" section below now describes the new scheme; details
 sit in "Phase 10 — visual modernization" after the hardening section.
 
+Fourth addendum, also 2 Dec 2026: Joseph tried to delete a customer in
+GbeseBook on the live site and couldn't — the Phase 7 guard refused from
+the list, and the detail view had no delete at all. Phase 11 fixed the
+delete experience in both apps (confirmed cascade from the detail view;
+the guard itself unchanged); see "Phase 11 — delete experience".
+
 ## Visual identity (design record)
 
 - **Surfaces:** crisp light grey — app background `#F4F6F8`, white cards
@@ -402,6 +408,48 @@ Criterion scores are **not** re-stated for this phase either: it moves the
 Design evidence (a modern, coherent identity replacing the dated one), but
 the recorded dock — never rendered on a real device for this review —
 stands until Joseph's demo recording exercises it on his own machine.
+
+## Phase 11 — delete experience, 2 Dec 2026
+
+Joseph's report: he tried to delete a customer in GbeseBook on the live
+site and couldn't. Reproduced under jsdom before any fix: the customer
+detail view offered Add entry / Statement / Edit customer and per-entry
+Delete buttons, but no way to delete the customer; the Customers list's
+per-row Delete hit the Phase 7 referential-integrity guard and surfaced
+`Delete failed: Cannot delete Customer 1: it is referenced by 3 Entry
+record(s) via the field 'customer'. Delete those records first.` — the
+only working delete was for a customer with no entries at all. The guard
+is a safety law and was NOT weakened; the experience around it was the
+defect. ClassRegister's pupil detail view had the same trap (Edit pupil
+only; the guard blocks a referenced pupil the same way).
+
+- **Fix (both apps, detail view):** a danger-styled (`btn btn-danger`)
+  "Delete customer" / "Delete pupil" button beside the other detail-view
+  actions. With no dependent records it asks the plain confirm
+  (`Delete "<name>"? This cannot be undone.`). With dependents, the
+  confirm names them — GbeseBook: `Adaeze has 3 entries. Deleting this
+  customer will also delete all 3 entries. This cannot be undone.`;
+  ClassRegister names both counts (`Ngozi has 2 attendance records and
+  1 score. …`). Only on an explicit yes does the app delete the dependent
+  rows first and then the record, and navigate back to the list; declining
+  changes nothing, and any unexpected error surfaces via `alert(...)`,
+  never silently. The cascade is an explicit, user-confirmed app action;
+  a bare `remove()` at the data layer is still refused by the guard.
+- **Evidence:** two new committed jsdom acceptance suites drive the real
+  UIs — `apps/gbesebook/tests/delete-cascade.js` and
+  `apps/classregister/tests/delete-cascade.js`, **13 passed, 0 failed**
+  each: danger-styled button present in the detail view; plain confirm
+  and clean delete for a record with no dependents; count-naming cascade
+  confirm; decline leaves record and dependents untouched; accept removes
+  dependents and record, the list no longer shows them, and unrelated
+  records (including a computed balance) are untouched. Re-run on the
+  final tree: validation-boundaries **53/53**, delete-guard **13/13**
+  (the guard claim unchanged), balance invariant **PASS — 300 operations,
+  1,806 assertions, 0 mismatches**. The original reproduction re-run
+  after the fix shows "Delete customer" present in the detail view and
+  the list-row bare delete still refused by the guard, as designed.
+- **Also in this phase:** the `BUILD` constant in both `app.js` files
+  ('Build 11 · 2 Dec 2026'). No kit or generated file changed.
 
 ## T17 — Self-evaluation (1–5, evidence per score)
 

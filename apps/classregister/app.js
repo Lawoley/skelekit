@@ -12,7 +12,7 @@ import { formFor, listFor } from './generated/forms.js';
 import { schema } from './generated/schema.js';
 import { createReportEngine, formatDate } from '../../kit/reports.js';
 
-const BUILD = 'Build 10 · 2 Dec 2026';
+const BUILD = 'Build 11 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -255,10 +255,34 @@ async function renderPupilDetailView(pupilId) {
   const btnRow = el('div');
   btnRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:10px;margin:20px 0;';
   const editBtn = el('button', 'btn', 'Edit pupil');
+  const deleteBtn = el('button', 'btn btn-danger', 'Delete pupil');
   btnRow.appendChild(editBtn);
+  btnRow.appendChild(deleteBtn);
   viewEl.appendChild(btnRow);
 
   let editForm = null;
+  deleteBtn.addEventListener('click', async () => {
+    try {
+      const attendance = await db.Attendance.list({ pupil: pupilId });
+      const scores = await db.Score.list({ pupil: pupilId });
+      if (attendance.length === 0 && scores.length === 0) {
+        if (!confirm(`Delete "${pupil.fullName}"? This cannot be undone.`)) return;
+      } else {
+        const parts = [];
+        if (attendance.length > 0) parts.push(`${attendance.length} attendance record${attendance.length === 1 ? '' : 's'}`);
+        if (scores.length > 0) parts.push(`${scores.length} score${scores.length === 1 ? '' : 's'}`);
+        if (!confirm(`${pupil.fullName} has ${parts.join(' and ')}. Deleting this pupil will also delete all of them. This cannot be undone.`)) return;
+        for (const row of scores) await db.Score.remove(row.id);
+        for (const row of attendance) await db.Attendance.remove(row.id);
+      }
+      await db.Pupil.remove(pupilId);
+      navigate('pupils');
+    } catch (err) {
+      alert(`Delete failed: ${err}`);
+      return;
+    }
+  });
+
   editBtn.addEventListener('click', () => {
     if (editForm) { editForm.remove(); editForm = null; return; }
     editForm = formFor('Pupil', {

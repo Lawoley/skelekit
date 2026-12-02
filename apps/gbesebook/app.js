@@ -11,7 +11,7 @@ import { formFor, listFor } from './generated/forms.js';
 import { schema } from './generated/schema.js';
 import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFormatDate } from '../../kit/reports.js';
 
-const BUILD = 'Build 10 · 2 Dec 2026';
+const BUILD = 'Build 11 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -226,7 +226,8 @@ async function renderCustomerDetailView(customerId) {
   const addEntryBtn = el('button', 'btn btn-primary', 'Add entry');
   const statementBtn = el('button', 'btn', 'Statement');
   const editCustomerBtn = el('button', 'btn', 'Edit customer');
-  btnRow.append(addEntryBtn, statementBtn, editCustomerBtn);
+  const deleteCustomerBtn = el('button', 'btn btn-danger', 'Delete customer');
+  btnRow.append(addEntryBtn, statementBtn, editCustomerBtn, deleteCustomerBtn);
   viewEl.appendChild(btnRow);
 
   // --- Entry form (pre-set to this customer) ---
@@ -260,6 +261,24 @@ async function renderCustomerDetailView(customerId) {
       onCancel: () => { editForm.remove(); editForm = null; },
     });
     btnRow.after(editForm);
+  });
+
+  // --- Delete customer ---
+  deleteCustomerBtn.addEventListener('click', async () => {
+    try {
+      const entries = await db.Entry.list({ customer: customerId });
+      if (entries.length === 0) {
+        if (!confirm(`Delete "${customer.fullName}"? This cannot be undone.`)) return;
+      } else {
+        const n = entries.length;
+        if (!confirm(`${customer.fullName} has ${n} ${n === 1 ? 'entry' : 'entries'}. Deleting this customer will also delete all ${n} ${n === 1 ? 'entry' : 'entries'}. This cannot be undone.`)) return;
+        for (const entry of entries) { await db.Entry.remove(entry.id); }
+      }
+      await db.Customer.remove(customerId);
+      navigate('customers');
+    } catch (err) {
+      alert(`Delete failed: ${err}`);
+    }
   });
 
   // --- Their entries, filtered by customer ---
