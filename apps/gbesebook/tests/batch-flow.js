@@ -15,6 +15,10 @@
  *     customer picked at the top — three items + part-payment, a
  *     payment-only advance, a row missing its price, and no-customer
  *     refusal are all driven there.
+ *   - Phase 25: one save is one order — the batch's entries share an
+ *     orderId with orderNo 1, render as ONE grouped card headed
+ *     "Order #1" with a Paid line and a goods total; a second save is
+ *     Order #2 and is not merged; a payment-only save is its own order.
  *
  * Run in Node (from the repo root):
  *   node apps/gbesebook/tests/batch-flow.js
@@ -436,6 +440,69 @@ check('payment hides quantity', qtyWrap.style.display === 'none');
 check('payment hides unit price', priceWrap.style.display === 'none');
 change(kindSelect, 'credit');
 check('credit shows quantity again', qtyWrap.style.display !== 'none');
+
+// ---------------------------------------------------------------------------
+// I — Phase 25: one save is one order (grouped card, shared stamp)
+// ---------------------------------------------------------------------------
+
+click(btnByText('Cancel', singleForm));
+await until(() => !document.querySelector('#view form'), 'single form cancelled');
+check('one save, one orderId on all three of Adaeze\'s entries',
+  entries.length === 3 && entries.every(e => !!e.orderId)
+  && new Set(entries.map(e => e.orderId)).size === 1);
+check('Adaeze\'s first save is Order #1 in the data',
+  entries.every(e => e.orderNo === 1));
+const adaGroups = () => $$('.sk-list-row.sk-list-group');
+await until(() => adaGroups().length === 1, 'Adaeze entries render as one order card');
+const adaCard = adaGroups()[0].textContent;
+check('the order card is headed Order #1', adaCard.includes('Order #1'));
+check('the order card lists both items with their line totals',
+  adaCard.includes('3 × Bags of Rice @ ₦50,000 — ₦150,000')
+  && adaCard.includes('2 × Cartons of Oil @ ₦30,000 — ₦60,000'));
+check('the order card shows the part-payment as a Paid line', adaCard.includes('Paid — ₦60,000'));
+check('the order card totals the goods', adaCard.includes('Total for goods: ₦210,000'));
+check('the two saves\' stamps differ for Bala (his own Order #1)',
+  balaEntries.length === 4 && balaEntries.every(e => !!e.orderId && e.orderNo === 1)
+  && new Set(balaEntries.map(e => e.orderId)).size === 1
+  && balaEntries[0].orderId !== entries[0].orderId);
+check('payment-only save stamped Chidi\'s advance as his Order #1',
+  chidiEntries.length === 1 && !!chidiEntries[0].orderId && chidiEntries[0].orderNo === 1);
+
+// A second save for Adaeze is Order #2, never merged into Order #1.
+click(btnByText('Add Entries'));
+await until(() => document.querySelector('#view form'), 'batch form for the second order');
+const oForm = document.querySelector('#view form');
+const oi = oForm.querySelector('.sk-batch-rows').children[0].querySelectorAll('input');
+type(oi[0], 'Sugar'); type(oi[1], '1'); type(oi[2], '2000');
+submitForm(oForm);
+await until(() => !document.querySelector('#view form') && adaGroups().length === 2,
+  'second save renders as its own order card');
+const groupTexts = adaGroups().map(g => g.textContent);
+check('the second save is headed Order #2', groupTexts.some(t => t.includes('Order #2')));
+check('Order #1 was not merged or renumbered',
+  groupTexts.some(t => t.includes('Order #1') && t.includes('Bags of Rice')));
+entries = await db.Entry.list({ customer: custId });
+const sugar = entries.find(e => e.item === 'Sugar');
+const firstOrderId = entries.find(e => e.item === 'Bags of Rice').orderId;
+check('the second save\'s entry carries orderNo 2 and a fresh orderId',
+  !!sugar && sugar.orderNo === 2 && !!sugar.orderId && sugar.orderId !== firstOrderId);
+
+// Chidi's payment-only order renders as its own card in the Entries view.
+click(entriesTab);
+await until(() => document.querySelector('.sk-ref-picker'), 'entries view filter renders');
+const chidiFilter = document.querySelector('.sk-ref-picker');
+click(chidiFilter.querySelector('.sk-ref-picker-button'));
+await until(() => chidiFilter.querySelector('.sk-ref-picker-option'), 'filter options load');
+type(chidiFilter.querySelector('.sk-ref-picker-search'), 'Chidi Eze');
+await until(() => [...chidiFilter.querySelectorAll('.sk-ref-picker-option')]
+  .some(o => o.textContent.includes('Chidi Eze')), 'Chidi offered in the filter');
+click([...chidiFilter.querySelectorAll('.sk-ref-picker-option')]
+  .find(o => o.textContent.includes('Chidi Eze')));
+await until(() => adaGroups().length === 1, 'Chidi renders as one order card');
+check('the payment-only order card shows its Paid line and a zero goods total',
+  adaGroups()[0].textContent.includes('Order #1')
+  && adaGroups()[0].textContent.includes('Paid — ₦1,000,000')
+  && adaGroups()[0].textContent.includes('Total for goods: ₦0'));
 
 // ---------------------------------------------------------------------------
 // Verdict

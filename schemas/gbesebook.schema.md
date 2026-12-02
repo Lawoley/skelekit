@@ -34,6 +34,8 @@ entities:
       - { name: unitPrice, type: money }
       - { name: amount, type: money, required: true, min: 1 }
       - { name: date, type: date, required: true, default: today }
+      - { name: orderId, type: text, system: true }
+      - { name: orderNo, type: number, system: true }
     validation:
       - "item is required when kind = credit (a payment needs no item)"
       - "amount must be greater than 0"

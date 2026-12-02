@@ -223,7 +223,8 @@ click(btnByText('Cancel', form2));
 await until(() => !document.querySelector('form'), 'cancel closes the form');
 
 await until(() => $$('.sk-list-row').length > 0, 'entries list returns');
-click($$('.sk-list-row').find(r => r.textContent.includes('Cust 07')).querySelector('div'));
+const cust07Row = $$('.sk-list-row').find(r => r.textContent.includes('Cust 07'));
+click(cust07Row.querySelector('.sk-order-line-text') || cust07Row.querySelector('div'));
 await until(() => document.querySelector('form'), 'tapping a row opens the edit form');
 const editPicker = document.querySelector('form').querySelector('[data-field="customer"] .sk-ref-picker');
 check('enum fields stay native selects', !!document.querySelector('form').querySelector('[data-field="kind"] select'));

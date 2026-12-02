@@ -334,7 +334,7 @@ const VALID_TYPES = new Set([
 ]);
 
 /** Allowed keys on a field object (anything else is a likely typo). */
-const FIELD_KEYS = new Set(['name', 'type', 'required', 'values', 'target', 'min', 'max', 'default', 'showOptional']);
+const FIELD_KEYS = new Set(['name', 'type', 'required', 'values', 'target', 'min', 'max', 'default', 'showOptional', 'system']);
 
 /** Allowed keys on an entity object. */
 const ENTITY_KEYS = new Set(['name', 'title', 'fields', 'computed', 'validation', 'unique']);

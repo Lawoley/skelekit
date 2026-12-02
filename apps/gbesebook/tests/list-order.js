@@ -228,14 +228,15 @@ await until(() => rowTitles().length === 3, 'customers list renders again');
 const adaRow = $$('.sk-list-row').find(r => r.textContent.includes('adaeze Obi'));
 click(adaRow.querySelector('div'));
 await until(() => btnByText('Add Entries'), 'customer detail renders');
-await until(() => rowTitles().length === 2, 'detail entry list renders');
+const detailRows = () => $$('.sk-list-row');
+await until(() => detailRows().length === 2, 'detail entry list renders');
 check('detail entries are newest first',
-  rowTitles()[0].startsWith(daysAgo(2)) && rowTitles()[1].startsWith(daysAgo(10)));
+  detailRows()[0].textContent.includes(daysAgo(2)) && detailRows()[1].textContent.includes(daysAgo(10)));
 
 chooseSort('Biggest Amount');
-await until(() => rowTitles()[0].startsWith(daysAgo(10)), 'detail entries re-order by amount');
+await until(() => detailRows()[0].textContent.includes(daysAgo(10)), 'detail entries re-order by amount');
 check('Biggest Amount puts the ₦9,000 credit first',
-  rowTitles()[0].startsWith(daysAgo(10)) && rowTitles()[1].startsWith(daysAgo(2)));
+  detailRows()[0].textContent.includes(daysAgo(10)) && detailRows()[1].textContent.includes(daysAgo(2)));
 
 // ---------------------------------------------------------------------------
 // D — Who Owes Me: default Biggest, Oldest Debt order, search within order

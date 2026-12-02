@@ -281,6 +281,7 @@ export function createReportEngine(db) {
   function buildColumns(sourceEntity, report, enrichInfo) {
     const columns = [];
     for (const field of sourceEntity.fields || []) {
+      if (field.system) continue; // system fields are app-stamped, never printed as columns
       columns.push({ label: humanLabel(field.name), field: field.name, type: field.type, kind: 'stored' });
     }
     for (const comp of sourceEntity.computed || []) {

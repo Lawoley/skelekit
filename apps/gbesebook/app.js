@@ -42,7 +42,7 @@ import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFor
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 24 · 2 Dec 2026';
+const BUILD = 'Build 25 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -63,6 +63,24 @@ function formatBalance(balance) {
   const n = Number(balance) || 0;
   if (n < 0) return `${formatMoney(-n)} with us`;
   return formatMoney(n);
+}
+
+/** A fresh order id, shared by every entry written in one save. */
+function newOrderId() {
+  return 'ord-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9);
+}
+
+/**
+ * The order stamp for a customer's next save: a new orderId, and orderNo =
+ * (the number of distinct orderIds already on that customer's entries) + 1.
+ * Entries saved before orders existed carry no orderId and do not count, so
+ * a customer's first stamped order is Order #1.
+ */
+async function nextOrderStamp(customerId) {
+  const entries = await db.Entry.list({ customer: customerId });
+  const seen = new Set();
+  for (const e of entries) { if (e.orderId) seen.add(e.orderId); }
+  return { orderId: newOrderId(), orderNo: seen.size + 1 };
 }
 
 const looseNum = (s) => { const c = String(s ?? '').replace(/[,\s]/g, ''); return c === '' ? NaN : Number(c); };
@@ -382,18 +400,10 @@ async function renderCustomerDetailView(customerId) {
       const form = makeEntryForm({ record, customerId });
       viewEl.appendChild(form);
     },
-    renderItem: (record) => {
-      const wrapper = document.createElement('div');
-      const sign = record.kind === 'credit' ? '+' : '−';
-      const color = record.kind === 'credit' ? '#C0392B' : '#00A651';
-      const title = el('div', 'sk-row-title',
-        `${record.date} · ${record.kind === 'credit' ? entryItemText(record, 'credit') : 'payment'}`);
-      const amountLine = el('div', 'money', `${sign} ${formatMoney(record.amount)}`);
-      amountLine.style.color = color;
-      wrapper.appendChild(title);
-      wrapper.appendChild(amountLine);
-      return wrapper;
-    },
+    groupBy: entryGroupBy,
+    groupRepresentative: entryGroupRepresentative,
+    renderGroup: (records, helpers) => entryGroupContent(records, helpers),
+    renderItem: (record) => entryContent(record),
   });
   viewEl.appendChild(entryList);
 }
@@ -441,6 +451,25 @@ async function renderStatementDocument(customerId, customerName) {
           const c = rows[i] && rows[i].querySelectorAll('td')[amountIdx];
           if (c) c.textContent = `${row.kind === 'payment' ? '−' : '+'} ${formatMoney(row.amount)}`;
         });
+      }
+      // Order reference column, just before Item: "Order #N" on each line,
+      // so a printed line can be matched back to its order.
+      const orderLabels = [...reportEl.querySelectorAll('thead th')].map(th => th.textContent);
+      const itemCol = orderLabels.indexOf('Item');
+      if (itemCol >= 0) {
+        const hr = reportEl.querySelector('thead tr');
+        if (hr) {
+          const th = document.createElement('th');
+          th.textContent = 'Order';
+          hr.insertBefore(th, hr.children[itemCol] || null);
+          data.rows.forEach((row, i) => {
+            const tr = rows[i];
+            if (!tr) return;
+            const td = document.createElement('td');
+            td.textContent = row.orderNo != null ? `Order #${row.orderNo}` : '—';
+            tr.insertBefore(td, tr.children[itemCol] || null);
+          });
+        }
       }
       const headRow = reportEl.querySelector('thead tr');
       if (headRow) {
@@ -528,7 +557,10 @@ async function renderEntriesView(params = {}) {
         viewEl.appendChild(viewHeader('Edit entry', () => navigate('entries', { customerId: params.customerId })));
         viewEl.appendChild(makeEntryForm({ record, customerId: record.customer }));
       },
-      renderItem: (record) => defaultEntryRow(record, customerNameById.get(record.customer)),
+      groupBy: entryGroupBy,
+      groupRepresentative: entryGroupRepresentative,
+      renderGroup: (records, helpers) => entryGroupContent(records, helpers, customerNameById.get(records[0].customer)),
+      renderItem: (record) => entryContent(record, customerNameById.get(record.customer)),
     }));
   }
   renderList();
@@ -563,18 +595,106 @@ function entryItemText(record, fallback) {
   return record.item || fallback;
 }
 
-/** Default row renderer for an Entry record. */
-function defaultEntryRow(record, customerName) {
+/** Kind colours: red for credit (goods taken), green for payment (money back). Only the kind word carries colour on an entry card. */
+const KIND_COLORS = { credit: '#C0392B', payment: '#00A651' };
+
+/** The kind word — the only coloured text on an entry card. */
+function kindWordEl(record) {
+  const s = el('span', 'sk-entry-kind', record.kind === 'credit' ? 'Credit' : 'Payment');
+  s.style.cssText = 'font-weight:700;color:' + (KIND_COLORS[record.kind] || '#16191D') + ';';
+  return s;
+}
+
+/**
+ * One entry's card content: the kind word (coloured) with the date (muted),
+ * the item detail on its own full-width line in plain ink, then the amount.
+ * Nothing runs under the row's Delete button and nothing is truncated.
+ */
+function entryContent(record, customerName) {
   const wrapper = document.createElement('div');
-  const title = el('div', 'sk-row-title', customerName || `${record.date}`);
-  const kindText = record.kind === 'credit' ? 'Credit — ' + entryItemText(record, 'goods') : 'Payment';
-  const kindLine = el('div', null, `${record.date} · ${kindText}`);
-  kindLine.style.color = record.kind === 'credit' ? '#C0392B' : '#00A651';
-  const amountLine = el('div', 'money', formatMoney(record.amount));
-  wrapper.appendChild(title);
-  wrapper.appendChild(kindLine);
-  wrapper.appendChild(amountLine);
+  if (customerName) wrapper.appendChild(el('div', 'sk-row-title', customerName));
+  const meta = el('div', 'sk-entry-meta');
+  meta.appendChild(kindWordEl(record));
+  const dateSpan = el('span', null, ` · ${record.date}`);
+  dateSpan.style.color = '#585350';
+  meta.appendChild(dateSpan);
+  wrapper.appendChild(meta);
+  if (record.kind === 'credit') {
+    wrapper.appendChild(el('div', 'sk-entry-detail', entryItemText(record, 'goods')));
+  }
+  wrapper.appendChild(el('div', 'money', formatMoney(record.amount)));
   return wrapper;
+}
+
+/**
+ * One order as ONE card: a header (customer name on shared lists, then
+ * "Order #N" and the date), one plain line per entry — item lines read
+ * "5 × Beans @ ₦50,000 — ₦250,000", a payment reads "Paid — ₦200,000" —
+ * each line with its own Delete, then the order's total for goods.
+ */
+function entryGroupContent(records, helpers, customerName) {
+  const wrapper = document.createElement('div');
+  if (customerName) wrapper.appendChild(el('div', 'sk-row-title', customerName));
+  const first = records[0];
+  const date = records.reduce((max, r) => (String(r.date || '') > max ? String(r.date || '') : max), '');
+  const head = el('div', 'sk-order-head');
+  const ord = el('span', null, first.orderNo != null ? `Order #${first.orderNo}` : 'Order');
+  ord.style.cssText = 'font-weight:700;';
+  head.appendChild(ord);
+  const dateSpan = el('span', null, ` · ${date}`);
+  dateSpan.style.color = '#585350';
+  head.appendChild(dateSpan);
+  wrapper.appendChild(head);
+
+  const credits = records.filter(r => r.kind === 'credit').sort((a, b) => a.id - b.id);
+  const payments = records.filter(r => r.kind === 'payment').sort((a, b) => a.id - b.id);
+  let goodsTotal = 0;
+  for (const rec of [...credits, ...payments]) {
+    const line = el('div', 'sk-order-line');
+    line.style.cssText = 'display:flex;align-items:center;gap:8px;padding:2px 0;';
+    const text = el('div', 'sk-order-line-text');
+    text.style.cssText = 'flex:1;min-width:0;cursor:pointer;';
+    if (rec.kind === 'credit') {
+      goodsTotal += Number(rec.amount) || 0;
+      text.textContent = `${entryItemText(rec, 'goods')} — ${formatMoney(rec.amount)}`;
+    } else {
+      const paid = el('span', null, 'Paid');
+      paid.style.cssText = 'font-weight:700;color:' + KIND_COLORS.payment + ';';
+      text.appendChild(paid);
+      text.appendChild(document.createTextNode(` — ${formatMoney(rec.amount)}`));
+    }
+    text.addEventListener('click', () => helpers.edit(rec));
+    const del = el('button', 'sk-line-delete', 'Delete');
+    del.type = 'button';
+    del.style.cssText = 'background:#e74c3c;color:#fff;border:none;border-radius:4px;padding:8px 12px;font-size:1em;cursor:pointer;min-height:48px;flex:0 0 auto;';
+    del.addEventListener('click', (e) => { e.stopPropagation(); helpers.remove(rec); });
+    line.append(text, del);
+    wrapper.appendChild(line);
+  }
+  const total = el('div', 'sk-order-total', `Total for goods: ${formatMoney(goodsTotal)}`);
+  total.style.cssText = 'font-weight:700;margin-top:6px;';
+  wrapper.appendChild(total);
+  return wrapper;
+}
+
+/** Entries group by their orderId; entries saved before orders existed have none and stay single. */
+const entryGroupBy = (record) => record.orderId || null;
+
+/**
+ * The sort representative for an order: the entry that sorts first under the
+ * active order (newest entry for Newest, oldest for Oldest), with amount
+ * replaced by the order's total for goods so Biggest Amount ranks orders by
+ * their whole purchase, not by one line.
+ */
+function entryGroupRepresentative(records, comparator) {
+  let rep = records[0];
+  if (comparator) {
+    for (const r of records) { if (comparator(r, rep) < 0) rep = r; }
+  } else {
+    for (const r of records) { if (r.id > rep.id) rep = r; }
+  }
+  const goods = records.filter(r => r.kind === 'credit').reduce((s, r) => s + (Number(r.amount) || 0), 0);
+  return { ...rep, amount: goods };
 }
 
 /**
@@ -589,6 +709,7 @@ function makeEntryForm({ record = null, customerId = null } = {}) {
 
   const form = formFor('Entry', {
     ...(record ? { record } : { defaults: preset }),
+    stamp: async (values) => nextOrderStamp(values.customer != null ? values.customer : customerId),
     onSaved: () => navigate('entries', { customerId: record ? record.customer : customerId }),
     onCancel: () => form.remove(),
   });
@@ -874,11 +995,12 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     const date = dateInput.value || todayISO();
     saveBtn.disabled = true;
     try {
+      const stamp = await nextOrderStamp(targetCustomerId);
       for (const c of completed) {
-        await db.Entry.add({ customer: targetCustomerId, kind: 'credit', item: c.item, quantity: c.quantity, unitPrice: c.unitPrice, amount: c.amount, date });
+        await db.Entry.add({ customer: targetCustomerId, kind: 'credit', item: c.item, quantity: c.quantity, unitPrice: c.unitPrice, amount: c.amount, date, orderId: stamp.orderId, orderNo: stamp.orderNo });
       }
       if (paid > 0) {
-        await db.Entry.add({ customer: targetCustomerId, kind: 'payment', amount: paid, date });
+        await db.Entry.add({ customer: targetCustomerId, kind: 'payment', amount: paid, date, orderId: stamp.orderId, orderNo: stamp.orderNo });
       }
     } catch (err) {
       saveBtn.disabled = false;

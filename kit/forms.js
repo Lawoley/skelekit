@@ -358,9 +358,14 @@ export function createFormEngine(db) {
    * @param {object} [options.defaults] — initial field values for a create form
    * @param {function} [options.onSaved]   — called with the saved id after success
    * @param {function} [options.onCancel]  — called if the user cancels
+   * @param {object|function} [options.stamp] — create-only: extra values merged into the
+   *                                            record before save (an object, or a function
+   *                                            of the collected values returning an object or
+   *                                            a promise of one). Used for system fields the
+   *                                            user never types.
    */
   function renderForm(schema, entityName, options = {}) {
-    const { record = null, defaults = null, onSaved = null, onCancel = null } = options;
+    const { record = null, defaults = null, onSaved = null, onCancel = null, stamp = null } = options;
     const isEdit = record != null;
     const initialValues = record || defaults || null;
 
@@ -394,6 +399,7 @@ export function createFormEngine(db) {
     const controlMap = {}; // fieldName → HTMLElement
 
     for (const field of fields) {
+      if (field.system) continue; // system fields are stamped by the app, never typed
       const { name, type, required, values, target, min, max, showOptional } = field;
 
       const wrapper = document.createElement('div');
@@ -610,6 +616,12 @@ export function createFormEngine(db) {
         return;
       }
 
+      // App-stamped values (create only): system fields the user never types
+      if (!isEdit && stamp) {
+        const extra = typeof stamp === 'function' ? await stamp(values) : stamp;
+        if (extra && typeof extra === 'object') Object.assign(values, extra);
+      }
+
       // Attempt save via data layer
       submitBtn.disabled = true;
       try {
@@ -680,9 +692,19 @@ export function createFormEngine(db) {
    * @param {string} [options.defaultSort]    — key of the initially active order (defaults to
    *                                            the first entry of sorts). The choice is in-page
    *                                            state only; it is not stored.
+   * @param {function} [options.groupBy]     — (record) => group key, or null/undefined for an
+   *                                            ungrouped record. Records sharing a non-null key
+   *                                            render as ONE card via renderGroup.
+   * @param {function} [options.groupRepresentative] — (records, comparator) => the object the
+   *                                            active sort comparator is applied to when
+   *                                            ordering groups. Defaults to the last record.
+   * @param {function} [options.renderGroup] — (records, helpers) => Element|string for a grouped
+   *                                            card. helpers.remove(record) runs the standard
+   *                                            confirm + delete + refresh for one line;
+   *                                            helpers.edit(record) invokes options.onEdit.
    */
   function renderList(schema, entityName, options = {}) {
-    const { onEdit = null, renderItem = null, filter = null, sort = null, searchFields = null, searchPlaceholder = null, sorts = null, defaultSort = null } = options;
+    const { onEdit = null, renderItem = null, filter = null, sort = null, searchFields = null, searchPlaceholder = null, sorts = null, defaultSort = null, groupBy = null, groupRepresentative = null, renderGroup = null } = options;
 
     const entityMap = {};
     for (const e of (schema.entities || [])) entityMap[e.name] = e;
@@ -846,116 +868,208 @@ export function createFormEngine(db) {
       } else if (sort) {
         comparator = sort;
       }
-      if (comparator) enriched = [...enriched].sort(comparator);
+      // The standard row delete: confirm, remove, refresh. Shared by the
+      // per-row Delete button and by grouped cards' per-line deletes.
+      async function removeRecord(rec) {
+        const title = titleField ? (rec[titleField.name] || `#${rec.id}`) : `#${rec.id}`;
+        if (!confirm(`Delete "${title}"? This cannot be undone.`)) return false;
+        try {
+          await db[entityName].remove(rec.id);
+          await refresh();
+          return true;
+        } catch (err) {
+          alert(`Delete failed: ${err}`);
+          return false;
+        }
+      }
 
-      const total = enriched.length;
-      const toRender = enriched.slice(0, shownCount);
-      for (const record of toRender) {
+      function buildRecordRow(record) {
+          const row = document.createElement('div');
+          row.className = 'sk-list-row';
+          row.style.cssText = [
+            'background:#fff',
+            'border:1px solid #ddd',
+            'border-radius:6px',
+            'padding:12px 14px',
+            'margin-bottom:8px',
+            'cursor:pointer',
+            'position:relative',
+            'min-height:48px',
+            'box-sizing:border-box',
+          ].join(';');
 
+          const inner = document.createElement('div');
+          inner.style.cssText = 'flex:1;min-width:0;';
+
+          if (renderItem) {
+            // Custom renderer
+            const result = renderItem(record);
+            if (typeof result === 'string') {
+              inner.innerHTML = result;
+            } else if (result instanceof Node) {
+              inner.appendChild(result);
+            }
+          } else {
+            // Default renderer
+            // Title from first text field
+            if (titleField) {
+              const title = document.createElement('div');
+              title.className = 'sk-row-title';
+              title.style.cssText = 'font-weight:700;font-size:1em;margin-bottom:6px;';
+              title.textContent = record[titleField.name] || `#${record.id}`;
+              inner.appendChild(title);
+            }
+
+            // All stored fields (skip the title field, skip system fields)
+            const systemKeys = new Set(['id', 'createdAt', 'updatedAt', '_entityName']);
+            for (const field of fields) {
+              if (titleField && field.name === titleField.name) continue;
+              if (field.system) continue;
+              const v = record[field.name];
+              if (v === undefined || v === null || v === '') continue;
+              let line;
+              const display = field.type === 'ref' && refMaps[field.name] && refMaps[field.name].get(String(v));
+              line = display ? fieldLine(field.name, 'text', display) : fieldLine(field.name, field.type, v);
+              inner.appendChild(line);
+            }
+
+            // Computed fields
+            for (const comp of computedDefs) {
+              const v = record[comp.name];
+              if (v === undefined || v === null) continue;
+              // Computed money-like (name contains 'balance' or 'amount')
+              const isMoney = /balance|amount/i.test(comp.name);
+              const line = fieldLine(comp.name, isMoney ? 'money' : 'computed', v);
+              inner.appendChild(line);
+            }
+          }
+
+          // Tap target for editing
+          inner.addEventListener('click', () => {
+            if (onEdit) onEdit(record);
+          });
+
+          // Delete button
+          const deleteBtn = document.createElement('button');
+          deleteBtn.type = 'button';
+          deleteBtn.className = 'sk-row-delete';
+          deleteBtn.textContent = 'Delete';
+          deleteBtn.style.cssText = [
+            'position:absolute',
+            'top:10px',
+            'right:10px',
+            'background:#e74c3c',
+            'color:#fff',
+            'border:none',
+            'border-radius:4px',
+            'padding:10px 14px',
+            'font-size:1em',
+            'cursor:pointer',
+            'min-height:48px',
+            'min-width:48px',
+          ].join(';');
+
+          deleteBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            removeRecord(record);
+          });
+
+          row.style.display = 'flex';
+          row.style.alignItems = 'flex-start';
+          row.style.gap = '8px';
+
+          row.appendChild(inner);
+          row.appendChild(deleteBtn);
+        return row;
+      }
+
+      function buildGroupRow(records) {
         const row = document.createElement('div');
-        row.className = 'sk-list-row';
+        row.className = 'sk-list-row sk-list-group';
         row.style.cssText = [
           'background:#fff',
           'border:1px solid #ddd',
           'border-radius:6px',
           'padding:12px 14px',
           'margin-bottom:8px',
-          'cursor:pointer',
           'position:relative',
           'min-height:48px',
           'box-sizing:border-box',
         ].join(';');
-
         const inner = document.createElement('div');
         inner.style.cssText = 'flex:1;min-width:0;';
-
-        if (renderItem) {
-          // Custom renderer
-          const result = renderItem(record);
-          if (typeof result === 'string') {
-            inner.innerHTML = result;
-          } else if (result instanceof Node) {
-            inner.appendChild(result);
-          }
-        } else {
-          // Default renderer
-          // Title from first text field
-          if (titleField) {
-            const title = document.createElement('div');
-            title.className = 'sk-row-title';
-            title.style.cssText = 'font-weight:700;font-size:1em;margin-bottom:6px;';
-            title.textContent = record[titleField.name] || `#${record.id}`;
-            inner.appendChild(title);
-          }
-
-          // All stored fields (skip the title field, skip system fields)
-          const systemKeys = new Set(['id', 'createdAt', 'updatedAt', '_entityName']);
-          for (const field of fields) {
-            if (titleField && field.name === titleField.name) continue;
-            const v = record[field.name];
-            if (v === undefined || v === null || v === '') continue;
-            let line;
-            const display = field.type === 'ref' && refMaps[field.name] && refMaps[field.name].get(String(v));
-            line = display ? fieldLine(field.name, 'text', display) : fieldLine(field.name, field.type, v);
-            inner.appendChild(line);
-          }
-
-          // Computed fields
-          for (const comp of computedDefs) {
-            const v = record[comp.name];
-            if (v === undefined || v === null) continue;
-            // Computed money-like (name contains 'balance' or 'amount')
-            const isMoney = /balance|amount/i.test(comp.name);
-            const line = fieldLine(comp.name, isMoney ? 'money' : 'computed', v);
-            inner.appendChild(line);
-          }
+        const helpers = {
+          remove: (rec) => removeRecord(rec),
+          edit: (rec) => { if (onEdit) onEdit(rec); },
+        };
+        const result = renderGroup(records, helpers);
+        if (typeof result === 'string') {
+          inner.innerHTML = result;
+        } else if (result instanceof Node) {
+          inner.appendChild(result);
         }
-
-        // Tap target for editing
-        inner.addEventListener('click', () => {
-          if (onEdit) onEdit(record);
-        });
-
-        // Delete button
-        const deleteBtn = document.createElement('button');
-        deleteBtn.type = 'button';
-        deleteBtn.className = 'sk-row-delete';
-        deleteBtn.textContent = 'Delete';
-        deleteBtn.style.cssText = [
-          'position:absolute',
-          'top:10px',
-          'right:10px',
-          'background:#e74c3c',
-          'color:#fff',
-          'border:none',
-          'border-radius:4px',
-          'padding:10px 14px',
-          'font-size:1em',
-          'cursor:pointer',
-          'min-height:48px',
-          'min-width:48px',
-        ].join(';');
-
-        deleteBtn.addEventListener('click', async (e) => {
-          e.stopPropagation();
-          const title = titleField ? (record[titleField.name] || `#${record.id}`) : `#${record.id}`;
-          if (!confirm(`Delete "${title}"? This cannot be undone.`)) return;
-          try {
-            await db[entityName].remove(record.id);
-            await refresh();
-          } catch (err) {
-            alert(`Delete failed: ${err}`);
-          }
-        });
-
-        row.style.display = 'flex';
-        row.style.alignItems = 'flex-start';
-        row.style.gap = '8px';
-
         row.appendChild(inner);
-        row.appendChild(deleteBtn);
+        return row;
+      }
+
+      if (groupBy) {
+        // Grouped rendering: records sharing a groupBy key become one card.
+        // Ungrouped records (null key) keep the ordinary per-record row.
+        const groups = [];
+        const byKey = new Map();
+        for (const record of enriched) {
+          const key = groupBy(record);
+          if (key === null || key === undefined) {
+            groups.push({ key: null, records: [record] });
+            continue;
+          }
+          const mapKey = typeof key + ':' + String(key);
+          let g = byKey.get(mapKey);
+          if (!g) { g = { key, records: [] }; byKey.set(mapKey, g); groups.push(g); }
+          g.records.push(record);
+        }
+        for (const g of groups) {
+          g.rep = groupRepresentative ? groupRepresentative(g.records, comparator) : g.records[g.records.length - 1];
+        }
+        if (comparator) {
+          const decorated = groups.map((g, i) => ({ g, i }));
+          decorated.sort((a, b) => comparator(a.g.rep, b.g.rep) || (a.i - b.i));
+          decorated.forEach((d, idx) => { groups[idx] = d.g; });
+        }
+        const totalGroups = groups.length;
+        const toRender = groups.slice(0, shownCount);
+        for (const g of toRender) {
+          const rowEl = g.key === null ? buildRecordRow(g.records[0]) : buildGroupRow(g.records);
+          if (token !== paintToken) return; // a newer paint superseded this one
+          rowsHolder.appendChild(rowEl);
+        }
+        if (token !== paintToken) return;
+        footerHolder.innerHTML = '';
+        if (totalGroups > toRender.length) {
+          const count = document.createElement('p');
+          count.className = 'sk-list-count';
+          count.style.cssText = 'color:#888;margin:8px 0;';
+          count.textContent = `Showing ${toRender.length} of ${totalGroups}`;
+          const more = document.createElement('button');
+          more.type = 'button';
+          more.className = 'sk-list-more';
+          more.textContent = 'Show More';
+          more.style.cssText = 'min-height:48px;padding:8px 16px;border:1.5px solid #bbb;border-radius:8px;background:#fff;font-weight:600;cursor:pointer;font-size:1em;color:#16191D;';
+          more.addEventListener('click', () => { shownCount += 50; paint(); });
+          footerHolder.appendChild(count);
+          footerHolder.appendChild(more);
+        }
+        return;
+      }
+
+      if (comparator) enriched = [...enriched].sort(comparator);
+
+      const total = enriched.length;
+      const toRender = enriched.slice(0, shownCount);
+      for (const record of toRender) {
+        const rowEl = buildRecordRow(record);
         if (token !== paintToken) return; // a newer paint superseded this one
-        rowsHolder.appendChild(row);
+        rowsHolder.appendChild(rowEl);
       }
       if (token !== paintToken) return;
       footerHolder.innerHTML = '';

@@ -80,6 +80,16 @@ export const schema = {
           "type": "date",
           "required": true,
           "default": "today"
+        },
+        {
+          "name": "orderId",
+          "type": "text",
+          "system": true
+        },
+        {
+          "name": "orderNo",
+          "type": "number",
+          "system": true
         }
       ],
       "validation": [
