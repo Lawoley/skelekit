@@ -20,7 +20,8 @@ export const schema = {
           "values": [
             "female",
             "male"
-          ]
+          ],
+          "required": true
         },
         {
           "name": "admissionNo",

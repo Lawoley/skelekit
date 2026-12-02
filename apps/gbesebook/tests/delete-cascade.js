@@ -78,12 +78,12 @@ const { db } = await import('../generated/db.js');
 
 // --- Seed --------------------------------------------------------------------
 const today = '2026-01-01';
-const bola = await db.Customer.add({ fullName: 'Bola Empty' });
-const adaeze = await db.Customer.add({ fullName: 'Adaeze' });
+const bola = await db.Customer.add({ fullName: 'Bola Empty', phone: '08033330001' });
+const adaeze = await db.Customer.add({ fullName: 'Adaeze', phone: '08033330002' });
 await db.Entry.add({ customer: adaeze, kind: 'credit', item: 'Rice', amount: 5000, date: today });
 await db.Entry.add({ customer: adaeze, kind: 'credit', item: 'Beans', amount: 3000, date: today });
 await db.Entry.add({ customer: adaeze, kind: 'payment', amount: 2000, date: today });
-const chidi = await db.Customer.add({ fullName: 'Chidi Keeper' });
+const chidi = await db.Customer.add({ fullName: 'Chidi Keeper', phone: '08033330003' });
 await db.Entry.add({ customer: chidi, kind: 'credit', item: 'Oil', amount: 1000, date: today });
 
 // --- Boot the real app ---------------------------------------------------------

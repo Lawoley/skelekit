@@ -14,7 +14,7 @@ entities:
     title: Customer
     fields:
       - { name: fullName, type: text, required: true }
-      - { name: phone, type: phone }
+      - { name: phone, type: phone, required: true }
       - { name: notes, type: text }
     computed:
       - name: balance

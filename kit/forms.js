@@ -190,13 +190,7 @@ export function createFormEngine(db) {
       wrapper.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
 
       const label = document.createElement('label');
-      label.textContent = humanLabel(name) + (required ? ' *' : '');
-      if (!required) {
-        const opt = document.createElement('span');
-        opt.textContent = ' (optional)';
-        opt.style.cssText = 'color:#888;font-weight:400;';
-        label.appendChild(opt);
-      }
+      label.textContent = humanLabel(name);
       label.style.cssText = 'font-weight:600;font-size:0.95em;';
 
       let control;

@@ -16,7 +16,7 @@ entities:
     title: Pupil
     fields:
       - { name: fullName, type: text, required: true }
-      - { name: gender, type: enum, values: [female, male] }
+      - { name: gender, type: enum, values: [female, male], required: true }
       - { name: admissionNo, type: text }
     computed:
       - name: attendancePercent

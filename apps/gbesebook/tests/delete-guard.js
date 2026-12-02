@@ -49,7 +49,7 @@ const today = '2026-01-01';
 
 // (a) GbeseBook Customer with entries is rejected, row survives
 {
-  const c = await gb.Customer.add({ fullName: 'Ada Stock' });
+  const c = await gb.Customer.add({ fullName: 'Ada Stock', phone: '08032220001' });
   await gb.Entry.add({ customer: c, kind: 'credit', item: 'Rice', amount: 5000, date: today });
   await gb.Entry.add({ customer: c, kind: 'payment', amount: 2000, date: today });
   const r = await rejection(gb.Customer.remove(c));
@@ -68,7 +68,7 @@ const today = '2026-01-01';
 
 // (b) GbeseBook Customer with no entries
 {
-  const c = await gb.Customer.add({ fullName: 'Bola Empty' });
+  const c = await gb.Customer.add({ fullName: 'Bola Empty', phone: '08032220002' });
   const r = await rejection(gb.Customer.remove(c));
   report('(b) Customer with no entries: delete succeeds',
     r === null && (await gb.Customer.get(c)) === null);
@@ -77,8 +77,8 @@ const today = '2026-01-01';
 // (c) ClassRegister referenced Pupil / Subject
 {
   const maths = await cr.Subject.add({ name: 'Maths' });
-  const pAtt = await cr.Pupil.add({ fullName: 'Pupil With Attendance' });
-  const pScore = await cr.Pupil.add({ fullName: 'Pupil With Score' });
+  const pAtt = await cr.Pupil.add({ fullName: 'Pupil With Attendance', gender: 'female' });
+  const pScore = await cr.Pupil.add({ fullName: 'Pupil With Score', gender: 'male' });
   await cr.Attendance.add({ pupil: pAtt, date: today, status: 'present' });
   await cr.Score.add({ pupil: pScore, subject: maths, assessment: 'Test 1', score: 70 });
 
@@ -107,7 +107,7 @@ const today = '2026-01-01';
 
 // (d) ClassRegister unreferenced Pupil
 {
-  const p = await cr.Pupil.add({ fullName: 'Unreferenced Pupil' });
+  const p = await cr.Pupil.add({ fullName: 'Unreferenced Pupil', gender: 'female' });
   const r = await rejection(cr.Pupil.remove(p));
   report('(d) Unreferenced Pupil: delete succeeds',
     r === null && (await cr.Pupil.get(p)) === null);
