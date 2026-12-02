@@ -42,7 +42,7 @@ import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFor
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 27 · 2 Dec 2026';
+const BUILD = 'Build 28 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -623,12 +623,13 @@ function entryContent(record, customerName) {
 /**
  * One order as ONE card, collapsed by default: at rest only the summary
  * shows — the header ("Order #N" and the date, with a ▾ that turns when
- * open), the total for goods, and one quiet "Paid — ₦…" line when the
- * order has a payment. Tapping the header opens the card in place to
- * reveal one plain line per entry — item lines read
- * "5 × Beans @ ₦50,000 — ₦250,000", a payment reads "Paid — ₦200,000" —
- * and each line opens its entry when tapped. No Delete button ever sits
- * on the face of the card: delete lives inside the entry (rule 16).
+ * open), the total for goods, and one "Paid — ₦…" line per payment. The
+ * summary owns the Paid line(s): each is tappable and opens its payment
+ * entry (without toggling the card). Tapping the header opens the card in
+ * place to reveal the item lines only, each reading
+ * "5 × Beans @ ₦50,000 — ₦250,000" and opening its entry when tapped.
+ * No Delete button ever sits on the face of the card: delete lives inside
+ * the entry (rule 16).
  */
 function entryGroupContent(records, helpers, customerName) {
   const wrapper = document.createElement('div');
@@ -651,36 +652,33 @@ function entryGroupContent(records, helpers, customerName) {
   const credits = records.filter(r => r.kind === 'credit').sort((a, b) => a.id - b.id);
   const payments = records.filter(r => r.kind === 'payment').sort((a, b) => a.id - b.id);
   const goodsTotal = credits.reduce((s, r) => s + (Number(r.amount) || 0), 0);
-  const paidTotal = payments.reduce((s, r) => s + (Number(r.amount) || 0), 0);
 
   const total = el('div', 'sk-order-total', `Total for goods: ${formatMoney(goodsTotal)}`);
   total.style.cssText = 'font-weight:700;margin-top:6px;';
   wrapper.appendChild(total);
 
-  if (payments.length > 0) {
+  for (const pay of payments) {
     const paidLine = el('div', 'sk-order-paid');
+    paidLine.style.cursor = 'pointer';
     const paidWord = el('span', null, 'Paid');
     paidWord.style.cssText = 'font-weight:700;color:' + KIND_COLORS.payment + ';';
     paidLine.appendChild(paidWord);
-    paidLine.appendChild(document.createTextNode(` — ${formatMoney(paidTotal)}`));
+    paidLine.appendChild(document.createTextNode(` — ${formatMoney(pay.amount)}`));
+    paidLine.addEventListener('click', (event) => {
+      event.stopPropagation();
+      helpers.edit(pay);
+    });
     wrapper.appendChild(paidLine);
   }
 
   const lines = el('div', 'sk-order-lines');
   lines.style.display = 'none';
-  for (const rec of [...credits, ...payments]) {
+  for (const rec of credits) {
     const line = el('div', 'sk-order-line');
     line.style.cssText = 'padding:2px 0;';
     const text = el('div', 'sk-order-line-text');
     text.style.cssText = 'cursor:pointer;';
-    if (rec.kind === 'credit') {
-      text.textContent = `${entryItemText(rec, 'goods')} — ${formatMoney(rec.amount)}`;
-    } else {
-      const paid = el('span', null, 'Paid');
-      paid.style.cssText = 'font-weight:700;color:' + KIND_COLORS.payment + ';';
-      text.appendChild(paid);
-      text.appendChild(document.createTextNode(` — ${formatMoney(rec.amount)}`));
-    }
+    text.textContent = `${entryItemText(rec, 'goods')} — ${formatMoney(rec.amount)}`;
     text.addEventListener('click', () => helpers.edit(rec));
     line.appendChild(text);
     lines.appendChild(line);

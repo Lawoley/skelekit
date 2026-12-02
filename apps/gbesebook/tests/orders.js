@@ -212,6 +212,14 @@ check('tapping the header opens the card: lines visible',
 click(card.querySelector('.sk-order-head'));
 check('tapping the header again collapses the card',
   linesEl.style.display === 'none');
+const paidCount = (t) => t.split('Paid').length - 1;
+check('"Paid" appears exactly once on the collapsed card', paidCount(card.textContent) === 1);
+click(card.querySelector('.sk-order-head'));
+check('"Paid" still appears exactly once on the expanded card', paidCount(card.textContent) === 1);
+check('the expanded contents hold the Rice and Beans lines',
+  linesEl.textContent.includes('Rice') && linesEl.textContent.includes('Beans'));
+check('the expanded contents hold no payment line', !linesEl.textContent.includes('Paid'));
+click(card.querySelector('.sk-order-head'));
 
 // ---------------------------------------------------------------------------
 // C — deleting one line of the order leaves the rest and the balance right
@@ -296,6 +304,33 @@ const settled = await db.Customer.withComputed(await db.Customer.get(custId));
 check('the computed balance is -58000', settled.balance === -58000);
 check('the running balance ends at the computed balance, in words',
   finalRunning === '₦58,000 advance');
+
+// ---------------------------------------------------------------------------
+// F — the summary Paid line opens its payment entry; deleting it clears Paid
+// ---------------------------------------------------------------------------
+
+tab('entries');
+await until(() => $$('.sk-list-row.sk-list-group').some(g => g.textContent.includes('Order #1')),
+  'the Entries view shows the Order #1 card');
+const order1 = $$('.sk-list-row.sk-list-group').find(g => g.textContent.includes('Order #1'));
+click(order1.querySelector('.sk-order-paid'));
+await until(() => document.querySelector('#view form') && btnByText('Delete entry'),
+  'tapping the Paid line opens the payment entry with a Delete entry button');
+check('the tap opened the payment entry (a form), not just toggled the card',
+  !!document.querySelector('#view form'));
+const amountInput = document.querySelector('#view form [data-field="amount"] input');
+if (amountInput) check('the opened entry is the ₦200,000 payment', String(amountInput.value) === '200000');
+click(btnByText('Delete entry'));
+await until(() => !document.querySelector('#view form')
+  && $$('.sk-list-row.sk-list-group').some(g => g.textContent.includes('Order #1')),
+  'back on the list, the Order #1 card renders');
+const order1After = $$('.sk-list-row.sk-list-group').find(g => g.textContent.includes('Order #1'));
+check('the Order #1 card no longer contains "Paid"', !order1After.textContent.includes('Paid'));
+// Credits: legacy Rice 20,000 + batch Rice 125,000 + Sugar 2,000 = 147,000.
+// Payments: legacy only, 5,000 (the 200,000 batch payment is now deleted).
+// Balance = 147,000 - 5,000 = 142,000.
+const afterPaidDelete = await db.Customer.withComputed(await db.Customer.get(custId));
+check('balance after deleting the payment is 142000', afterPaidDelete.balance === 142000);
 
 // ---------------------------------------------------------------------------
 // Verdict
