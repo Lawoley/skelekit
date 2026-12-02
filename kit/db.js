@@ -440,6 +440,17 @@ function findRefFieldForRecord(record, fromEntity, tables) {
  * @param {object} schema — parsed schema (from parseSchema)
  * @returns {object} — { [EntityName]: accessor, _dexie: Dexie instance }
  */
+function thingLabel(entityDef) {
+  return (entityDef.title || entityDef.name).toLowerCase();
+}
+
+function plainLabels(entityDef) {
+  const base = thingLabel(entityDef);
+  if (base === 'attendance') return { one: 'attendance record', many: 'attendance records' };
+  if (base === 'entry') return { one: 'entry', many: 'entries' };
+  return { one: base, many: base + 's' };
+}
+
 export function createDb(schema) {
   const dbName = `skelekit-${schema.app}`;
   const db = new Dexie(dbName);
@@ -542,8 +553,12 @@ export function createDb(schema) {
           if (f.type !== 'ref' || f.target !== _entityName) continue;
           const count = await db[other.name].where(f.name).equals(id).count();
           if (count > 0) {
+            const labels = plainLabels(other);
+            const thing = thingLabel(schema.entities.find(e => e.name === _entityName) || { name: _entityName });
             failures.push(
-              `Cannot delete ${_entityName} ${id}: it is referenced by ${count} ${other.name} record(s) via the field '${f.name}'. Delete those records first.`
+              count === 1
+                ? `This ${thing} has 1 ${labels.one}. Delete that ${labels.one} first.`
+                : `This ${thing} has ${count} ${labels.many}. Delete those ${labels.many} first.`
             );
           }
         }

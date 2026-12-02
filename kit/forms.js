@@ -358,6 +358,8 @@ export function createFormEngine(db) {
    * @param {object} [options.defaults] — initial field values for a create form
    * @param {function} [options.onSaved]   — called with the saved id after success
    * @param {function} [options.onCancel]  — called if the user cancels
+   * @param {function} [options.onDelete]    — edit forms only: when set, a quiet danger text button is shown under the button row; clicking it calls onDelete(record). The app owns the confirm and the delete.
+   * @param {string} [options.deleteLabel]   — label for that button (default 'Delete').
    * @param {object|function} [options.stamp] — create-only: extra values merged into the
    *                                            record before save (an object, or a function
    *                                            of the collected values returning an object or
@@ -365,7 +367,7 @@ export function createFormEngine(db) {
    *                                            user never types.
    */
   function renderForm(schema, entityName, options = {}) {
-    const { record = null, defaults = null, onSaved = null, onCancel = null, stamp = null } = options;
+    const { record = null, defaults = null, onSaved = null, onCancel = null, stamp = null, onDelete = null, deleteLabel = null } = options;
     const isEdit = record != null;
     const initialValues = record || defaults || null;
 
@@ -530,6 +532,16 @@ export function createFormEngine(db) {
     }
 
     form.appendChild(btnRow);
+    if (isEdit && onDelete) {
+      const deleteRow = document.createElement('div');
+      const deleteBtn = document.createElement('button');
+      deleteBtn.type = 'button';
+      deleteBtn.className = 'btn-text btn-text-danger';
+      deleteBtn.textContent = deleteLabel || 'Delete';
+      deleteBtn.addEventListener('click', () => onDelete(record));
+      deleteRow.appendChild(deleteBtn);
+      form.appendChild(deleteRow);
+    }
 
     // ---- per-field value collection and validation -------------------------
     function collectFieldValue(field) {
@@ -674,6 +686,7 @@ export function createFormEngine(db) {
    * @param {string} entityName  — which entity to list
    * @param {object} [options]
    * @param {function} [options.onEdit]       — called with (record) when row is tapped
+   * @param {function} [options.onRemove] — (record, refresh) => Promise<boolean>|boolean: replaces the standard row delete entirely (the app owns the confirm, the delete and any cascade); call refresh() to repaint the list after a successful delete.
    * @param {function} [options.renderItem]   — custom row inner content; receives
    *                                            enriched record, returns Element|string
    * @param {function} [options.sort]         — comparator (a, b) applied to a copy of the
@@ -704,7 +717,7 @@ export function createFormEngine(db) {
    *                                            helpers.edit(record) invokes options.onEdit.
    */
   function renderList(schema, entityName, options = {}) {
-    const { onEdit = null, renderItem = null, filter = null, sort = null, searchFields = null, searchPlaceholder = null, sorts = null, defaultSort = null, groupBy = null, groupRepresentative = null, renderGroup = null } = options;
+    const { onEdit = null, onRemove = null, renderItem = null, filter = null, sort = null, searchFields = null, searchPlaceholder = null, sorts = null, defaultSort = null, groupBy = null, groupRepresentative = null, renderGroup = null } = options;
 
     const entityMap = {};
     for (const e of (schema.entities || [])) entityMap[e.name] = e;
@@ -872,6 +885,7 @@ export function createFormEngine(db) {
       // The standard row delete: confirm, remove, refresh. Shared by the
       // per-row Delete button and by grouped cards' per-line deletes.
       async function removeRecord(rec) {
+        if (onRemove) return onRemove(rec, refresh);
         const title = titleField ? (rec[titleField.name] || `#${rec.id}`) : `#${rec.id}`;
         if (!confirm(`Delete "${title}"? This cannot be undone.`)) return false;
         try {
@@ -879,7 +893,9 @@ export function createFormEngine(db) {
           await refresh();
           return true;
         } catch (err) {
-          alert(`Delete failed: ${err}`);
+          const messages = Array.isArray(err) ? err.map(String) : [String(err)];
+          const plain = messages.join(' ');
+          alert(plain.startsWith('This ') ? plain : `Delete failed: ${plain}`);
           return false;
         }
       }

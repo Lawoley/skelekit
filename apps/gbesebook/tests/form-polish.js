@@ -105,6 +105,9 @@ const rowTitles = () => $$('.sk-list-row .sk-row-title').map(t => t.textContent.
 const { db } = await import('../generated/db.js');
 const custId = await db.Customer.add({ fullName: 'Form Tester', phone: '0803 000 1111' });
 await import('../app.js');
+// Phase 32: the app boots to Home now — settle there, then open the list.
+await until(() => document.querySelector('.sk-home'), 'home on boot');
+tab('customers');
 await until(() => rowTitles().length === 1, 'customers list renders');
 
 // --- Blur validation (kit form)
@@ -140,9 +143,8 @@ await until(() => document.querySelector('#view form'), 'add customer form');
     && !!phoneLabel && !phoneLabel.textContent.includes('(optional)'));
 }
 
-// --- Forgiving numbers: the invoice form creates, the edit form edits
-// (Phase 31: the invoice form is the only create path; the kit entry form
-// survives as the edit form, so both parsers are exercised)
+// --- Forgiving numbers: the invoice form creates AND edits (Phase 32:
+// one form both ways, so its forgiving parser is exercised on both paths)
 async function openDetail() {
   tab('customers');
   await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Form Tester')), 'row');
@@ -165,18 +167,21 @@ await until(() => document.querySelector('.sk-batch-rows > div'), 'batch form');
 }
 await openDetail();
 click($$('.sk-order-line-text')[0]);
-await until(() => document.querySelector('#view form [data-field="amount"]'), 'entry edit form');
+await until(() => document.querySelector('#view .sk-batch-rows'), 'order edit form');
 {
   const form = document.querySelector('#view form');
-  const custPicker = form.querySelector('[data-field="customer"] .sk-ref-picker');
+  const custPicker = form.querySelector('.sk-ref-picker');
   check('Customer picker shows the entry’s customer', String(custPicker.value) === String(custId));
   await until(() => custPicker.querySelector('.sk-ref-picker-button').textContent.includes('Form Tester'), 'picker shows the customer name');
   check('picker button shows the customer name', custPicker.querySelector('.sk-ref-picker-button').textContent.includes('Form Tester'));
-  const itemLabel = form.querySelector('[data-field="item"] label');
-  check('Item label carries no (optional) marker',
-    !!itemLabel && !itemLabel.textContent.includes('(optional)'));
-  type(form.querySelector('[data-field="amount"] input'), '7,500');
-  form.querySelector('button[type="submit"]').click();
+  check('the customer picker is locked in edit mode',
+    custPicker.querySelector('.sk-ref-picker-button').disabled === true);
+  const editRow = form.querySelector('.sk-batch-rows > div');
+  const [eItem, eQty, ePrice] = $$('input', editRow);
+  check('the line pre-fills in the edit form',
+    eItem.value === 'Rice' && eQty.value === '1' && ePrice.value === '5000');
+  type(ePrice, '7,500');
+  click(btnByText('Save Changes', form));
   for (let i = 0; i < 200; i++) {
     const r = await db.Entry.list();
     if (r.length && r[0].amount === 7500) break;

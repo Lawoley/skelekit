@@ -134,6 +134,9 @@ await db.Score.add({ pupil: pB, subject: sS, assessment: 'ca1', score: 70 });
 
 await import('../app.js');
 
+// Phase 32: the app boots to Home now — settle there before the first tab.
+await until(() => document.querySelector('.sk-home'), 'home on boot');
+
 // ---------------------------------------------------------------------------
 // A — Score form pickers: type, tap, save persists
 // ---------------------------------------------------------------------------

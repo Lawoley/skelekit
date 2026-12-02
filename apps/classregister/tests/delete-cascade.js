@@ -6,7 +6,9 @@
  * plain confirm; a pupil with Attendance/Score rows gets a confirm
  * naming both counts, and only an explicit "yes" cascades (rows first,
  * then the pupil). Declining changes nothing. The data-layer guard in
- * kit/db.js is untouched (see apps/gbesebook/tests/delete-guard.js).
+ * kit/db.js still refuses a bare remove() — since Phase 32 it refuses
+ * in plain words (see apps/gbesebook/tests/delete-guard.js). Phase 32:
+ * the Pupils LIST row Delete runs this same cascade (delete-paths.js).
  *
  * Drives the real app UI under jsdom + fake-indexeddb.
  *
@@ -89,6 +91,9 @@ await db.Attendance.add({ pupil: sade, date: '2026-01-01', status: 'present' });
 // --- Boot the real app ---------------------------------------------------------
 await import('../app.js');
 const view = document.getElementById('view');
+// Phase 32: the app boots to Home now — settle there, then open the list.
+await until(() => document.querySelector('.sk-home'), 'home on boot');
+document.querySelector('.tabbar__btn[data-view="pupils"]').click();
 await until(() => view.textContent.includes('Ngozi'), 'pupils list render');
 
 function rowFor(name) {

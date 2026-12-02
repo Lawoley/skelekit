@@ -136,9 +136,9 @@ await db.Entry.add({ customer: ola, kind: 'payment', item: 'Payment', amount: 10
 
 await import('../app.js');
 
-// ---------------------------------------------------------------------------
-// A — Customers list wording
-// ---------------------------------------------------------------------------
+// Phase 32: the app boots to Home now — settle there, then open the list.
+await until(() => document.querySelector('.sk-home'), 'home on boot');
+tab('customers');
 
 await until(() => rowFor('James Abiola'), 'customers list renders');
 check('payment-only row reads "Advance: ₦1,000,000"',

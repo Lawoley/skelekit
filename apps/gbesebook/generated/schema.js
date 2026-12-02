@@ -128,5 +128,11 @@ export const schema = {
       "order": "date, oldest first",
       "totals": "total credit; total paid; balance"
     }
-  ]
+  ],
+  "profile": {
+    "fields": [
+      { "name": "ownerName", "label": "Owner Name" },
+      { "name": "shopName", "label": "Shop Name", "display": true }
+    ]
+  }
 };

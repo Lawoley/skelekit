@@ -153,6 +153,10 @@ await db.Entry.add({ customer: adaeze, kind: 'payment', amount: 1000, date: days
 
 await import('../app.js');
 
+// Phase 32: the app boots to Home now — settle there, then open the list.
+await until(() => document.querySelector('.sk-home'), 'home on boot');
+tab('customers');
+
 // ---------------------------------------------------------------------------
 // A — Customers: default alphabetical, sort switch, search
 // ---------------------------------------------------------------------------

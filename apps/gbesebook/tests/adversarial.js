@@ -63,7 +63,9 @@ window.HTMLElement.prototype.scrollIntoView = () => {};
 window.print = () => {};
 const alerts = [];
 window.alert = (m) => { alerts.push(String(m)); };
-window.confirm = () => true;
+const confirmMessages = [];
+let confirmAnswer = true;
+window.confirm = (m) => { confirmMessages.push(String(m)); return confirmAnswer; };
 setGlobal('confirm', window.confirm);
 setGlobal('alert', window.alert);
 
@@ -113,6 +115,15 @@ function checkClean(label) {
 
 const { db } = await import('../generated/db.js');
 await import('../app.js');
+
+// Phase 32: a fresh install boots to the profile setup — skip it, then
+// these empty-surface checks run exactly as before.
+await until(() => document.querySelector('.sk-profile-form') || document.querySelector('.sk-home'),
+  'boot settled');
+if (document.querySelector('.sk-profile-form')) {
+  [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Skip for now').click();
+  await until(() => document.querySelector('.sk-home'), 'home after skip');
+}
 
 // ---------------------------------------------------------------------------
 // E — The empty database: every surface reads sensibly with nothing in it
@@ -302,9 +313,9 @@ await until(() => document.querySelector('h1.detail-name'), 'solo detail');
 check('solo order: the card is on the page', viewText().includes('Order #1'));
 const soloLine = $$('.sk-order-line-text')[0] || $$('.sk-list-row')[0];
 click(soloLine);
-await until(() => btnByText('Delete entry'), 'entry edit form opens');
-click(btnByText('Delete entry'));
-await until(() => viewText().includes('Entries') && !btnByText('Delete entry'), 'delete returns to the entries view');
+await until(() => btnByText('Delete Order'), 'order edit form opens');
+click(btnByText('Delete Order'));
+await until(() => viewText().includes('Entries') && !btnByText('Delete Order'), 'delete returns to the entries view');
 click((await findCustomerRow('Solo Order')).querySelector('div'));
 await until(() => document.querySelector('h1.detail-name'), 'solo detail again');
 check('delete the only entry of an order: the figure falls to ₦0',
@@ -312,17 +323,23 @@ check('delete the only entry of an order: the figure falls to ₦0',
 check('delete the only entry of an order: no order card remains',
   !viewText().includes('Order #1'));
 
-// B2: the list-row Delete on a customer who has entries is refused by the
-// data layer's guard — the customer and her entries survive.
+// B2: the list-row Delete on a customer who has entries runs the
+// cascade (Phase 32): the confirm names her entry, and declining it
+// leaves the customer and her entry untouched, with no alert.
 await findCustomerRow("O'Brien");
 alerts.length = 0;
+confirmMessages.length = 0;
+confirmAnswer = false;
 const aposDelete = rowFor("O'Brien").querySelector('.sk-row-delete');
 click(aposDelete);
-await until(() => alerts.length > 0, 'guard alert shown');
-check('guarded delete: an alert explains the refusal', alerts.join(' ').includes('Delete failed'));
-check('guarded delete: the customer is still there', !!(await db.Customer.get(aposId)));
-check('guarded delete: her entry is still there',
+await until(() => confirmMessages.length > 0, 'cascade confirm shown');
+check('list delete: the confirm names the entry that would go with her',
+  confirmMessages[0].includes("O'Brien has 1 entry") && confirmMessages[0].includes('also delete all 1 entry'));
+confirmAnswer = true;
+check('declined cascade: the customer is still there', !!(await db.Customer.get(aposId)));
+check('declined cascade: her entry is still there',
   (await db.Entry.list({ customer: aposId })).length === 1);
+check('declined cascade: no alert fired', alerts.length === 0);
 
 // B3: backup round trip preserves orders, stamps and advances.
 const { createBackup } = await import('../../../kit/backup.js');

@@ -5,8 +5,9 @@
  * A customer with no entries deletes after a plain confirm; a customer
  * WITH entries gets a confirm that names the entry count, and only an
  * explicit "yes" cascades (entries first, then the customer). Declining
- * changes nothing. The data-layer guard in kit/db.js is untouched by
- * this — it still refuses a bare remove() (see delete-guard.js).
+ * changes nothing. The data-layer guard in kit/db.js still refuses a
+ * bare remove() (see delete-guard.js). Phase 32: the Customers LIST
+ * row Delete runs this same cascade (sections d–e below).
  *
  * Drives the real app UI under jsdom + fake-indexeddb.
  *
@@ -85,10 +86,15 @@ await db.Entry.add({ customer: adaeze, kind: 'credit', item: 'Beans', amount: 30
 await db.Entry.add({ customer: adaeze, kind: 'payment', amount: 2000, date: today });
 const chidi = await db.Customer.add({ fullName: 'Chidi Keeper', phone: '08033330003' });
 await db.Entry.add({ customer: chidi, kind: 'credit', item: 'Oil', amount: 1000, date: today });
+const dapo = await db.Customer.add({ fullName: 'Dapo Decline', phone: '08033330004' });
+await db.Entry.add({ customer: dapo, kind: 'credit', item: 'Yam', amount: 4000, date: today });
 
 // --- Boot the real app ---------------------------------------------------------
 await import('../app.js');
 const view = document.getElementById('view');
+// Phase 32: the app boots to Home now — settle there, then open the list.
+await until(() => document.querySelector('.sk-home'), 'home on boot');
+document.querySelector('.tabbar__btn[data-view="customers"]').click();
 await until(() => view.textContent.includes('Adaeze'), 'customers list render');
 
 function rowFor(name) {
@@ -157,6 +163,40 @@ async function openDetail(name) {
     chidiNow !== null && chidiNow.balance === 1000 &&
     (await db.Entry.list({ customer: chidi })).length === 1,
     `balance=${chidiNow && chidiNow.balance}`);
+}
+
+// (d) Phase 32 — the SAME cascade from the Customers LIST row Delete:
+// declining leaves everything untouched (this path used to dead-end on
+// the data-layer guard with a technical alert)
+{
+  confirmMessages.length = 0; alerts.length = 0; confirmAnswer = false;
+  const delBtn = rowFor('Dapo Decline').querySelector('.sk-row-delete');
+  report('(d) The list row carries a Delete button', !!delBtn);
+  delBtn.click();
+  await sleep(300);
+  report('(d) List delete confirm names the entry count, like the page',
+    confirmMessages.length === 1 &&
+    confirmMessages[0].includes('Dapo Decline has 1 entry') &&
+    confirmMessages[0].includes('also delete all 1 entry') &&
+    confirmMessages[0].includes('This cannot be undone.'),
+    JSON.stringify(confirmMessages));
+  report('(d) Declined: customer and entry untouched, no alert',
+    (await db.Customer.get(dapo)) !== null &&
+    (await db.Entry.list({ customer: dapo })).length === 1 && alerts.length === 0,
+    JSON.stringify(alerts));
+}
+
+// (e) Phase 32 — accepting the list delete cascades and removes the customer
+{
+  confirmMessages.length = 0; alerts.length = 0; confirmAnswer = true;
+  rowFor('Chidi Keeper').querySelector('.sk-row-delete').click();
+  await until(async () => (await db.Customer.get(chidi)) === null, 'Chidi deleted from the list');
+  report('(e) List delete: customer deleted', true);
+  report('(e) List delete: his entry deleted with him',
+    (await db.Entry.list({ customer: chidi })).length === 0);
+  report('(e) List delete: no alert fired', alerts.length === 0, JSON.stringify(alerts));
+  await until(() => !view.textContent.includes('Chidi Keeper'), 'Chidi gone from the list');
+  report('(e) List delete: the list no longer shows him', true);
 }
 
 console.log(`\n${failed === 0 ? 'PASS' : 'FAIL'}: ${passed} passed, ${failed} failed`);

@@ -155,5 +155,11 @@ export const schema = {
       "filter": "date = selected date",
       "totals": "number present; number absent"
     }
-  ]
+  ],
+  "profile": {
+    "fields": [
+      { "name": "teacherName", "label": "Teacher Name" },
+      { "name": "schoolName", "label": "School Name", "display": true }
+    ]
+  }
 };

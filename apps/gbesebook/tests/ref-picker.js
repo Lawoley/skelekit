@@ -148,6 +148,9 @@ await db.Customer.add({ fullName: 'Mario Rossi', phone: '09099998888' });
 
 await import('../app.js');
 
+// Phase 32: the app boots to Home now — settle there before the first tab.
+await until(() => document.querySelector('.sk-home'), 'home on boot');
+
 // ---------------------------------------------------------------------------
 // A — Entries filter picker: All pinned, filter, restore
 // ---------------------------------------------------------------------------
@@ -226,11 +229,15 @@ await until(() => $$('.sk-list-row').length > 0, 'entries list returns');
 const cust07Row = $$('.sk-list-row').find(r => r.textContent.includes('Cust 07'));
 click(cust07Row.querySelector('.sk-order-line-text') || cust07Row.querySelector('div'));
 await until(() => document.querySelector('form'), 'tapping a row opens the edit form');
-const editPicker = document.querySelector('form').querySelector('[data-field="customer"] .sk-ref-picker');
-check('enum fields stay native selects', !!document.querySelector('form').querySelector('[data-field="kind"] select'));
+const editFormEl = document.querySelector('form');
+const editPicker = editFormEl.querySelector('.sk-ref-picker');
+check('editing opens the invoice form (batch rows, not the single-entry form)',
+  !!editFormEl.querySelector('.sk-batch-rows'));
 await until(() => editPicker.querySelector('.sk-ref-picker-button').textContent.includes('Cust 07'),
   'edit form shows the current customer');
-check('edit form opens with the current record shown', editPicker.value === String(ids['Cust 07']));
+check('edit form opens with the current customer shown', editPicker.value === String(ids['Cust 07']));
+check('the edit form customer picker is locked',
+  editPicker.querySelector('.sk-ref-picker-button').disabled === true);
 click(btnByText('Cancel', document.querySelector('form')));
 await until(() => !document.querySelector('form'), 'edit cancel closes the form');
 

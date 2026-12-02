@@ -139,7 +139,27 @@ const pupil = (await db.Pupil.list()).find(p => p.id === p1);
 const enriched = await db.Pupil.withComputed(pupil);
 check('attendancePercent survives the round trip (50)', Number(enriched.attendancePercent) === 50);
 
+// Phase 32: the declared profile rides with the backup — a phone change
+// restores the records and the school's identity together.
+const { createProfile } = await import('../../../kit/profile.js');
+const prof = createProfile(schema);
+prof.save({ teacherName: 'Mrs Roundtrip', schoolName: 'Roundtrip Academy' });
+const payload2 = await backup.exportData();
+check('export carries the profile values',
+  !!payload2.profile && payload2.profile.schoolName === 'Roundtrip Academy'
+  && payload2.profile.teacherName === 'Mrs Roundtrip');
+localStorage.removeItem('skelekit-classregister-profile');
+localStorage.removeItem('skelekit-classregister-profile-seen');
+check('profile cleared locally before restore', prof.displayName() === '');
+await backup.importData(payload2);
+check('restore brings the profile back with the records',
+  prof.displayName() === 'Roundtrip Academy' && prof.load().teacherName === 'Mrs Roundtrip');
+check('a restored profile counts as seen (no setup on the new phone)', prof.seen() === true);
+
 await import('../app.js');
+// Phase 32: the app boots to Home now — settle there before tapping tabs.
+await until(() => document.querySelector('.sk-home'), 'home on boot');
+tab('pupils');
 await until(() => rowTitles().length === 2, 'pupils list renders');
 tab('summary');
 await until(() => document.querySelector('.sk-backup-download'), 'backup section');

@@ -70,7 +70,8 @@ for (const n of names) ids.push(await db.Pupil.add({ fullName: n, gender: 'femal
 
 await import('../app.js');
 const view = document.getElementById('view');
-await until(() => view.textContent.includes('Pupil One'), 'pupils list render');
+// Phase 32: the app boots to Home now — the roster is one pivot away.
+await until(() => document.querySelector('.sk-home'), 'home on boot');
 
 const buttonWith = (t) => [...view.querySelectorAll('button')].find(b => b.textContent.trim() === t);
 const counts = () => [...view.querySelectorAll('p')].map(p => p.textContent).find(t => t.startsWith('Present:'));

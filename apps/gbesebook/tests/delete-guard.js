@@ -53,8 +53,8 @@ const today = '2026-01-01';
   await gb.Entry.add({ customer: c, kind: 'credit', item: 'Rice', amount: 5000, date: today });
   await gb.Entry.add({ customer: c, kind: 'payment', amount: 2000, date: today });
   const r = await rejection(gb.Customer.remove(c));
-  report('(a) Customer with entries: delete rejected with clear error',
-    isMessages(r, `Cannot delete Customer ${c}`, '2 Entry record(s)', "'customer'", 'Delete those records first.'),
+  report('(a) Customer with entries: delete rejected, in plain words',
+    Array.isArray(r) && r.length === 1 && r[0] === 'This customer has 2 entries. Delete those entries first.',
     JSON.stringify(r));
   report('(a) Customer with entries: row still exists', (await gb.Customer.get(c)) !== null);
   report('(a) Customer with entries: entries untouched', (await gb.Entry.list({ customer: c })).length === 2);
@@ -83,26 +83,29 @@ const today = '2026-01-01';
   await cr.Score.add({ pupil: pScore, subject: maths, assessment: 'Test 1', score: 70 });
 
   const r1 = await rejection(cr.Pupil.remove(pAtt));
-  report('(c) Pupil with Attendance: delete rejected',
-    isMessages(r1, `Cannot delete Pupil ${pAtt}`, '1 Attendance record(s)', "'pupil'"), JSON.stringify(r1));
+  report('(c) Pupil with Attendance: delete rejected, in plain words',
+    Array.isArray(r1) && r1.length === 1 && r1[0] === 'This pupil has 1 attendance record. Delete that attendance record first.',
+    JSON.stringify(r1));
   report('(c) Pupil with Attendance: row still exists', (await cr.Pupil.get(pAtt)) !== null);
 
   const r2 = await rejection(cr.Pupil.remove(pScore));
-  report('(c) Pupil with Score: delete rejected',
-    isMessages(r2, `Cannot delete Pupil ${pScore}`, '1 Score record(s)', "'pupil'"), JSON.stringify(r2));
+  report('(c) Pupil with Score: delete rejected, in plain words',
+    Array.isArray(r2) && r2.length === 1 && r2[0] === 'This pupil has 1 score. Delete that score first.',
+    JSON.stringify(r2));
   report('(c) Pupil with Score: row still exists', (await cr.Pupil.get(pScore)) !== null);
 
   const r3 = await rejection(cr.Subject.remove(maths));
-  report('(c) Subject referenced by Score: delete rejected',
-    isMessages(r3, `Cannot delete Subject ${maths}`, '1 Score record(s)', "'subject'"), JSON.stringify(r3));
+  report('(c) Subject referenced by Score: delete rejected, in plain words',
+    Array.isArray(r3) && r3.length === 1 && r3[0] === 'This subject has 1 score. Delete that score first.',
+    JSON.stringify(r3));
   report('(c) Subject referenced by Score: row still exists', (await cr.Subject.get(maths)) !== null);
 
   // A pupil referenced from two entities gets one message per entity/field.
   await cr.Score.add({ pupil: pAtt, subject: maths, assessment: 'Test 2', score: 50 });
   const r4 = await rejection(cr.Pupil.remove(pAtt));
-  report('(c) Pupil with Attendance and Score: one message per referencing entity',
+  report('(c) Pupil with Attendance and Score: one plain message per referencing entity',
     Array.isArray(r4) && r4.length === 2 &&
-    r4.some(s => s.includes('Attendance')) && r4.some(s => s.includes('Score')), JSON.stringify(r4));
+    r4.some(s => s.includes('attendance record')) && r4.some(s => s.includes('has 1 score')), JSON.stringify(r4));
 }
 
 // (d) ClassRegister unreferenced Pupil

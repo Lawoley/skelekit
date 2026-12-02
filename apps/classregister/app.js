@@ -12,6 +12,8 @@ import { formFor, listFor, forms } from './generated/forms.js';
 import { schema } from './generated/schema.js';
 import { createBackup, checkBackupPayload } from '../../kit/backup.js';
 import { createReportEngine, formatDate } from '../../kit/reports.js';
+import { createProfile } from '../../kit/profile.js';
+import { renderHome } from '../../kit/home.js';
 
 
 // Ask the browser to keep this phone's data after the first successful save.
@@ -43,9 +45,10 @@ import { createReportEngine, formatDate } from '../../kit/reports.js';
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 31 · 2 Dec 2026';
+const BUILD = 'Build 32 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
+const profile = createProfile(schema);
 
 const viewEl = document.getElementById('view');
 const indicatorEl = document.getElementById('offlineIndicator');
@@ -178,6 +181,9 @@ async function navigate(viewName, params = {}) {
   setTab(viewName);
   clearView();
   switch (viewName) {
+    case 'home':        return renderHomeView();
+    case 'profile':     return renderProfileView();
+    case 'setup':       return renderSetupView();
     case 'pupils':      return renderPupilsView();
     case 'pupil':       return renderPupilDetailView(params.pupilId);
     case 'subjects':    return renderSubjectsView();
@@ -195,6 +201,47 @@ document.querySelectorAll('.tabbar__btn').forEach(btn => {
 // ---------------------------------------------------------------------------
 // Pupils view — the roster
 // ---------------------------------------------------------------------------
+
+async function renderHomeView() {
+  const pupils = await db.Pupil.list();
+  const subjects = await db.Subject.list();
+  const marks = await db.Attendance.list({ date: todayISO() });
+  const present = marks.filter(m => m.status === 'present').length;
+  const unmarked = pupils.length - marks.length;
+  const stats = [
+    { label: 'Pupils', value: String(pupils.length) },
+    { label: 'Subjects', value: String(subjects.length) },
+    { label: "Today's Attendance",
+      value: marks.length === 0 ? 'Not marked yet' : `${present} of ${marks.length} present`,
+      sub: marks.length > 0 && unmarked > 0 ? `${unmarked} unmarked` : '' },
+  ];
+  const pivots = [
+    { label: 'Pupils', view: 'pupils' },
+    { label: 'Attendance', view: 'attendance' },
+    { label: 'Scores', view: 'scores' },
+    { label: 'Reports', view: 'summary' },
+  ];
+  viewEl.appendChild(renderHome({
+    identity: profile.displayName(),
+    appTitle: 'ClassRegister',
+    stats,
+    pivots,
+    onNavigate: (v) => navigate(v),
+  }));
+}
+
+function renderProfileView() {
+  viewEl.appendChild(viewHeader('Profile'));
+  viewEl.appendChild(profile.renderProfileForm({
+    onSaved: () => { profile.mountHeader(); navigate('profile'); },
+  }));
+}
+
+function renderSetupView() {
+  viewEl.appendChild(profile.renderSetupView({
+    onDone: () => { profile.mountHeader(); navigate('home'); },
+  }));
+}
 
 async function renderPupilsView() {
   viewEl.appendChild(viewHeader('Pupils'));
@@ -223,6 +270,11 @@ async function renderPupilsView() {
     searchFields: ['fullName'],
     searchPlaceholder: 'Search pupils…',
     onEdit: (record) => navigate('pupil', { pupilId: record.id }),
+    onRemove: async (record, refresh) => {
+      const ok = await deletePupilWithRecords(record);
+      if (ok) await refresh();
+      return ok;
+    },
     renderItem: (record) => {
       const wrapper = document.createElement('div');
       wrapper.appendChild(el('div', 'sk-row-title', record.fullName));
@@ -260,6 +312,28 @@ async function renderPupilsView() {
 // ---------------------------------------------------------------------------
 // Pupil detail view
 // ---------------------------------------------------------------------------
+
+async function deletePupilWithRecords(pupil) {
+  try {
+    const attendance = await db.Attendance.list({ pupil: pupil.id });
+    const scores = await db.Score.list({ pupil: pupil.id });
+    if (attendance.length === 0 && scores.length === 0) {
+      if (!confirm(`Delete "${pupil.fullName}"? This cannot be undone.`)) return false;
+    } else {
+      const parts = [];
+      if (attendance.length > 0) parts.push(`${attendance.length} attendance record${attendance.length === 1 ? '' : 's'}`);
+      if (scores.length > 0) parts.push(`${scores.length} score${scores.length === 1 ? '' : 's'}`);
+      if (!confirm(`${pupil.fullName} has ${parts.join(' and ')}. Deleting this pupil will also delete all of them. This cannot be undone.`)) return false;
+      for (const row of scores) await db.Score.remove(row.id);
+      for (const row of attendance) await db.Attendance.remove(row.id);
+    }
+    await db.Pupil.remove(pupil.id);
+    return true;
+  } catch (err) {
+    alert(`Delete failed: ${err}`);
+    return false;
+  }
+}
 
 async function renderPupilDetailView(pupilId) {
   const pupil = await db.Pupil.get(pupilId);
@@ -317,25 +391,7 @@ async function renderPupilDetailView(pupilId) {
 
   let editForm = null;
   deleteBtn.addEventListener('click', async () => {
-    try {
-      const attendance = await db.Attendance.list({ pupil: pupilId });
-      const scores = await db.Score.list({ pupil: pupilId });
-      if (attendance.length === 0 && scores.length === 0) {
-        if (!confirm(`Delete "${pupil.fullName}"? This cannot be undone.`)) return;
-      } else {
-        const parts = [];
-        if (attendance.length > 0) parts.push(`${attendance.length} attendance record${attendance.length === 1 ? '' : 's'}`);
-        if (scores.length > 0) parts.push(`${scores.length} score${scores.length === 1 ? '' : 's'}`);
-        if (!confirm(`${pupil.fullName} has ${parts.join(' and ')}. Deleting this pupil will also delete all of them. This cannot be undone.`)) return;
-        for (const row of scores) await db.Score.remove(row.id);
-        for (const row of attendance) await db.Attendance.remove(row.id);
-      }
-      await db.Pupil.remove(pupilId);
-      navigate('pupils');
-    } catch (err) {
-      alert(`Delete failed: ${err}`);
-      return;
-    }
+    if (await deletePupilWithRecords(pupil)) navigate('pupils');
   });
 
   editBtn.addEventListener('click', () => {
@@ -375,6 +431,61 @@ async function renderPupilDetailView(pupilId) {
     },
   });
   viewEl.appendChild(scoreList);
+
+  // --- Their attendance marks ---
+  const ah = el('h2', null, 'Attendance');
+  ah.style.margin = '8px 0 12px 0';
+  viewEl.appendChild(ah);
+  const attAnchor = el('div');
+  viewEl.appendChild(attAnchor);
+  const attHolder = el('div');
+  viewEl.appendChild(attHolder);
+
+  async function deleteMark(mark) {
+    if (!confirm(`Delete the attendance mark for ${formatDate(mark.date)}? This cannot be undone.`)) return;
+    try {
+      await db.Attendance.remove(mark.id);
+    } catch (err) {
+      alert(`Delete failed: ${err}`);
+      return;
+    }
+    navigate('pupil', { pupilId });
+  }
+
+  const attMarks = [...(await db.Attendance.list({ pupil: pupilId }))].sort((x, y) => {
+    if (x.date !== y.date) return x.date < y.date ? 1 : -1;
+    return x.id < y.id ? 1 : x.id > y.id ? -1 : 0;
+  });
+  if (attMarks.length === 0) {
+    const none = el('p', null, 'No attendance marks yet.');
+    none.style.color = '#585350';
+    attHolder.appendChild(none);
+  }
+  let attForm = null;
+  for (const mark of attMarks) {
+    const row = el('div', 'sk-list-row');
+    row.style.display = 'flex';
+    row.style.alignItems = 'center';
+    const text = el('div', null, `${formatDate(mark.date)} · ${mark.status === 'present' ? 'Present' : 'Absent'}`);
+    text.style.flex = '1';
+    const editMarkBtn = el('button', 'btn-text', 'Edit');
+    const delMarkBtn = el('button', 'btn-text btn-text-danger', 'Delete');
+    editMarkBtn.addEventListener('click', () => {
+      if (attForm) { attForm.remove(); attForm = null; }
+      const f = formFor('Attendance', {
+        record: mark,
+        onSaved: () => navigate('pupil', { pupilId }),
+        onCancel: () => { f.remove(); if (attForm === f) attForm = null; },
+        onDelete: (rec) => deleteMark(rec),
+        deleteLabel: 'Delete attendance record',
+      });
+      attForm = f;
+      attAnchor.appendChild(f);
+    });
+    delMarkBtn.addEventListener('click', () => deleteMark(mark));
+    row.append(text, editMarkBtn, delMarkBtn);
+    attHolder.appendChild(row);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -451,16 +562,24 @@ async function renderAttendanceView() {
   countsLine.style.cssText = 'color:#585350;font-weight:600;margin-bottom:16px;';
   viewEl.appendChild(countsLine);
 
+  const savedLine = el('p', 'sk-attendance-saved', '');
+  savedLine.style.cssText = 'color:#585350;margin-bottom:16px;';
+  viewEl.appendChild(savedLine);
+
+  let rosterToken = 0;
   const rosterHolder = el('div');
   rosterHolder.className = 'sk-list';
   viewEl.appendChild(rosterHolder);
 
   async function loadRoster() {
+    const token = ++rosterToken;
     const chosenDate = dateInput.value;
     rosterHolder.innerHTML = '';
 
     const pupils = [...(await db.Pupil.list())].sort(byFullName);
+    if (token !== rosterToken) return;
     const marks = await db.Attendance.list({ date: chosenDate });
+    if (token !== rosterToken) return;
     const markByPupil = new Map();
     for (const m of marks) markByPupil.set(m.pupil, m);
 
@@ -472,6 +591,7 @@ async function renderAttendanceView() {
     }
     const unmarked = pupils.length - markByPupil.size;
     countsLine.textContent = `Present: ${present} · Absent: ${absent} · Unmarked: ${unmarked}`;
+    savedLine.textContent = markByPupil.size > 0 ? 'Marks saved on this phone.' : '';
 
     if (pupils.length === 0) {
       rosterHolder.appendChild(el('div', 'sk-list-empty', 'No pupils yet. Add pupils in the Pupils tab.'));
@@ -496,7 +616,20 @@ async function renderAttendanceView() {
         b.style.minWidth = '88px';
       }
 
+      const clearBtn = el('button', 'btn-text btn-text-danger', 'Clear');
+
+      function refreshCounts() {
+        let p = 0, a = 0;
+        for (const [, m] of markByPupil) {
+          if (m.status === 'present') p++;
+          else if (m.status === 'absent') a++;
+        }
+        countsLine.textContent =
+          `Present: ${p} · Absent: ${a} · Unmarked: ${pupils.length - markByPupil.size}`;
+      }
+
       function paint() {
+        clearBtn.style.display = markByPupil.has(pupil.id) ? '' : 'none';
         const status = markByPupil.get(pupil.id)?.status;
         presentBtn.className = 'btn' + (status === 'present' ? ' btn-primary' : '');
         absentBtn.className  = 'btn' + (status === 'absent'  ? ' btn-danger' : '');
@@ -521,14 +654,20 @@ async function renderAttendanceView() {
         }
         paint();
         // Refresh counts
-        let p = 0, a = 0;
-        for (const [, m] of markByPupil) {
-          if (m.status === 'present') p++;
-          else if (m.status === 'absent') a++;
-        }
-        countsLine.textContent =
-          `Present: ${p} · Absent: ${a} · Unmarked: ${pupils.length - markByPupil.size}`;
+        refreshCounts();
+        savedLine.textContent = 'Marks saved on this phone.';
       }
+
+      clearBtn.addEventListener('click', async () => {
+        const mark = markByPupil.get(pupil.id);
+        if (!mark) return;
+        if (!confirm(`Clear the ${mark.status} mark for ${pupil.fullName} on ${formatDate(mark.date)}?`)) return;
+        try { await db.Attendance.remove(mark.id); } catch (err) { alert(`Delete failed: ${err}`); return; }
+        markByPupil.delete(pupil.id);
+        paint();
+        refreshCounts();
+        savedLine.textContent = 'Marks saved on this phone.';
+      });
 
       presentBtn.addEventListener('click', () => setStatus('present'));
       absentBtn.addEventListener('click',  () => setStatus('absent'));
@@ -538,6 +677,7 @@ async function renderAttendanceView() {
       btnGroup.style.cssText = 'display:flex;gap:8px;';
       btnGroup.append(presentBtn, absentBtn);
       row.appendChild(btnGroup);
+      row.appendChild(clearBtn);
       rosterHolder.appendChild(row);
     }
   }
@@ -833,7 +973,11 @@ async function boot() {
   footer.style.cssText = 'text-align:center;font-size:0.78rem;color:#585350;padding:12px 8px calc(var(--tabbar-height, 56px) + 12px);';
   document.body.appendChild(footer);
 
-  navigate('pupils');
+  profile.mountHeader();
+  const hasRecords = (await db.Pupil.list()).length > 0 || (await db.Subject.list()).length > 0
+    || (await db.Attendance.list()).length > 0 || (await db.Score.list()).length > 0;
+  if (profile.shouldOfferSetup(hasRecords)) navigate('setup');
+  else navigate('home');
 }
 boot();
 

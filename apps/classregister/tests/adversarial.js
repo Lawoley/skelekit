@@ -108,6 +108,15 @@ function checkClean(label) {
 const { db } = await import('../generated/db.js');
 await import('../app.js');
 
+// Phase 32: a fresh install boots to the profile setup — skip it, then
+// these empty-surface checks run exactly as before.
+await until(() => document.querySelector('.sk-profile-form') || document.querySelector('.sk-home'),
+  'boot settled');
+if (document.querySelector('.sk-profile-form')) {
+  [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Skip for now').click();
+  await until(() => document.querySelector('.sk-home'), 'home after skip');
+}
+
 const today = new Date().toISOString().slice(0, 10);
 
 // ---------------------------------------------------------------------------
@@ -233,8 +242,9 @@ await until(() => rowFor('Mathematics'), 'subjects list');
 alerts.length = 0;
 click(rowFor('Mathematics').querySelector('.sk-row-delete'));
 await until(() => alerts.length > 0, 'subject guard alert');
-check('subject with scores: the delete is refused with an explanation',
-  alerts.join(' ').includes('Delete failed'));
+check('subject with scores: the delete is refused, explained in plain words',
+  alerts.join(' ').includes('This subject has') && alerts.join(' ').includes('Delete those scores first.')
+  && !alerts.join(' ').includes('referenced by'));
 check('subject with scores: the subject survives', !!(await db.Subject.get(maths)));
 
 // A subject with no scores deletes cleanly.

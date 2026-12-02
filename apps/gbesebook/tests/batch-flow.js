@@ -1,7 +1,7 @@
 /**
  * apps/gbesebook/tests/batch-flow.js
  *
- * Phase 15 — batch entry flow + single-form amount derivation.
+ * Phase 15 — batch entry flow.
  * Boots the REAL GbeseBook UI (apps/gbesebook/app.js) in jsdom over
  * fake-indexeddb and drives it with clicks and typing:
  *   - "Add Entries" on a customer: two item rows + an empty extra row +
@@ -9,8 +9,9 @@
  *     unitPrice) + 1 payment entry, and the balance nets correctly.
  *   - An incomplete row is refused with a row-named message and
  *     creates nothing; an empty save is refused too.
- *   - The single entry form derives Amount from Quantity × Unit Price
- *     and hides Item/Quantity/Unit Price for payments.
+ *   - Phase 32: opening one of the saved lines opens the whole order in
+ *     the same invoice form — every line and the part-payment
+ *     pre-filled, the customer shown in a locked picker.
  *   - Phase 24: the Entries tab's add flow is the SAME batch form with the
  *     customer picked at the top — three items + part-payment, a
  *     payment-only advance, a row missing its price, and no-customer
@@ -145,6 +146,10 @@ const chidiId = await db.Customer.add({ fullName: 'Chidi Eze', phone: '0806 000 
 check('seed customer created', Number.isInteger(custId));
 
 await import('../app.js');
+
+// Phase 32: the app boots to Home now — settle there, then open the list.
+await until(() => document.querySelector('.sk-home'), 'home on boot');
+document.querySelector('.tabbar__btn[data-view="customers"]').click();
 
 // ---------------------------------------------------------------------------
 // A — batch flow: two items + empty row + part-payment
@@ -406,9 +411,8 @@ check('no-customer save created nothing', allEntries.length === 8);
 click(btnByText('Cancel', nForm));
 
 // ---------------------------------------------------------------------------
-// H — entry edit form: derivation + payment hides fields (Phase 31: the
-// single-entry form survives only as the edit form, so its kind-aware
-// behaviour is exercised by opening one of Adaeze's lines for editing)
+// H — entry edit: opening one of Adaeze's lines opens the whole ORDER in
+// the same invoice form (Phase 32 — adding and editing are one form)
 // ---------------------------------------------------------------------------
 
 click(document.querySelector('.tabbar__btn[data-view="customers"]'));
@@ -417,46 +421,38 @@ click($$('.sk-list-row').find(r => r.textContent.includes('Adaeze Obi')).querySe
 await until(() => btnByText('Add Entries'), 'Adaeze detail renders');
 await until(() => $$('.sk-order-line-text').some(t => t.textContent.includes('Bags of Rice')), 'Adaeze order lines paint');
 click($$('.sk-order-line-text').find(t => t.textContent.includes('Bags of Rice')));
-await until(() => document.querySelector('#view form'), 'entry edit form opens');
-const singleForm = document.querySelector('#view form');
-
-const custPicker = singleForm.querySelector('[data-field="customer"] .sk-ref-picker');
-check('edit form customer picker shows Adaeze', custPicker.value === String(custId));
-const kindSelect = singleForm.querySelector('[data-field="kind"] select');
-change(kindSelect, 'credit');
-
-const qtyWrap = singleForm.querySelector('[data-field="quantity"]');
-const priceWrap = singleForm.querySelector('[data-field="unitPrice"]');
-const itemWrap = singleForm.querySelector('[data-field="item"]');
-const qtyInput = qtyWrap.querySelector('input');
-const priceInput = priceWrap.querySelector('input');
-const amountInput = singleForm.querySelector('[data-field="amount"] input');
-check('quantity field visible for credit', qtyWrap.style.display !== 'none');
-const amountBefore = amountInput.value;
-type(priceInput, '');
-type(qtyInput, '4');
-check('amount not derived from quantity alone', amountInput.value === amountBefore);
-type(priceInput, '250');
-check('amount derived as 4 × 250 = 1000', amountInput.value === '1000');
-type(qtyInput, '5');
-check('amount follows quantity change: 5 × 250 = 1250', amountInput.value === '1250');
-
-change(kindSelect, 'payment');
-check('payment hides item', itemWrap.style.display === 'none');
-check('payment hides quantity', qtyWrap.style.display === 'none');
-check('payment hides unit price', priceWrap.style.display === 'none');
-change(kindSelect, 'credit');
-check('credit shows quantity again', qtyWrap.style.display !== 'none');
+await until(() => document.querySelector('#view form')
+  && document.querySelector('#view h1').textContent === 'Edit Order #1',
+  'the order edit form opens, headed Edit Order #1');
+const editForm = document.querySelector('#view form');
+check('editing opens the invoice form, not a single-entry form',
+  !!editForm.querySelector('.sk-batch-rows'));
+const editRows = $$('.sk-batch-rows > div', editForm);
+check('both of Adaeze’s lines are pre-filled as rows', editRows.length === 2);
+const riceRowInputs = $$('input', editRows.find(r => $$('input', r)[0].value === 'Bags of Rice'));
+check('the Rice row pre-fills name, quantity and price',
+  riceRowInputs[0].value === 'Bags of Rice' && riceRowInputs[1].value === '3'
+  && riceRowInputs[2].value === '50000');
+const oilRowInputs = $$('input', editRows.find(r => $$('input', r)[0].value === 'Cartons of Oil'));
+check('the Oil row pre-fills name, quantity and price',
+  oilRowInputs[0].value === 'Cartons of Oil' && oilRowInputs[1].value === '2'
+  && oilRowInputs[2].value === '30000');
+const editPaid = $$('label', editForm)
+  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now')
+  .querySelector('input');
+check('Paid Now is pre-filled with the ₦60,000 part-payment',
+  editPaid.value === '60000');
+const editPicker = editForm.querySelector('.sk-ref-picker');
+check('the customer picker shows Adaeze and is locked',
+  !!editPicker && editPicker.value === String(custId)
+  && editPicker.querySelector('.sk-ref-picker-button').disabled === true);
+click(btnByText('Cancel', editForm));
+await until(() => btnByText('Add Entries'), 'cancel returns to Adaeze detail');
 
 // ---------------------------------------------------------------------------
 // I — Phase 25: one save is one order (grouped card, shared stamp)
 // ---------------------------------------------------------------------------
 
-click(btnByText('Cancel', singleForm));
-await until(() => !document.querySelector('#view form'), 'edit form cancelled');
-// The edit page replaced the detail page; its Back returns to Adaeze.
-click(btnByText('← Back'));
-await until(() => btnByText('Add Entries'), 'back on Adaeze detail');
 check('one save, one orderId on all three of Adaeze\'s entries',
   entries.length === 3 && entries.every(e => !!e.orderId)
   && new Set(entries.map(e => e.orderId)).size === 1);

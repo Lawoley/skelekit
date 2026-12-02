@@ -136,7 +136,27 @@ const first = (await db.Customer.list()).sort((x, y) => x.id - y.id)[0];
 const enriched = await db.Customer.withComputed(first);
 check('first customer balance is 3000 after restore', Number(enriched.balance) === 3000);
 
+// Phase 32: the declared profile rides with the backup — a phone change
+// restores the records and the shop's identity together.
+const { createProfile } = await import('../../../kit/profile.js');
+const prof = createProfile(schema);
+prof.save({ ownerName: 'Round Trip Rita', shopName: "Rita's Provisions" });
+const payload2 = await backup.exportData();
+check('export carries the profile values',
+  !!payload2.profile && payload2.profile.shopName === "Rita's Provisions"
+  && payload2.profile.ownerName === 'Round Trip Rita');
+localStorage.removeItem('skelekit-gbesebook-profile');
+localStorage.removeItem('skelekit-gbesebook-profile-seen');
+check('profile cleared locally before restore', prof.displayName() === '');
+await backup.importData(payload2);
+check('restore brings the profile back with the records',
+  prof.displayName() === "Rita's Provisions" && prof.load().ownerName === 'Round Trip Rita');
+check('a restored profile counts as seen (no setup on the new phone)', prof.seen() === true);
+
 await import('../app.js');
+// Phase 32: the app boots to Home now — settle there before tapping tabs.
+await until(() => document.querySelector('.sk-home'), 'home on boot');
+tab('customers');
 await until(() => rowTitles().length === 2, 'customers list renders');
 tab('reports');
 await until(() => document.querySelector('.sk-backup-download'), 'backup section');

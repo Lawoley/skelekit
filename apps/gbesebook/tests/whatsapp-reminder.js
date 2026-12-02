@@ -113,6 +113,9 @@ await seed('Bola Ahmed', '+234 803 999 8888', 2000);
 await seed('Chidi Eze', '2347011112222', 3000);
 await seed('Dana Zero', '0805 000 0000', 0);
 await import('../app.js');
+// Phase 32: the app boots to Home now — settle there, then open the list.
+await until(() => document.querySelector('.sk-home'), 'home on boot');
+tab('customers');
 await until(() => rowTitles().length === 4, 'customers list renders');
 
 async function openDetail(name) {

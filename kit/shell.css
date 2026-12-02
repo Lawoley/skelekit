@@ -1361,3 +1361,81 @@ p + p { margin-top: var(--space-3); }
 }
 .detail-figure--owed { background: #FDECEA; color: var(--color-danger); }
 .detail-figure--advance { background: #E6F4EA; color: var(--color-accent); }
+
+/* ==========================================================================
+   PROFILE + HOME (Phase 32)
+   ========================================================================== */
+
+.app-header__titles {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.app-header__profile {
+  font-size: 0.85rem;
+  font-weight: 600;
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sk-profile-note {
+  color: #585350;
+  margin: 4px 0 0 0;
+}
+
+.sk-home-identity {
+  margin: 0 0 16px 0;
+}
+
+.sk-home-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.sk-home-stat {
+  background: #fff;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 14px;
+}
+
+.sk-home-stat__value {
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.sk-home-stat__label {
+  color: #585350;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.sk-home-stat__sub {
+  color: #585350;
+  font-size: 0.9em;
+  margin-top: 2px;
+}
+
+.sk-home-pivots {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.sk-home-pivot {
+  min-height: 56px;
+  border: 1.5px solid #bbb;
+  background: #fff;
+  border-radius: 8px;
+  font-size: 1em;
+  font-weight: 700;
+  cursor: pointer;
+  color: #16191D;
+  padding: 12px;
+  text-align: left;
+}

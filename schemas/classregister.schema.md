@@ -59,6 +59,10 @@ relations:
   - { from: Score.pupil, to: Pupil }
   - { from: Score.subject, to: Subject }
 
+profile:
+  fields:
+    - { name: teacherName, label: "Teacher Name" }
+    - { name: schoolName, label: "School Name", display: true }
 reports:
   - name: classSummary
     title: "Class summary"

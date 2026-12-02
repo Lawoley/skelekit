@@ -135,6 +135,9 @@ await db.Entry.add({ customer: zara, kind: 'payment', item: 'Payment', amount: 5
 
 await import('../app.js');
 
+// Phase 32: the app boots to Home now — let it settle before tapping tabs.
+await until(() => document.querySelector('.sk-home'), 'home on boot');
+
 // ---------------------------------------------------------------------------
 // A — Header structure and the summary band (a debtor's page)
 // ---------------------------------------------------------------------------
@@ -202,9 +205,10 @@ await until(() => $$('.sk-list-row').length > 0, 'entries list paints');
 click($$('.sk-list-row')[0].querySelector('div'));
 await until(() => document.querySelector('#view form'), 'entry edit form opens');
 check('opening an entry opens its edit form', true);
-check('the edit form’s Delete entry is quiet red text, not a block',
-  !!btnByText('Delete entry') && btnByText('Delete entry').classList.contains('btn-text')
-  && btnByText('Delete entry').classList.contains('btn-text-danger'));
+const orderDangerBtn = btnByText('Delete Order') || btnByText('Delete Entry');
+check('the edit form’s Delete action is quiet red text, not a block',
+  !!orderDangerBtn && orderDangerBtn.classList.contains('btn-text')
+  && orderDangerBtn.classList.contains('btn-text-danger'));
 await openDetail('Ebunoluwa Ojo');
 click(btnByText('Add Entries'));
 await until(() => document.querySelector('.sk-batch-rows'), 'batch form opens');

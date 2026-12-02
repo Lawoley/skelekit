@@ -11,6 +11,8 @@ import { formFor, listFor, forms } from './generated/forms.js';
 import { schema } from './generated/schema.js';
 import { createBackup, checkBackupPayload } from '../../kit/backup.js';
 import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFormatDate, formatBalance, formatRunningBalance } from '../../kit/reports.js';
+import { createProfile } from '../../kit/profile.js';
+import { renderHome } from '../../kit/home.js';
 
 
 // Ask the browser to keep this phone's data after the first successful save.
@@ -42,9 +44,10 @@ import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFor
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 31 · 2 Dec 2026';
+const BUILD = 'Build 32 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
+const profile = createProfile(schema);
 
 const viewEl = document.getElementById('view');
 const indicatorEl = document.getElementById('offlineIndicator');
@@ -165,7 +168,7 @@ function showRegenerationShimmer() {
 // Tab bar / view router
 // ---------------------------------------------------------------------------
 
-let currentView = 'customers';
+let currentView = 'home';
 
 function setTab(viewName) {
   document.querySelectorAll('.tabbar__btn').forEach(btn => {
@@ -179,12 +182,15 @@ async function navigate(viewName, params = {}) {
   clearView();
 
   switch (viewName) {
+    case 'home':        return renderHomeView();
+    case 'profile':     return renderProfileView();
+    case 'setup':       return renderSetupView();
     case 'customers':   return renderCustomersView();
     case 'customer':    return renderCustomerDetailView(params.customerId);
     case 'entries':     return renderEntriesView(params);
     case 'owing':       return renderOwingView();
     case 'reports':     return renderReportsView(params);
-    default:            return renderCustomersView();
+    default:            return renderHomeView();
   }
 }
 
@@ -202,6 +208,57 @@ const byBalanceDesc = (a, b) => ((Number(b.balance) || 0) - (Number(a.balance) |
 const byRecentDesc = (a, b) => b.id - a.id;
 const byDateAsc = (a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (a.id - b.id);
 const byAmountDesc = (a, b) => ((Number(b.amount) || 0) - (Number(a.amount) || 0)) || byDateDesc(a, b);
+
+async function renderHomeView() {
+  const customers = await db.Customer.list();
+  let outstanding = 0, owingCount = 0, advanceTotal = 0, advanceCount = 0;
+  for (const c of customers) {
+    const e = await db.Customer.withComputed(c);
+    const b = Number(e.balance) || 0;
+    if (b > 0) { outstanding += b; owingCount++; }
+    if (b < 0) { advanceTotal += -b; advanceCount++; }
+  }
+  const todays = await db.Entry.list({ date: todayISO() });
+  let goodsOut = 0, paidToday = 0;
+  for (const e of todays) {
+    if (e.kind === 'credit') goodsOut += Number(e.amount) || 0;
+    if (e.kind === 'payment') paidToday += Number(e.amount) || 0;
+  }
+  const stats = [
+    { label: 'Total Outstanding', value: formatMoney(outstanding),
+      sub: owingCount ? `${owingCount} customer${owingCount === 1 ? '' : 's'} owing` : 'Nobody owes you' },
+    { label: 'Total in Advance', value: formatMoney(advanceTotal),
+      sub: advanceCount ? `${advanceCount} customer${advanceCount === 1 ? '' : 's'} in advance` : 'No advances' },
+    { label: 'Goods Out Today', value: formatMoney(goodsOut) },
+    { label: 'Paid Today', value: formatMoney(paidToday) },
+  ];
+  const pivots = [
+    { label: 'Customers', view: 'customers' },
+    { label: 'Add Entries', view: 'entries' },
+    { label: 'Who Owes Me', view: 'owing' },
+    { label: 'Reports', view: 'reports' },
+  ];
+  viewEl.appendChild(renderHome({
+    identity: profile.displayName(),
+    appTitle: 'GbeseBook',
+    stats,
+    pivots,
+    onNavigate: (v) => navigate(v),
+  }));
+}
+
+function renderProfileView() {
+  viewEl.appendChild(viewHeader('Profile'));
+  viewEl.appendChild(profile.renderProfileForm({
+    onSaved: () => { profile.mountHeader(); navigate('profile'); },
+  }));
+}
+
+function renderSetupView() {
+  viewEl.appendChild(profile.renderSetupView({
+    onDone: () => { profile.mountHeader(); navigate('home'); },
+  }));
+}
 
 async function renderCustomersView() {
   viewEl.appendChild(viewHeader('Customers'));
@@ -233,6 +290,24 @@ async function renderCustomersView() {
     searchFields: ['fullName', 'phone'],
     searchPlaceholder: 'Search customers…',
     onEdit: (record) => navigate('customer', { customerId: record.id }),
+    onRemove: async (record, refresh) => {
+      try {
+        const entries = await db.Entry.list({ customer: record.id });
+        if (entries.length === 0) {
+          if (!confirm(`Delete "${record.fullName}"? This cannot be undone.`)) return false;
+        } else {
+          const n = entries.length;
+          if (!confirm(`${record.fullName} has ${n} ${n === 1 ? 'entry' : 'entries'}. Deleting this customer will also delete all ${n} ${n === 1 ? 'entry' : 'entries'}. This cannot be undone.`)) return false;
+          for (const entry of entries) { await db.Entry.remove(entry.id); }
+        }
+        await db.Customer.remove(record.id);
+        await refresh();
+        return true;
+      } catch (err) {
+        alert(`Delete failed: ${err}`);
+        return false;
+      }
+    },
     renderItem: (record) => {
       const wrapper = document.createElement('div');
       const title = el('div', 'sk-row-title', record.fullName);
@@ -317,8 +392,6 @@ async function renderCustomerDetailView(customerId) {
   // Forms open below the header block, above the entries list.
   const formAnchor = manageRow;
 
-  // --- Entry form (pre-set to this customer) ---
-  let entryForm = null;
   // --- Statement report (document presentation) ---
   statementBtn.addEventListener('click', async () => {
     clearView();
@@ -348,7 +421,6 @@ async function renderCustomerDetailView(customerId) {
   let batchForm = null;
   addEntriesBtn.addEventListener('click', () => {
     if (batchForm) { batchForm.remove(); batchForm = null; return; }
-    if (entryForm) { entryForm.remove(); entryForm = null; }
     if (editForm) { editForm.remove(); editForm = null; }
     batchForm = makeBatchEntryForm({
       customerId,
@@ -387,11 +459,22 @@ async function renderCustomerDetailView(customerId) {
     defaultSort: 'newest',
     filter: { customer: customerId },
     onEdit: async (record) => {
-      // Edit this entry in place
+      const records = record.orderId
+        ? (await db.Entry.list({ customer: record.customer }))
+            .filter(e => e.orderId === record.orderId)
+        : [record];
+      const title = record.orderNo != null ? `Edit Order #${record.orderNo}` : 'Edit Entry';
+      const BACK = () => navigate('customer', { customerId });
+      const SAVED = () => navigate('entries', { customerId });
       clearView();
-      viewEl.appendChild(viewHeader('Edit entry', () => navigate('customer', { customerId })));
-      const form = makeEntryForm({ record, customerId });
-      viewEl.appendChild(form);
+      viewEl.appendChild(viewHeader(title, BACK));
+      viewEl.appendChild(makeBatchEntryForm({
+        customerId: record.customer,
+        editOrder: records,
+        onCancel: BACK,
+        onSaved: SAVED,
+        onDeleted: SAVED,
+      }));
     },
     groupBy: entryGroupBy,
     groupRepresentative: entryGroupRepresentative,
@@ -492,7 +575,7 @@ async function renderStatementDocument(customerId, customerName) {
 
   // Letterhead
   const head = el('div', 'statement-head');
-  head.appendChild(el('div', 'statement-head__business', 'GbeseBook'));
+  head.appendChild(el('div', 'statement-head__business', profile.displayName() || 'GbeseBook'));
   head.appendChild(el('div', 'statement-head__title', 'Customer Statement'));
   head.appendChild(el('div', 'statement-head__meta', `${customerName} · ${todayISO()}`));
 
@@ -552,10 +635,23 @@ async function renderEntriesView(params = {}) {
     ],
     defaultSort: 'newest',
       filter: currentFilter(),
-      onEdit: (record) => {
+      onEdit: async (record) => {
+        const records = record.orderId
+          ? (await db.Entry.list({ customer: record.customer }))
+              .filter(e => e.orderId === record.orderId)
+          : [record];
+        const title = record.orderNo != null ? `Edit Order #${record.orderNo}` : 'Edit Entry';
+        const BACK = () => navigate('entries', { customerId: params.customerId });
+        const SAVED = BACK;
         clearView();
-        viewEl.appendChild(viewHeader('Edit entry', () => navigate('entries', { customerId: params.customerId })));
-        viewEl.appendChild(makeEntryForm({ record, customerId: record.customer }));
+        viewEl.appendChild(viewHeader(title, BACK));
+        viewEl.appendChild(makeBatchEntryForm({
+          customerId: record.customer,
+          editOrder: records,
+          onCancel: BACK,
+          onSaved: SAVED,
+          onDeleted: SAVED,
+        }));
       },
       groupBy: entryGroupBy,
       groupRepresentative: entryGroupRepresentative,
@@ -623,6 +719,9 @@ function entryContent(record, customerName) {
     wrapper.appendChild(el('div', 'sk-entry-detail', entryItemText(record, 'goods')));
   }
   wrapper.appendChild(el('div', 'money', formatMoney(record.amount)));
+  const editHint = el('span', 'sk-row-edit', 'Edit');
+  editHint.style.cssText = 'color:#585350;font-weight:600;';
+  wrapper.appendChild(editHint);
   return wrapper;
 }
 
@@ -689,6 +788,10 @@ function entryGroupContent(records, helpers, customerName) {
     line.appendChild(text);
     lines.appendChild(line);
   }
+  const editAction = el('span', null, 'Edit');
+  editAction.style.cssText = 'display:inline-block;color:#585350;font-weight:600;cursor:pointer;padding-top:6px;';
+  editAction.addEventListener('click', () => helpers.edit(records[0]));
+  lines.appendChild(editAction);
   wrapper.appendChild(lines);
 
   head.addEventListener('click', () => {
@@ -719,85 +822,15 @@ function entryGroupRepresentative(records, comparator) {
   return { ...rep, amount: goods };
 }
 
-/**
- * Build an Entry form (kit-generated) with kind-aware item visibility:
- * item is hidden when kind = payment, shown when kind = credit.
- */
-function makeEntryForm({ record = null, customerId = null } = {}) {
-  let preset = null;
-  if (!record && customerId) {
-    preset = { customer: customerId };
-  }
-
-  const form = formFor('Entry', {
-    ...(record ? { record } : { defaults: preset }),
-    stamp: async (values) => nextOrderStamp(values.customer != null ? values.customer : customerId),
-    onSaved: () => navigate('entries', { customerId: record ? record.customer : customerId }),
-    onCancel: () => form.remove(),
-  });
-
-  // --- kind-aware fields: item, quantity and unit price are credit-only ---
-  const kindSelect = form.querySelector('[data-field="kind"] select');
-  const itemWrapper = form.querySelector('[data-field="item"]');
-  const qtyWrapper = form.querySelector('[data-field="quantity"]');
-  const priceWrapper = form.querySelector('[data-field="unitPrice"]');
-  const qtyInput = qtyWrapper ? qtyWrapper.querySelector('input') : null;
-  const priceInput = priceWrapper ? priceWrapper.querySelector('input') : null;
-  const amountInput = form.querySelector('[data-field="amount"] input');
-
-  function syncKindFields() {
-    const isPayment = kindSelect && kindSelect.value === 'payment';
-    if (itemWrapper) itemWrapper.style.display = isPayment ? 'none' : '';
-    if (qtyWrapper) qtyWrapper.style.display = isPayment ? 'none' : '';
-    if (priceWrapper) priceWrapper.style.display = isPayment ? 'none' : '';
-  }
-  if (kindSelect) {
-    kindSelect.addEventListener('change', syncKindFields);
-    syncKindFields();
-  }
-
-  // --- amount derivation: quantity × unit price fills Amount while both are filled ---
-  function deriveAmount() {
-    if (!qtyInput || !priceInput || !amountInput) return;
-    if (kindSelect && kindSelect.value === 'payment') return;
-    const q = qtyInput.value.trim();
-    const p = priceInput.value.trim();
-    if (q === '' || p === '') return;
-    const qn = looseNum(q);
-    const pn = looseNum(p);
-    if (Number.isNaN(qn) || Number.isNaN(pn)) return;
-    amountInput.value = String(Math.round(qn * pn * 100) / 100);
-  }
-  if (qtyInput) qtyInput.addEventListener('input', deriveAmount);
-  if (priceInput) priceInput.addEventListener('input', deriveAmount);
-
-  // --- Delete this entry (edit mode only): delete lives inside the
-  // entry, never on the face of a grouped card (design rule 16). Same
-  // confirm-and-report pattern as the lists' standard delete; leaving
-  // re-renders the entries list, which is the refresh. ---
-  if (record) {
-    const deleteBtn = el('button', 'btn-text btn-text-danger', 'Delete entry');
-    deleteBtn.type = 'button';
-    deleteBtn.addEventListener('click', async () => {
-      if (!confirm('Delete this entry? This cannot be undone.')) return;
-      try {
-        await db.Entry.remove(record.id);
-        navigate('entries', { customerId: record.customer });
-      } catch (err) {
-        alert(`Delete failed: ${err}`);
-      }
-    });
-    form.appendChild(deleteBtn);
-  }
-
-  return form;
-}
-
-function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, onSaved = null }) {
+function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, onSaved = null, editOrder = null, onDeleted = null }) {
+  const editing = editOrder != null;
+  const orderCustomerId = editing ? editOrder[0].customer : customerId;
   const wrap = el('div');
-  const heading = el('h2', null, 'Add Entries');
-  heading.style.cssText = 'font-size:1.05em;margin:6px 0 12px 0;';
-  wrap.appendChild(heading);
+  if (!editing) {
+    const heading = el('h2', null, 'Add Entries');
+    heading.style.cssText = 'font-size:1.05em;margin:6px 0 12px 0;';
+    wrap.appendChild(heading);
+  }
 
   const form = document.createElement('form');
   form.className = 'sk-form';
@@ -812,13 +845,19 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
 
   // No preset customer (the global Entries flow): pick the customer at the top.
   let customerPicker = null;
-  if (!customerId) {
+  if (editing || !customerId) {
     const pickerWrap = el('div');
     pickerWrap.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
     const pickerTitle = el('span', null, 'Customer');
     pickerTitle.style.cssText = 'font-weight:600;font-size:0.95em;';
     customerPicker = forms.createRefPicker({ schema, target: 'Customer' });
     pickerWrap.append(pickerTitle, customerPicker);
+    if (editing) {
+      customerPicker.value = String(orderCustomerId);
+      const toggle = customerPicker.querySelector('.sk-ref-picker-button');
+      if (toggle) toggle.disabled = true;
+      customerPicker.style.pointerEvents = 'none';
+    }
     form.appendChild(pickerWrap);
   }
 
@@ -826,7 +865,9 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
 
   const dateInput = document.createElement('input');
   dateInput.type = 'date';
-  dateInput.value = todayISO();
+  dateInput.value = editing
+    ? editOrder.reduce((max, r) => (String(r.date || '') > max ? String(r.date || '') : max), '')
+    : todayISO();
   dateInput.style.cssText = 'height:36px;padding:6px 8px;border:1px solid #bbb;border-radius:4px;font-size:0.95em;background:#fff;color:#222;width:160px;box-sizing:border-box;';
   const dateLabel = document.createElement('label');
   dateLabel.style.cssText = 'display:flex;align-items:center;gap:10px;font-weight:600;font-size:0.95em;';
@@ -860,7 +901,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     return label;
   }
 
-  function makeRow() {
+  function makeRow({ item = '', qty = '', price = '', entryId = null } = {}) {
     const root = el('div');
     root.style.cssText = 'display:flex;align-items:center;gap:5px;padding:5px 0;border-bottom:1px solid #eee;';
 
@@ -890,7 +931,10 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     const errorEl = el('div', 'sk-batch-row-error');
     errorEl.style.cssText = 'color:#c0392b;font-size:0.8em;padding:2px 2px 0;display:none;';
 
-    const row = { root, itemInput, qtyInput, priceInput, totalEl, errorEl };
+    itemInput.value = item;
+    qtyInput.value = String(qty);
+    priceInput.value = String(price);
+    const row = { root, itemInput, qtyInput, priceInput, totalEl, errorEl, entryId };
     rows.push(row);
     const rowWrap = el('div');
     rowWrap.style.cssText = 'border-bottom:1px solid #eee;';
@@ -922,7 +966,20 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     return row;
   }
 
-  makeRow();
+  const originalCredits = editing ? editOrder.filter(r => r.kind === 'credit').sort((a, b) => a.id - b.id) : [];
+  const originalPayments = editing ? editOrder.filter(r => r.kind === 'payment').sort((a, b) => a.id - b.id) : [];
+  if (originalCredits.length) {
+    for (const entry of originalCredits) {
+      makeRow({
+        item: entry.item || '',
+        qty: entry.quantity != null ? entry.quantity : 1,
+        price: entry.unitPrice != null ? entry.unitPrice : entry.amount,
+        entryId: entry.id,
+      });
+    }
+  } else {
+    makeRow();
+  }
 
   const addRowBtn = el('button', 'btn', '+ Add Item');
   addRowBtn.type = 'button';
@@ -935,6 +992,9 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   paidInput.setAttribute('inputmode', 'decimal');
   paidInput.style.cssText = COMPACT + 'width:140px;flex:0 0 140px;';
   paidInput.addEventListener('input', updateSummary);
+  if (editing && originalPayments.length) {
+    paidInput.value = String(originalPayments.reduce((sum, r) => sum + (Number(r.amount) || 0), 0));
+  }
   const paidLabel = labelledInput('Paid Now', paidInput);
   paidLabel.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600;font-size:0.95em;';
   form.appendChild(paidLabel);
@@ -945,20 +1005,33 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   const paidEl = el('span', 'money');
   const addedEl = el('span', 'money');
   let addedLabelNode = null;
+  let paidSummaryLine = null;
   [['Total for goods: ', goodsEl], ['Paid Now: ', paidEl], ["Added to What's Owed: ", addedEl]].forEach(([text, span]) => {
     const line = el('div', null, text);
     if (text === "Added to What's Owed: ") {
       line.style.fontWeight = '700';
       addedLabelNode = line.childNodes[0];
     }
+    if (text === 'Paid Now: ') {
+      paidSummaryLine = line;
+      line.classList.add('sk-summary-paid');
+    }
     line.appendChild(span);
     summary.appendChild(line);
   });
   form.appendChild(summary);
 
+  let orderEmptied = false;
+  let warnEl = null;
+  if (editing) {
+    warnEl = el('div', null, 'Saving removes this order.');
+    warnEl.style.cssText = 'color:#C0392B;font-weight:600;display:none;';
+    form.appendChild(warnEl);
+  }
+
   const btns = el('div');
   btns.style.cssText = 'display:flex;gap:10px;margin-top:4px;';
-  const saveBtn = el('button', 'btn btn-primary', 'Save Entries');
+  const saveBtn = el('button', 'btn btn-primary', editing ? 'Save Changes' : 'Save Entries');
   saveBtn.type = 'submit';
   const cancelBtn = el('button', 'btn', 'Cancel');
   cancelBtn.type = 'button';
@@ -975,6 +1048,10 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       row.totalEl.textContent = formatMoney(line);
       goods += line;
     });
+    paidSummaryLine.style.display = paidInput.value.trim() === '' ? 'none' : '';
+    const noContent = rows.every(r => !r.itemInput.value.trim() && !r.qtyInput.value.trim() && !r.priceInput.value.trim());
+    orderEmptied = editing && noContent && paidInput.value.trim() === '';
+    if (warnEl) warnEl.style.display = orderEmptied ? '' : 'none';
     const paidRaw = paidInput.value.trim();
     const paid = paidRaw === '' ? 0 : looseNum(paidRaw);
     const paidShown = Number.isNaN(paid) ? 0 : paid;
@@ -1024,7 +1101,20 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     showErrors([]);
-    const targetCustomerId = customerId || (customerPicker && customerPicker.value ? Number(customerPicker.value) : null);
+    if (editing && orderEmptied) {
+      saveBtn.disabled = true;
+      try {
+        for (const r of editOrder) await db.Entry.remove(r.id);
+      } catch (err) {
+        saveBtn.disabled = false;
+        showErrors([String(err && err.message ? err.message : err)]);
+        return;
+      }
+      if (onSaved) onSaved(orderCustomerId);
+      else navigate('customer', { customerId: orderCustomerId });
+      return;
+    }
+    const targetCustomerId = editing ? orderCustomerId : customerId || (customerPicker && customerPicker.value ? Number(customerPicker.value) : null);
     const completed = [];
     const problems = [];
     rows.forEach((row, idx) => {
@@ -1037,7 +1127,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       if (rowProblems.length) { problems.push(...rowProblems); return; }
       const qty = looseNum(qtyRaw);
       const price = looseNum(priceRaw);
-      completed.push({ item, quantity: qty, unitPrice: price, amount: qty * price });
+      completed.push({ item, quantity: qty, unitPrice: price, amount: qty * price, entryId: row.entryId || null });
     });
     const paidRaw = paidInput.value.trim();
     const paid = paidRaw === '' ? 0 : looseNum(paidRaw);
@@ -1048,12 +1138,38 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     const date = dateInput.value || todayISO();
     saveBtn.disabled = true;
     try {
-      const stamp = await nextOrderStamp(targetCustomerId);
-      for (const c of completed) {
-        await db.Entry.add({ customer: targetCustomerId, kind: 'credit', item: c.item, quantity: c.quantity, unitPrice: c.unitPrice, amount: c.amount, date, orderId: stamp.orderId, orderNo: stamp.orderNo });
+      let stamp;
+      if (editing) {
+        const stamped = editOrder.find(r => r.orderId);
+        stamp = stamped ? { orderId: stamped.orderId, orderNo: stamped.orderNo } : await nextOrderStamp(targetCustomerId);
+      } else {
+        stamp = await nextOrderStamp(targetCustomerId);
       }
-      if (paid > 0) {
-        await db.Entry.add({ customer: targetCustomerId, kind: 'payment', amount: paid, date, orderId: stamp.orderId, orderNo: stamp.orderNo });
+      for (const c of completed) {
+        const fields = { customer: targetCustomerId, kind: 'credit', item: c.item, quantity: c.quantity, unitPrice: c.unitPrice, amount: c.amount, date, orderId: stamp.orderId, orderNo: stamp.orderNo };
+        if (editing && c.entryId) await db.Entry.update(c.entryId, fields);
+        else await db.Entry.add(fields);
+      }
+      if (editing) {
+        const keptIds = new Set(completed.map(c => c.entryId).filter(id => id != null));
+        for (const orig of originalCredits) {
+          if (!keptIds.has(orig.id)) await db.Entry.remove(orig.id);
+        }
+      }
+      const payFields = { customer: targetCustomerId, kind: 'payment', amount: paid, date, orderId: stamp.orderId, orderNo: stamp.orderNo };
+      if (editing) {
+        if (paid > 0) {
+          if (originalPayments.length) {
+            await db.Entry.update(originalPayments[0].id, payFields);
+            for (const extra of originalPayments.slice(1)) await db.Entry.remove(extra.id);
+          } else {
+            await db.Entry.add(payFields);
+          }
+        } else {
+          for (const p of originalPayments) await db.Entry.remove(p.id);
+        }
+      } else if (paid > 0) {
+        await db.Entry.add(payFields);
       }
     } catch (err) {
       saveBtn.disabled = false;
@@ -1063,6 +1179,30 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     if (onSaved) onSaved(targetCustomerId);
     else navigate('customer', { customerId: targetCustomerId });
   });
+
+  if (editing) {
+    const stampedRec = editOrder.find(r => r.orderId);
+    const label = (stampedRec || editOrder.length > 1) ? 'Delete Order' : 'Delete Entry';
+    const deleteBtn = el('button', 'btn-text btn-text-danger', label);
+    deleteBtn.type = 'button';
+    deleteBtn.addEventListener('click', async () => {
+      const n = editOrder.length;
+      const msg = (stampedRec || n > 1)
+        ? `Delete Order #${stampedRec ? stampedRec.orderNo : ''} (${n} ${n === 1 ? 'entry' : 'entries'})? This cannot be undone.`
+        : 'Delete this entry? This cannot be undone.';
+      if (!confirm(msg)) return;
+      try {
+        for (const r of editOrder) await db.Entry.remove(r.id);
+      } catch (err) {
+        alert(`Delete failed: ${err}`);
+        return;
+      }
+      if (onDeleted) onDeleted(orderCustomerId);
+      else if (onSaved) onSaved(orderCustomerId);
+      else navigate('customer', { customerId: orderCustomerId });
+    });
+    wrap.appendChild(deleteBtn);
+  }
 
   return wrap;
 }
@@ -1526,7 +1666,10 @@ async function boot() {
   footer.style.cssText = 'text-align:center;font-size:0.78rem;color:#585350;padding:12px 8px calc(var(--tabbar-height, 56px) + 12px);';
   document.body.appendChild(footer);
 
-  navigate('customers');
+  profile.mountHeader();
+  const hasRecords = (await db.Customer.list()).length > 0 || (await db.Entry.list()).length > 0;
+  if (profile.shouldOfferSetup(hasRecords)) navigate('setup');
+  else navigate('home');
 }
 boot();
 

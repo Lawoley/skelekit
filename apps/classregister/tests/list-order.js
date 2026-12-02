@@ -150,6 +150,10 @@ await db.Score.add({ pupil: bola, subject: maths, assessment: 'Test 3', score: 7
 
 await import('../app.js');
 
+// Phase 32: the app boots to Home now — settle there, then open the list.
+await until(() => document.querySelector('.sk-home'), 'home on boot');
+tab('pupils');
+
 // ---------------------------------------------------------------------------
 // A — Pupils: default alphabetical, search, Highest Average switch
 // ---------------------------------------------------------------------------

@@ -43,6 +43,10 @@ entities:
 relations:
   - { from: Entry.customer, to: Customer }
 
+profile:
+  fields:
+    - { name: ownerName, label: "Owner Name" }
+    - { name: shopName, label: "Shop Name", display: true }
 reports:
   - name: dailySummary
     title: "Daily summary"
