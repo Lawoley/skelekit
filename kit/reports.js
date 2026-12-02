@@ -85,7 +85,10 @@ function firstEnumFieldOf(entityDef) {
 }
 
 function firstMoneyFieldOf(entityDef) {
-  return (entityDef && entityDef.fields || []).find(f => f.type === 'money');
+  const moneyFields = ((entityDef && entityDef.fields) || []).filter(f => f.type === 'money');
+  // Totals sum the principal 'amount' field when one exists; a unit price
+  // is a component of an amount, never the total itself.
+  return moneyFields.find(f => f.name === 'amount') || moneyFields[0];
 }
 
 /**

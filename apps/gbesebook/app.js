@@ -11,7 +11,7 @@ import { formFor, listFor } from './generated/forms.js';
 import { schema } from './generated/schema.js';
 import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFormatDate } from '../../kit/reports.js';
 
-const BUILD = 'Build 13 · 2 Dec 2026';
+const BUILD = 'Build 14 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -223,16 +223,18 @@ async function renderCustomerDetailView(customerId) {
   const btnRow = el('div');
   btnRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px;';
 
-  const addEntryBtn = el('button', 'btn btn-primary', 'Add entry');
+  const addEntriesBtn = el('button', 'btn btn-primary', 'Add Entries');
+  const addEntryBtn = el('button', 'btn', 'Add entry');
   const statementBtn = el('button', 'btn', 'Statement');
   const editCustomerBtn = el('button', 'btn', 'Edit customer');
   const deleteCustomerBtn = el('button', 'btn btn-danger', 'Delete customer');
-  btnRow.append(addEntryBtn, statementBtn, editCustomerBtn, deleteCustomerBtn);
+  btnRow.append(addEntriesBtn, addEntryBtn, statementBtn, editCustomerBtn, deleteCustomerBtn);
   viewEl.appendChild(btnRow);
 
   // --- Entry form (pre-set to this customer) ---
   let entryForm = null;
   addEntryBtn.addEventListener('click', () => {
+    if (batchForm) { batchForm.remove(); batchForm = null; }
     if (entryForm) { entryForm.remove(); entryForm = null; return; }
     entryForm = makeEntryForm({ customer: customerId });
     btnRow.after(entryForm);
@@ -254,6 +256,7 @@ async function renderCustomerDetailView(customerId) {
   // --- Edit customer form ---
   let editForm = null;
   editCustomerBtn.addEventListener('click', () => {
+    if (batchForm) { batchForm.remove(); batchForm = null; }
     if (editForm) { editForm.remove(); editForm = null; return; }
     editForm = formFor('Customer', {
       record: customer,
@@ -261,6 +264,21 @@ async function renderCustomerDetailView(customerId) {
       onCancel: () => { editForm.remove(); editForm = null; },
     });
     btnRow.after(editForm);
+  });
+
+  // --- Batch entry form (one visit: several items + optional part-payment) ---
+  let batchForm = null;
+  addEntriesBtn.addEventListener('click', () => {
+    if (batchForm) { batchForm.remove(); batchForm = null; return; }
+    if (entryForm) { entryForm.remove(); entryForm = null; }
+    if (editForm) { editForm.remove(); editForm = null; }
+    batchForm = makeBatchEntryForm({
+      customerId,
+      customerName: customer.fullName,
+      onCancel: () => { if (batchForm) { batchForm.remove(); batchForm = null; } },
+    });
+    btnRow.after(batchForm);
+    if (batchForm.scrollIntoView) batchForm.scrollIntoView({ block: 'nearest' });
   });
 
   // --- Delete customer ---
@@ -296,7 +314,7 @@ async function renderCustomerDetailView(customerId) {
       const sign = record.kind === 'credit' ? '+' : '−';
       const color = record.kind === 'credit' ? '#C0392B' : '#00A651';
       const title = el('div', 'sk-row-title',
-        `${record.date} · ${record.kind === 'credit' ? record.item || 'credit' : 'payment'}`);
+        `${record.date} · ${record.kind === 'credit' ? entryItemText(record, 'credit') : 'payment'}`);
       const amountLine = el('div', 'money', `${sign} ${formatMoney(record.amount)}`);
       amountLine.style.color = color;
       wrapper.appendChild(title);
@@ -317,6 +335,32 @@ async function renderCustomerDetailView(customerId) {
  */
 async function renderStatementDocument(customerId, customerName) {
   const reportEl = await reports.renderReport(schema, 'customerStatement', { recordId: customerId });
+  // Merge quantity × item @ unit price into the Item cell; drop the
+  // separate Quantity and Unit Price columns on the statement only.
+  try {
+    const data = await reports.getReportData(schema, 'customerStatement', { recordId: customerId });
+    if (data.rows.length > 0) {
+      const headCells = [...reportEl.querySelectorAll('thead th')];
+      const labels = headCells.map(th => th.textContent);
+      const itemIdx = labels.indexOf('Item');
+      const qtyIdx = labels.indexOf('Quantity');
+      const priceIdx = labels.indexOf('Unit Price');
+      if (itemIdx >= 0) {
+        const bodyRows = reportEl.querySelectorAll('tbody tr');
+        data.rows.forEach((row, i) => {
+          const tr = bodyRows[i];
+          if (!tr || row.quantity == null || row.unitPrice == null) return;
+          const cells = tr.querySelectorAll('td');
+          if (cells[itemIdx]) cells[itemIdx].textContent = entryItemText(row, 'goods');
+        });
+        const drop = [qtyIdx, priceIdx].filter(i => i >= 0).sort((a, b) => b - a);
+        for (const idx of drop) {
+          headCells[idx].remove();
+          bodyRows.forEach(tr => { const c = tr.querySelectorAll('td'); if (c[idx]) c[idx].remove(); });
+        }
+      }
+    }
+  } catch (_) { /* the statement still renders without the merged format */ }
   reportEl.classList.add('statement');
 
   // Letterhead
@@ -408,12 +452,20 @@ async function renderEntriesView(params = {}) {
   viewEl.appendChild(addBtn);
 }
 
+/** Display text for an entry's item: '3 × Bags of Rice @ ₦50,000' when quantity and unit price are stored, else the plain item text (or the fallback). */
+function entryItemText(record, fallback) {
+  if (record.quantity != null && record.unitPrice != null) {
+    return record.quantity + ' × ' + (record.item || fallback) + ' @ ' + formatMoney(record.unitPrice);
+  }
+  return record.item || fallback;
+}
+
 /** Default row renderer for an Entry record. */
 function defaultEntryRow(record) {
   const wrapper = document.createElement('div');
   const title = el('div', 'sk-row-title', `${record.date}`);
   const kindLine = el('div', null,
-    record.kind === 'credit' ? `Credit — ${record.item || 'goods'}` : 'Payment');
+    record.kind === 'credit' ? 'Credit — ' + entryItemText(record, 'goods') : 'Payment');
   kindLine.style.color = record.kind === 'credit' ? '#C0392B' : '#00A651';
   const amountLine = el('div', 'money', formatMoney(record.amount));
   wrapper.appendChild(title);
@@ -438,24 +490,243 @@ function makeEntryForm({ record = null, customerId = null } = {}) {
     onCancel: () => form.remove(),
   });
 
-  // --- kind-aware item field ---
+  // --- kind-aware fields: item, quantity and unit price are credit-only ---
   const kindSelect = form.querySelector('[data-field="kind"] select');
   const itemWrapper = form.querySelector('[data-field="item"]');
+  const qtyWrapper = form.querySelector('[data-field="quantity"]');
+  const priceWrapper = form.querySelector('[data-field="unitPrice"]');
+  const qtyInput = qtyWrapper ? qtyWrapper.querySelector('input') : null;
+  const priceInput = priceWrapper ? priceWrapper.querySelector('input') : null;
+  const amountInput = form.querySelector('[data-field="amount"] input');
 
-  function syncItemVisibility() {
-    if (!kindSelect || !itemWrapper) return;
-    if (kindSelect.value === 'payment') {
-      itemWrapper.style.display = 'none';
-    } else {
-      itemWrapper.style.display = '';
-    }
+  function syncKindFields() {
+    const isPayment = kindSelect && kindSelect.value === 'payment';
+    if (itemWrapper) itemWrapper.style.display = isPayment ? 'none' : '';
+    if (qtyWrapper) qtyWrapper.style.display = isPayment ? 'none' : '';
+    if (priceWrapper) priceWrapper.style.display = isPayment ? 'none' : '';
   }
   if (kindSelect) {
-    kindSelect.addEventListener('change', syncItemVisibility);
-    syncItemVisibility();
+    kindSelect.addEventListener('change', syncKindFields);
+    syncKindFields();
   }
 
+  // --- amount derivation: quantity × unit price fills Amount while both are filled ---
+  function deriveAmount() {
+    if (!qtyInput || !priceInput || !amountInput) return;
+    if (kindSelect && kindSelect.value === 'payment') return;
+    const q = qtyInput.value.trim();
+    const p = priceInput.value.trim();
+    if (q === '' || p === '') return;
+    const qn = Number(q);
+    const pn = Number(p);
+    if (Number.isNaN(qn) || Number.isNaN(pn)) return;
+    amountInput.value = String(Math.round(qn * pn * 100) / 100);
+  }
+  if (qtyInput) qtyInput.addEventListener('input', deriveAmount);
+  if (priceInput) priceInput.addEventListener('input', deriveAmount);
+
   return form;
+}
+
+function makeBatchEntryForm({ customerId, customerName, onCancel }) {
+  const wrap = el('div');
+  const heading = el('h2', null, 'Add Entries — ' + customerName);
+  heading.style.cssText = 'font-size:1.05em;margin:6px 0 12px 0;';
+  wrap.appendChild(heading);
+
+  const form = document.createElement('form');
+  form.className = 'sk-form';
+  form.noValidate = true;
+  form.style.cssText = 'display:flex;flex-direction:column;gap:14px;';
+  wrap.appendChild(form);
+
+  const errorBox = el('div', 'sk-error-summary');
+  errorBox.setAttribute('role', 'alert');
+  errorBox.style.cssText = 'background:#fdecea;border:1px solid #c0392b;border-radius:4px;padding:8px 12px;color:#c0392b;font-size:0.9em;display:none;';
+  form.appendChild(errorBox);
+
+  const rowsHolder = el('div');
+  rowsHolder.style.cssText = 'display:flex;flex-direction:column;gap:10px;';
+  form.appendChild(rowsHolder);
+
+  const rows = [];
+
+  function styleBatchInput(input) {
+    input.style.cssText = 'padding:10px 12px;border:1px solid #bbb;border-radius:4px;font-size:1em;width:100%;box-sizing:border-box;min-height:44px;background:#fff;color:#222;';
+  }
+
+  function labelledInput(labelText, input) {
+    const label = document.createElement('label');
+    label.style.cssText = 'display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:0.95em;';
+    label.appendChild(document.createTextNode(labelText));
+    label.appendChild(input);
+    return label;
+  }
+
+  function makeRow() {
+    const root = el('div');
+    root.style.cssText = 'border:1px solid #E2DDD5;border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;background:#FFFDF9;';
+
+    const itemInput = document.createElement('input');
+    itemInput.type = 'text';
+    styleBatchInput(itemInput);
+    root.appendChild(labelledInput('Item', itemInput));
+
+    const qtyInput = document.createElement('input');
+    qtyInput.type = 'text';
+    qtyInput.setAttribute('inputmode', 'numeric');
+    styleBatchInput(qtyInput);
+    const priceInput = document.createElement('input');
+    priceInput.type = 'text';
+    priceInput.setAttribute('inputmode', 'decimal');
+    styleBatchInput(priceInput);
+    const qtyLabel = labelledInput('Quantity', qtyInput);
+    qtyLabel.style.flex = '1';
+    const priceLabel = labelledInput('Unit Price', priceInput);
+    priceLabel.style.flex = '1';
+    const pair = el('div');
+    pair.style.cssText = 'display:flex;gap:10px;';
+    pair.append(qtyLabel, priceLabel);
+    root.appendChild(pair);
+
+    const bottom = el('div');
+    bottom.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;';
+    const totalSpan = el('span', null, 'Total: ');
+    const totalEl = el('span', 'money', formatMoney(0));
+    totalSpan.appendChild(totalEl);
+    const removeBtn = el('button', 'btn', 'Remove');
+    removeBtn.type = 'button';
+    bottom.append(totalSpan, removeBtn);
+    root.appendChild(bottom);
+
+    const row = { root, itemInput, qtyInput, priceInput, totalEl };
+    rows.push(row);
+    rowsHolder.appendChild(root);
+
+    itemInput.addEventListener('input', updateSummary);
+    qtyInput.addEventListener('input', updateSummary);
+    priceInput.addEventListener('input', updateSummary);
+    removeBtn.addEventListener('click', () => {
+      const i = rows.indexOf(row);
+      if (i !== -1) rows.splice(i, 1);
+      root.remove();
+      updateSummary();
+    });
+    return row;
+  }
+
+  makeRow();
+
+  const addRowBtn = el('button', 'btn', 'Add Another Item');
+  addRowBtn.type = 'button';
+  addRowBtn.addEventListener('click', () => makeRow());
+  form.appendChild(addRowBtn);
+
+  const dateInput = document.createElement('input');
+  dateInput.type = 'date';
+  dateInput.value = todayISO();
+  styleBatchInput(dateInput);
+  form.appendChild(labelledInput('Date', dateInput));
+
+  const paidInput = document.createElement('input');
+  paidInput.type = 'text';
+  paidInput.setAttribute('inputmode', 'decimal');
+  styleBatchInput(paidInput);
+  paidInput.addEventListener('input', updateSummary);
+  form.appendChild(labelledInput('Paid Now', paidInput));
+
+  const summary = el('div');
+  summary.style.cssText = 'border-top:1px solid #E2DDD5;padding-top:10px;display:flex;flex-direction:column;gap:4px;font-weight:600;';
+  const goodsEl = el('span', 'money');
+  const paidEl = el('span', 'money');
+  const addedEl = el('span', 'money');
+  [['Total for goods: ', goodsEl], ['Paid Now: ', paidEl], ["Added to What's Owed: ", addedEl]].forEach(([text, span]) => {
+    const line = el('div', null, text);
+    line.appendChild(span);
+    summary.appendChild(line);
+  });
+  form.appendChild(summary);
+
+  const btns = el('div');
+  btns.style.cssText = 'display:flex;gap:10px;margin-top:4px;';
+  const saveBtn = el('button', 'btn btn-primary', 'Save Entries');
+  saveBtn.type = 'submit';
+  const cancelBtn = el('button', 'btn', 'Cancel');
+  cancelBtn.type = 'button';
+  cancelBtn.addEventListener('click', () => onCancel());
+  btns.append(saveBtn, cancelBtn);
+  form.appendChild(btns);
+
+  function updateSummary() {
+    let goods = 0;
+    rows.forEach((row) => {
+      const q = row.qtyInput.value.trim();
+      const p = row.priceInput.value.trim();
+      const line = (q !== '' && p !== '' && !Number.isNaN(Number(q)) && !Number.isNaN(Number(p))) ? Number(q) * Number(p) : 0;
+      row.totalEl.textContent = formatMoney(line);
+      goods += line;
+    });
+    const paidRaw = paidInput.value.trim();
+    const paid = paidRaw === '' ? 0 : Number(paidRaw);
+    const paidShown = Number.isNaN(paid) ? 0 : paid;
+    goodsEl.textContent = formatMoney(goods);
+    paidEl.textContent = formatMoney(paidShown);
+    addedEl.textContent = formatMoney(goods - paidShown);
+  }
+  updateSummary();
+
+  function showErrors(problems) {
+    errorBox.innerHTML = '';
+    problems.forEach((p) => errorBox.appendChild(el('div', null, p)));
+    errorBox.style.display = problems.length ? '' : 'none';
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    showErrors([]);
+    const completed = [];
+    const problems = [];
+    rows.forEach((row, idx) => {
+      const n = idx + 1;
+      const item = row.itemInput.value.trim();
+      const qtyRaw = row.qtyInput.value.trim();
+      const priceRaw = row.priceInput.value.trim();
+      if (!item && !qtyRaw && !priceRaw) return; // completely empty row: ignored
+      const qty = Number(qtyRaw);
+      const price = Number(priceRaw);
+      let ok = true;
+      if (!item) { problems.push('Row ' + n + ': give the item a name.'); ok = false; }
+      if (qtyRaw === '' || !Number.isInteger(qty) || qty <= 0) { problems.push('Row ' + n + ': Quantity must be a whole number above 0.'); ok = false; }
+      if (priceRaw === '' || Number.isNaN(price) || price < 0) { problems.push('Row ' + n + ': Unit Price must be a number, 0 or more.'); ok = false; }
+      if (ok) {
+        const amount = qty * price;
+        if (amount < 1) { problems.push('Row ' + n + ': the total for this row must be at least ₦1.'); return; }
+        completed.push({ item, quantity: qty, unitPrice: price, amount });
+      }
+    });
+    const paidRaw = paidInput.value.trim();
+    const paid = paidRaw === '' ? 0 : Number(paidRaw);
+    if (Number.isNaN(paid) || paid < 0) problems.push('Paid Now must be a number, 0 or more.');
+    if (problems.length === 0 && completed.length === 0 && !(paid > 0)) problems.push('Add at least one item, or a payment, before saving.');
+    if (problems.length) { showErrors(problems); return; }
+    const date = dateInput.value || todayISO();
+    saveBtn.disabled = true;
+    try {
+      for (const c of completed) {
+        await db.Entry.add({ customer: customerId, kind: 'credit', item: c.item, quantity: c.quantity, unitPrice: c.unitPrice, amount: c.amount, date });
+      }
+      if (paid > 0) {
+        await db.Entry.add({ customer: customerId, kind: 'payment', amount: paid, date });
+      }
+    } catch (err) {
+      saveBtn.disabled = false;
+      showErrors([String(err && err.message ? err.message : err)]);
+      return;
+    }
+    navigate('customer', { customerId });
+  });
+
+  return wrap;
 }
 
 // ---------------------------------------------------------------------------

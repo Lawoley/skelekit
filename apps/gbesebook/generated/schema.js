@@ -61,6 +61,14 @@ export const schema = {
           "type": "text"
         },
         {
+          "name": "quantity",
+          "type": "number"
+        },
+        {
+          "name": "unitPrice",
+          "type": "money"
+        },
+        {
           "name": "amount",
           "type": "money",
           "required": true,

@@ -30,6 +30,8 @@ entities:
       - { name: customer, type: ref, target: Customer, required: true }
       - { name: kind, type: enum, values: [credit, payment], required: true }
       - { name: item, type: text }
+      - { name: quantity, type: number }
+      - { name: unitPrice, type: money }
       - { name: amount, type: money, required: true, min: 1 }
       - { name: date, type: date, required: true, default: today }
     validation:
