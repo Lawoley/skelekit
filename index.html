@@ -206,7 +206,7 @@
   <section class="sc-hero">
     <div class="sc-wordmark">Skele<span>Kit</span></div>
     <p class="sc-tagline">
-      A skeleton kit that raises offline-first record-keeping apps from a single schema file.
+      Write one file that describes your records. SkeleKit turns it into an app that works with no internet, on a cheap phone.
     </p>
     <div class="sc-facts">
       <span>No build step</span>
@@ -221,10 +221,7 @@
     <div class="sc-section-label">How it works</div>
     <h2>One schema file</h2>
     <p>
-      Every entity, field, validation rule, computed value and report definition
-      lives in a single Markdown file. The kit reads it; the apps are generated
-      from it. If the schema changes, the generated layer is rebuilt — data layer,
-      forms, validators — and the change is logged to the app's changelog.
+      You describe the records in one Markdown file: the names, the fields, the rules, and anything that should be worked out on its own, like a balance. The apps are built from that file. Change the file and the app is rebuilt to match, and the change is written into the app's changelog.
     </p>
     <pre class="sc-code"><code><span class="hl-cmt"># schemas/gbesebook.schema.md (excerpt)</span>
 
@@ -243,22 +240,17 @@
 
   <!-- ======= PANEL 2: Two working apps ======= -->
   <section class="sc-section">
-    <div class="sc-section-label">Proof of concept</div>
+    <div class="sc-section-label">Try them</div>
     <h2>Two working apps</h2>
     <p>
-      Both apps run entirely in the browser with no server, no account and no
-      network. All records live in IndexedDB. Computed values — balances, averages,
-      grade bands — are derived at read time from stored records; they are never
-      typed in or stored.
+      Both apps run in the browser. There is no server and no account, and they work with the internet switched off. Records stay on the device. Totals are worked out from the records every time you look, never typed in, so they cannot drift.
     </p>
     <div class="sc-app-cards">
       <a class="sc-app-card" href="apps/gbesebook/">
         <div class="sc-app-card__icon">₦</div>
         <div class="sc-app-card__title">GbeseBook</div>
         <div class="sc-app-card__desc">
-          The market trader's credit ledger: who owes what, computed from every
-          entry, never typed. Credit sales, part-payments, the defaulter view,
-          and a printable customer statement.
+          A trader's credit book. Who owes you, how much, and since when, added up from every sale and payment, never typed in by hand. The people who have owed longest come first, and any customer's statement can be printed.
         </div>
         <span class="sc-app-card__open">Open app →</span>
       </a>
@@ -266,25 +258,11 @@
         <div class="sc-app-card__icon">📋</div>
         <div class="sc-app-card__title">ClassRegister</div>
         <div class="sc-app-card__desc">
-          The rural teacher's register: class roster, daily attendance, and
-          continuous-assessment scores. Averages and grade bands are computed
-          at read time from the stored scores.
+          A teacher's class register. Pupils, daily attendance and test scores. Averages and grade bands are worked out from the scores, so correcting one score fixes everything that depends on it.
         </div>
         <span class="sc-app-card__open">Open app →</span>
       </a>
     </div>
-  </section>
-
-  <!-- ======= PANEL 3: Reanimate ======= -->
-  <section class="sc-section">
-    <div class="sc-section-label">The agent hook</div>
-    <h2>Reanimate</h2>
-    <p>
-      An agent hook in <code>/.kiro</code>: save a schema file and the affected
-      app's generated layer is rebuilt from it — data layer, forms and validators —
-      with the change logged to the app's changelog. The two apps never share code
-      directly; everything reusable lives in the kit.
-    </p>
   </section>
 
   <!-- ======= FOOTER ======= -->
