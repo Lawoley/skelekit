@@ -1,7 +1,8 @@
 /*
  * kit/shell.css — SkeleKit shared app-shell stylesheet
  *
- * Identity: bone-white surfaces, deep ink text, single emerald-green accent.
+ * Identity: crisp light-grey background, white cards, deep-ink header band,
+ * single emerald accent.
  * Offline-first, app-agnostic. No external assets, no webfonts, no images.
  * Low-end Android: 48 px+ touch targets, readable contrast, no blocking animation.
  */
@@ -14,18 +15,18 @@
   /* ------------------------------------------------------------------ */
   /* Surfaces                                                             */
   /* ------------------------------------------------------------------ */
-  --color-bg:              #FAF8F3;   /* bone-white — app background          */
-  --color-surface:         #FFFDF9;   /* near-white — cards, forms            */
-  --color-surface-raised:  #FFFDF9;   /* elevated cards (shadow lifts them)   */
-  --color-border:          #E2DDD5;   /* warm grey rule                       */
-  --color-border-subtle:   #EDE9E2;   /* very faint divider                   */
+  --color-bg:              #F4F6F8;   /* crisp light grey — app background    */
+  --color-surface:         #FFFFFF;   /* white — cards, forms                 */
+  --color-surface-raised:  #FFFFFF;   /* elevated cards (shadow lifts them)   */
+  --color-border:          #DFE4E9;   /* cool grey rule                       */
+  --color-border-subtle:   #E9EDF1;   /* very faint divider                   */
 
   /* ------------------------------------------------------------------ */
   /* Text — deep ink family                                               */
   /* ------------------------------------------------------------------ */
-  --color-text:            #191C1E;   /* primary ink                          */
-  --color-text-secondary:  #585350;   /* muted secondary                      */
-  --color-text-disabled:   #A09C96;   /* placeholder, disabled                */
+  --color-text:            #16191D;   /* primary ink                          */
+  --color-text-secondary:  #57616C;   /* muted secondary                      */
+  --color-text-disabled:   #98A2AC;   /* placeholder, disabled                */
 
   /* ------------------------------------------------------------------ */
   /* Accent — ONE vivid emerald (brand only, never decoration)           */
@@ -55,17 +56,17 @@
   /* ------------------------------------------------------------------ */
   /* Header                                                               */
   /* ------------------------------------------------------------------ */
-  --color-header-bg:       #FFFDF9;   /* bone surface header                  */
-  --color-header-text:     #191C1E;   /* ink title                            */
-  --color-header-border:   #E2DDD5;   /* thin rule beneath header             */
+  --color-header-bg:       #171B1F;   /* deep-ink header band                 */
+  --color-header-text:     #FFFFFF;   /* white title                          */
+  --color-header-border:   #171B1F;   /* header edge                          */
   --color-header-accent:   #00A651;   /* accent underline on header           */
 
   /* ------------------------------------------------------------------ */
-  /* Shadows — warm-tinted, layered                                      */
+  /* Shadows — cool, layered                                      */
   /* ------------------------------------------------------------------ */
-  --shadow-1: 0 1px 3px rgba(25,20,10,.07), 0 1px 2px rgba(25,20,10,.05);
-  --shadow-2: 0 4px 14px rgba(25,20,10,.09), 0 2px 4px rgba(25,20,10,.06);
-  --shadow-3: 0 8px 24px rgba(25,20,10,.12), 0 3px 6px rgba(25,20,10,.07);
+  --shadow-1: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.07);
+  --shadow-2: 0 4px 8px -2px rgba(16,24,40,.08), 0 12px 24px -8px rgba(16,24,40,.13);
+  --shadow-3: 0 8px 16px -4px rgba(16,24,40,.10), 0 24px 44px -12px rgba(16,24,40,.18);
 
   /* ------------------------------------------------------------------ */
   /* Spacing (4-pt grid)                                                  */
@@ -86,14 +87,14 @@
                 Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue",
                 Arial, sans-serif;
   --font-mono:  "Courier New", Courier, monospace;
-  --font-size-base: 16px;
+  --font-size-base: 17px;
   --line-height: 1.55;
 
   /* ------------------------------------------------------------------ */
   /* Radii                                                                */
   /* ------------------------------------------------------------------ */
-  --radius-sm:   4px;
-  --radius-md:   8px;
+  --radius-sm:   6px;
+  --radius-md:  10px;
   --radius-lg:  14px;
   --radius-xl:  20px;
   --radius-pill: 999px;
@@ -102,7 +103,7 @@
   /* Touch & layout                                                       */
   /* ------------------------------------------------------------------ */
   --touch-min:      48px;
-  --tabbar-height:  56px;
+  --tabbar-height:  68px;
 
   /* ------------------------------------------------------------------ */
   /* Transitions                                                          */
@@ -159,8 +160,8 @@ h1, h2, h3, h4 {
   color: var(--color-text);
 }
 
-h1 { font-size: 1.5rem; }
-h2 { font-size: 1.2rem; }
+h1 { font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; }
+h2 { font-size: 1.2rem; font-weight: 800; letter-spacing: -0.02em; }
 h3 { font-size: 1.0rem; }
 h4 { font-size: 0.9rem;  text-transform: uppercase; letter-spacing: 0.05em; }
 
@@ -181,7 +182,7 @@ p + p { margin-top: var(--space-3); }
   position: sticky;
   top: 0;
   z-index: 100;
-  background: var(--color-header-bg);
+  background: linear-gradient(180deg, #1E242B, #14181D);
   color: var(--color-header-text);
   padding: var(--space-3) var(--space-4);
   display: flex;
@@ -189,14 +190,14 @@ p + p { margin-top: var(--space-3); }
   justify-content: space-between;
   gap: var(--space-3);
   min-height: var(--touch-min);
-  border-bottom: 2px solid var(--color-header-accent);
-  box-shadow: var(--shadow-1);
+  border-bottom: 3px solid var(--color-header-accent);
+  box-shadow: 0 2px 10px rgba(16,24,40,.25);
 }
 
 .app-header__title {
-  font-size: 1.15rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-size: 1.2rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
   color: var(--color-header-text);
 }
 
@@ -253,17 +254,19 @@ p + p { margin-top: var(--space-3); }
 
 .tabbar {
   position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  left: 12px;
+  right: 12px;
   z-index: 100;
   display: flex;
   align-items: stretch;
   background: var(--color-surface);
-  border-top: 1px solid var(--color-border);
-  box-shadow: 0 -2px 10px rgba(25,20,10,.07);
-  min-height: var(--tabbar-height);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  box-shadow: var(--shadow-3);
+  min-height: 0;
+  padding: 6px;
+  gap: 4px;
 }
 
 .tabbar__btn {
@@ -272,14 +275,15 @@ p + p { margin-top: var(--space-3); }
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  padding: var(--space-1) var(--space-2);
-  min-height: var(--tabbar-height);
+  gap: 2px;
+  padding: 6px 4px;
+  min-height: 52px;
   min-width: 0;
-  font-size: 0.72rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  text-transform: none;
   color: var(--color-text-secondary);
   background: none;
   border: none;
@@ -296,9 +300,16 @@ p + p { margin-top: var(--space-3); }
 }
 
 .tabbar__btn.is-active {
-  color: var(--color-accent);
-  background: var(--color-accent-tint);
-  border-top: 3px solid var(--color-accent);
+  color: #FFFFFF;
+  background: linear-gradient(180deg, #00B95C, #00A651);
+  border-top: none;
+  box-shadow: 0 4px 12px rgba(0,166,81,.32);
+}
+
+.tabbar__btn.is-active:hover,
+.tabbar__btn.is-active:focus-visible {
+  color: #FFFFFF;
+  background: linear-gradient(180deg, #00B95C, #00A651);
 }
 
 .tabbar__icon {
@@ -343,7 +354,7 @@ p + p { margin-top: var(--space-3); }
   font-weight: 600;
   line-height: 1.2;
   border-radius: var(--radius-md);
-  border: 2px solid var(--color-border);
+  border: 1px solid var(--color-border);
   cursor: pointer;
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
@@ -354,8 +365,8 @@ p + p { margin-top: var(--space-3); }
 }
 
 .btn:focus-visible {
-  outline: 3px solid var(--color-accent);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: 0 0 0 4px rgba(0,166,81,.22);
 }
 
 .btn:disabled {
@@ -372,18 +383,24 @@ p + p { margin-top: var(--space-3); }
 
 /* Primary — emerald fill */
 .btn-primary {
-  background: var(--color-accent);
+  background: linear-gradient(180deg, #00B95C, #00A651);
   color: var(--color-accent-text);
-  border-color: var(--color-accent);
+  border-color: transparent;
+  box-shadow: 0 4px 14px rgba(0,166,81,.30), inset 0 1px 0 rgba(255,255,255,.20);
 }
 .btn-primary:hover:not(:disabled) {
-  background: var(--color-accent-dark);
-  border-color: var(--color-accent-dark);
+  background: linear-gradient(180deg, #00A651, #00873F);
+  border-color: transparent;
   color: var(--color-accent-text);
+  box-shadow: 0 6px 18px rgba(0,166,81,.34), inset 0 1px 0 rgba(255,255,255,.20);
 }
 .btn-primary:active:not(:disabled) {
   background: var(--color-accent-deeper);
-  border-color: var(--color-accent-deeper);
+  border-color: transparent;
+  box-shadow: 0 2px 8px rgba(0,166,81,.28);
+}
+.btn-primary:focus-visible {
+  box-shadow: 0 0 0 4px rgba(0,166,81,.22), 0 4px 14px rgba(0,166,81,.30);
 }
 
 /* Danger — outlined red */
@@ -441,11 +458,11 @@ p + p { margin-top: var(--space-3); }
 }
 
 .sk-field label {
-  font-size: 0.8rem;
-  font-weight: 700;
+  font-size: 0.85rem;
+  font-weight: 600;
   color: var(--color-text-secondary);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  text-transform: none;
 }
 
 .sk-field input,
@@ -457,8 +474,8 @@ p + p { margin-top: var(--space-3); }
   font-family: inherit;
   font-size: 1rem;
   color: var(--color-text);
-  background: var(--color-bg);
-  border: 1.5px solid var(--color-border);
+  background: #FFFFFF;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   appearance: none;
   -webkit-appearance: none;
@@ -470,7 +487,7 @@ p + p { margin-top: var(--space-3); }
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2300A651' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 12px center;
-  background-color: var(--color-bg);
+  background-color: #FFFFFF;
   padding-right: 36px;
 }
 
@@ -478,7 +495,7 @@ p + p { margin-top: var(--space-3); }
 .sk-field select:focus,
 .sk-field textarea:focus {
   border-color: var(--color-accent);
-  box-shadow: 0 0 0 3px rgba(0,166,81,.16);
+  box-shadow: 0 0 0 4px rgba(0,166,81,.16);
   outline: none;
   background: var(--color-surface);
 }
@@ -685,7 +702,6 @@ p + p { margin-top: var(--space-3); }
 .balance-card {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-left: 4px solid var(--color-warn);    /* ageing accent on left edge */
   border-radius: var(--radius-lg);
   padding: var(--space-5);
   box-shadow: var(--shadow-2);
@@ -722,7 +738,7 @@ p + p { margin-top: var(--space-3); }
 .age-badge {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  padding: 3px 10px;
   border-radius: var(--radius-pill);
   font-size: 0.75rem;
   font-weight: 700;
@@ -738,13 +754,11 @@ p + p { margin-top: var(--space-3); }
 .age-badge.age-warn {
   background: var(--color-warn-bg);
   color: var(--color-warn);
-  border: 1px solid var(--color-warn-border);
 }
 
 .age-badge.age-danger {
   background: var(--color-danger-bg);
   color: var(--color-danger-dark);
-  border: 1px solid var(--color-danger-border);
 }
 
 /* =========================================================================
@@ -755,9 +769,9 @@ p + p { margin-top: var(--space-3); }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-sm);
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
   font-size: 0.82rem;
   font-weight: 800;
   letter-spacing: 0;
@@ -770,8 +784,8 @@ p + p { margin-top: var(--space-3); }
 }
 
 .band-chip.band-b {
-  background: #E8F4EC;
-  color: #3A6B4A;
+  background: #E7F2EA;
+  color: #33684A;
 }
 
 .band-chip.band-c {
@@ -790,8 +804,8 @@ p + p { margin-top: var(--space-3); }
 }
 
 .band-chip.band-f {
-  background: var(--color-danger);
-  color: #fff;
+  background: var(--color-danger-bg);
+  color: var(--color-danger-dark);
 }
 
 /* =========================================================================

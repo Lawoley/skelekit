@@ -11,7 +11,7 @@ import { formFor, listFor } from './generated/forms.js';
 import { schema } from './generated/schema.js';
 import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFormatDate } from '../../kit/reports.js';
 
-const BUILD = 'Build 9 · 2 Dec 2026';
+const BUILD = 'Build 10 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 

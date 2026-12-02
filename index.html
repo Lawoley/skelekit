@@ -17,17 +17,17 @@
     }
 
     .sc-hero {
-      background: var(--color-bg);
-      padding: 60px var(--space-4) 48px;
+      background: linear-gradient(160deg, #1E242B, #10141A);
+      padding: 84px var(--space-4) 64px;
       text-align: center;
-      border-bottom: 1px solid var(--color-border);
+      border-bottom: 3px solid var(--color-accent);
     }
 
     .sc-wordmark {
-      font-size: 2.6rem;
+      font-size: 3.4rem;
       font-weight: 800;
       letter-spacing: -0.04em;
-      color: var(--color-text);
+      color: #FFFFFF;
       line-height: 1;
       margin-bottom: var(--space-3);
     }
@@ -37,8 +37,8 @@
     }
 
     .sc-tagline {
-      font-size: 1.1rem;
-      color: var(--color-text-secondary);
+      font-size: 1.15rem;
+      color: #B9C2CB;
       max-width: 520px;
       margin: 0 auto var(--space-6);
       line-height: 1.5;
@@ -56,12 +56,14 @@
       color: var(--color-accent-dark);
     }
 
-    .sc-facts span::before {
-      content: '·';
-      margin-right: var(--space-2);
-      color: var(--color-border);
+    .sc-facts span::before { content: none; }
+    .sc-facts span {
+      background: rgba(0,166,81,.16);
+      color: #6FE3A5;
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(0,166,81,.35);
     }
-    .sc-facts span:first-child::before { content: none; }
 
     /* Sections */
     .sc-section {
@@ -112,7 +114,7 @@
     }
 
     .sc-code .hl-key   { color: #A8E6C0; }  /* accent tint — keys */
-    .sc-code .hl-val   { color: #FAF8F3; }  /* bone — string values */
+    .sc-code .hl-val   { color: #F4F6F8; }  /* bone — string values */
     .sc-code .hl-rule  { color: #F5C07A; }  /* amber — rule text */
     .sc-code .hl-cmt   { color: #6B8C7A; }  /* muted — comments */
 
@@ -143,12 +145,19 @@
     .sc-app-card:hover {
       box-shadow: var(--shadow-3);
       border-color: var(--color-accent);
-      transform: translateY(-2px);
+      transform: translateY(-4px);
       color: inherit;
     }
 
     .sc-app-card__icon {
-      font-size: 2rem;
+      width: 54px;
+      height: 54px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--color-accent-tint);
+      border-radius: 14px;
+      font-size: 1.6rem;
       line-height: 1;
       margin-bottom: var(--space-3);
     }
@@ -178,6 +187,7 @@
 
     /* Footer */
     .sc-footer {
+      background: var(--color-surface);
       border-top: 1px solid var(--color-border);
       padding: var(--space-6) var(--space-4);
       text-align: center;

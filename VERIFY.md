@@ -15,14 +15,39 @@ found twelve defects, all at the validation boundary — the arithmetic core
 held. Every defect was fixed the same day in supervised Kiro sessions
 (Phase 8), each with a committed test; see "Hardening sweep — 2 Dec 2026".
 
+Third addendum, also 2 Dec 2026: Joseph's verdict on the shipped look was
+that it looked old — "like some Windows 365 program" — so Phase 10
+modernized the visual identity only (CSS-led; no functional file changed).
+The "Visual identity" section below now describes the new scheme; details
+sit in "Phase 10 — visual modernization" after the hardening section.
+
 ## Visual identity (design record)
 
-- **Surfaces:** bone-white — app background `#FAF8F3`, cards `#FFFDF9`, warm-grey
-  borders, warm-tinted shadows. **Text:** deep ink `#191C1E`, warm grey secondary.
-- **One vivid accent:** emerald `#00A651` (hover `#00873F`) — primary buttons,
-  active tab, links, focus rings, online state. Amber and red appear ONLY as
-  functional semantics (offline pill, ageing badges, danger actions, grade F).
-- **Type:** system stack, 16px base, tabular figures for money, small-caps labels.
+- **Surfaces:** crisp light grey — app background `#F4F6F8`, white cards
+  `#FFFFFF`, cool-grey borders `#DFE4E9`, soft layered cool shadows.
+  **Text:** deep ink `#16191D`, cool grey secondary `#57616C`.
+- **Header and navigation:** a deep-ink header band (gradient `#1E242B` →
+  `#14181D`, white title, 3px emerald underline; the browser theme-color
+  `#171B1F` matches the band), and a floating segmented pill tab bar — a
+  white pill with a soft shadow whose active view is an emerald-gradient
+  pill.
+- **One vivid accent:** emerald `#00A651`, kept from the original identity —
+  primary buttons are now a subtle emerald gradient (`#00B95C` → `#00A651`)
+  with a soft emerald shadow, focus states are soft emerald halos, and the
+  accent still carries the active tab, links and the online state. Amber and
+  red appear ONLY as functional semantics (offline pill, ageing badges,
+  danger actions, grade bands), and those badges are now soft tinted pills;
+  grade-band chips are round, soft-tinted chips.
+- **Type and geometry:** system stack, 17px base, headings at 700/800 with
+  tight letter-spacing, sentence-case field labels, tabular figures for
+  money; cards at 14px radius, controls at 10px, pills fully rounded.
+- **History:** the original identity (through Phase 9) was bone-white
+  `#FAF8F3`/`#FFFDF9` with warm-grey borders, warm-tinted shadows, a flat
+  light header, an edge-to-edge bottom tab bar, 16px base and small-caps
+  labels. Joseph's verdict on it (2 Dec 2026) was that it looked old, like a
+  desktop program. Phase 10 replaced it with the scheme above; the print
+  rules and the statement's document styling were deliberately left
+  byte-identical.
 - **Motif:** the skeleton appears in exactly two places — a "bones" shimmer
   loading state (`.sk-skeleton`) and the regeneration moment (when an app's
   schema hash changes, the shell shows the shimmer briefly: "Rebuilt from its
@@ -338,6 +363,45 @@ Criterion scores are **not** re-stated: the evidence for Technological
 Implementation is stronger (the validation boundary now enforces what the
 design always claimed), but its recorded dock — the hook's IDE-fired save
 trigger — is unaffected, and no other criterion's evidence moved.
+
+## Phase 10 — visual modernization, 2 Dec 2026
+
+Joseph looked at the live site and his verdict was: "The site looks old,
+like some Windows 365 program. Modernize." This phase is design only.
+
+- **What changed:** `kit/shell.css` was restyled in place (new token values,
+  a deep-ink gradient header band, the bottom tab bar became a floating
+  segmented pill control, gradient primary buttons with soft shadows,
+  emerald-halo focus states, sentence-case labels, soft tinted pill badges,
+  round grade-band chips, clean balance cards), and the showcase
+  `index.html` got a modern hero (deep-ink gradient band, 3.4rem wordmark,
+  emerald fact pills, tinted app-card icon tiles, stronger hover lift). The
+  only other edits: the `BUILD` constant in both `app.js` files ('Build 10 ·
+  2 Dec 2026') and the `theme-color` metas (`#171B1F`, matching the header
+  band). Emerald `#00A651` is unchanged — it is the brand colour; its
+  presentation was modernized, not replaced.
+- **What did not change:** every selector and class name in `shell.css`
+  (audited by diffing the selector lists before and after — the only
+  additions are two `:focus-visible` rules reusing existing classes), the
+  `@media print` block (byte-identical before and after, so the GbeseBook
+  statement prints exactly as before), the effect of the
+  `.report.statement` rules, and every functional file: `kit/db.js`,
+  `kit/schema.js`, `kit/reports.js` logic and all generated files are
+  untouched. The full diff names only `kit/shell.css`, `index.html`, the
+  two `app.js` BUILD lines, the two app `index.html` theme-color lines,
+  and this record.
+- **Re-verification on the final tree:** validation-boundaries **53 passed,
+  0 failed**; delete-guard **13 passed, 0 failed**; balance invariant
+  **PASS — 300 operations, 1,806 assertions, 0 mismatches** (scratch copy
+  with fake-indexeddb, the same method as Phases 8/9). Both apps booted
+  under jsdom with no JS errors and rendered the 'Build 10 · 2 Dec 2026'
+  footer; all 28 service-worker shell entries (14 per app) still resolve to
+  real files.
+
+Criterion scores are **not** re-stated for this phase either: it moves the
+Design evidence (a modern, coherent identity replacing the dated one), but
+the recorded dock — never rendered on a real device for this review —
+stands until Joseph's demo recording exercises it on his own machine.
 
 ## T17 — Self-evaluation (1–5, evidence per score)
 
