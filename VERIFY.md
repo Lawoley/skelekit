@@ -451,6 +451,55 @@ only; the guard blocks a referenced pupil the same way).
 - **Also in this phase:** the `BUILD` constant in both `app.js` files
   ('Build 11 · 2 Dec 2026'). No kit or generated file changed.
 
+## Phase 13 — human form labels, 2 Dec 2026
+
+Joseph's report, using GbeseBook's Add Customer form himself: the labels
+read `fullName*` and `notes?` — raw camelCase schema field names with a
+bare asterisk. Unprofessional. Audit found the leak was kit-wide and not
+only in forms: every label derived from a field name was the raw name —
+form labels, enum select placeholders (`— select kind —`), report table
+column headings (`lastActivity`, `attendancePercent`, …), report totals
+built from computed names (`Adaeze Obi lastActivity`), the kit list
+renderer’s field lines, and validation messages quoted on the form
+(`"fullName" is required`).
+
+- **Fix (kit level, both apps inherit; display only — stored field
+  names, schema files and the data layer unchanged):** a `humanLabel()`
+  helper in `kit/forms.js` and `kit/reports.js` converts a field name to
+  Title Case words (camelCase split, first letter of each word
+  capitalised): `fullName` → "Full Name", `admissionNo` → "Admission
+  No", `gradeBand` → "Grade Band". Form labels show the human name;
+  required fields carry ` *` after the words; optional fields show a
+  muted `(optional)` instead of the old bare name. Enum placeholders use
+  the human name (`— select Kind —`); ref placeholders already used the
+  target entity’s title and are unchanged. Report column headings and
+  computed footer labels use the human form (the columns’ `field:` data
+  keys are untouched). Validation messages displayed on the form swap
+  quoted raw names for human labels at the display point only
+  (`"Full Name" is required`); `kit/db.js` message strings are
+  unchanged. Enum *values* shown as report totals (`credit`, `payment`,
+  `present`, `male`) are values, not field names, and are unchanged —
+  the committed suite asserts them. No regeneration was needed: the
+  generated files hold no label code (they wrap the kit), so no schema
+  or mirror changed; both apps’ CHANGELOGs record the fix.
+- **Evidence:** a jsdom smoke driving the real kit engines (the exact
+  render path both apps use) across every form and report in both apps —
+  **1,187 assertions, 0 failed**: every form label matched its expected
+  Title Case string exactly (e.g. Customer form: "Full Name *",
+  "Phone (optional)", "Notes (optional)"); every report column and
+  rendered `<th>` matched; no label contains a raw field name, a
+  camelCase join, or a trailing `?`; an empty-submit shows the field
+  error `"Full Name" is required`. Re-run on the final tree:
+  validation-boundaries **53/53**, delete-guard **13/13**,
+  delete-cascade **13/13 ×2**, balance invariant **PASS — 300
+  operations, 1,806 assertions, 0 mismatches**. One honest limit: a
+  full-app jsdom boot harness used for this check hangs before the
+  footer renders — identically on the unmodified Phase 12 tree — so
+  boot evidence here is the engine-level smoke above plus the live
+  served-file check, not a full boot.
+- **Also in this phase:** the `BUILD` constant in both `app.js` files
+  ('Build 12 · 2 Dec 2026').
+
 ## T17 — Self-evaluation (1–5, evidence per score)
 
 | Criterion | Score | Evidence |

@@ -2,6 +2,8 @@
 
 ## 2026-12-02
 
+**Display fix (kit):** form labels, report column headings and report totals now show human Title Case names (e.g. "Full Name", "Admission No") instead of raw schema field names. Required fields are marked " *"; optional fields show "(optional)". No schema change; stored field names unchanged. Kit change in kit/forms.js and kit/reports.js; both apps inherit it.
+
 - Pupil: added field `guardianPhone` (phone, optional).
 - No entities removed; no other fields, relations or reports changed.
 

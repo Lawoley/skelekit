@@ -55,6 +55,17 @@ function pluralize(title) {
   return title + 's';
 }
 
+/** Human label for a field name: camelCase → Title Case words, e.g. fullName → "Full Name", admissionNo → "Admission No" */
+function humanLabel(name) {
+  return String(name)
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .split(' ')
+    .filter(Boolean)
+    .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
 // ---------------------------------------------------------------------------
 // Schema navigation helpers
 // ---------------------------------------------------------------------------
@@ -267,20 +278,20 @@ export function createReportEngine(db) {
   function buildColumns(sourceEntity, report, enrichInfo) {
     const columns = [];
     for (const field of sourceEntity.fields || []) {
-      columns.push({ label: field.name, field: field.name, type: field.type, kind: 'stored' });
+      columns.push({ label: humanLabel(field.name), field: field.name, type: field.type, kind: 'stored' });
     }
     for (const comp of sourceEntity.computed || []) {
       // Skip parameter-dependent computed fields (rule mentions 'chosen')
       if (/\bchosen\b/i.test(comp.rule || '')) continue;
-      columns.push({ label: comp.name, field: comp.name, type: 'computed', kind: 'computed' });
+      columns.push({ label: humanLabel(comp.name), field: comp.name, type: 'computed', kind: 'computed' });
     }
     const showsText = (report.shows || '') + ' ' + (report.order || '');
     if (enrichInfo) {
       if (/days since/i.test(showsText)) {
-        columns.push({ label: 'daysOwing', field: 'daysOwing', type: 'number', kind: 'extra' });
+        columns.push({ label: humanLabel('daysOwing'), field: 'daysOwing', type: 'number', kind: 'extra' });
       }
       if (/oldest unpaid/i.test(showsText)) {
-        columns.push({ label: 'owingSince', field: 'owingSince', type: 'date', kind: 'extra' });
+        columns.push({ label: humanLabel('owingSince'), field: 'owingSince', type: 'date', kind: 'extra' });
       }
     }
     return columns;
@@ -359,7 +370,7 @@ export function createReportEngine(db) {
             if (typeof v === 'number' && looksLikeMoney(comp.name)) display = formatMoney(v);
             else if (v instanceof Date) display = formatDate(v);
             else display = String(v);
-            footerLines.push({ label: `${hostLabel} ${comp.name}`, value: display });
+            footerLines.push({ label: `${hostLabel} ${humanLabel(comp.name)}`, value: display });
           }
         }
       }

@@ -34,6 +34,17 @@ function todayISO() {
   return new Date().toISOString().slice(0, 10);
 }
 
+/** Human label for a field name: camelCase → Title Case words, e.g. fullName → "Full Name", admissionNo → "Admission No" */
+function humanLabel(name) {
+  return String(name)
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .split(' ')
+    .filter(Boolean)
+    .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
 /**
  * Find the first field of type 'text' on an entity; used as the display
  * label for ref selects and default list row titles.
@@ -151,6 +162,15 @@ export function createFormEngine(db) {
     const fields = (entity.fields || []).filter(f => f.type !== undefined);
     const validationRules = entity.validation || [];
 
+    // Display-only: swap quoted raw field names in messages for human labels
+    const displayMsg = (msg) => {
+      let out = String(msg);
+      for (const f of fields) {
+        out = out.split(`"${f.name}"`).join(`"${humanLabel(f.name)}"`);
+      }
+      return out;
+    };
+
     // ---- outer form --------------------------------------------------------
     const form = document.createElement('form');
     form.className = 'sk-form';
@@ -170,7 +190,13 @@ export function createFormEngine(db) {
       wrapper.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
 
       const label = document.createElement('label');
-      label.textContent = name + (required ? ' *' : '');
+      label.textContent = humanLabel(name) + (required ? ' *' : '');
+      if (!required) {
+        const opt = document.createElement('span');
+        opt.textContent = ' (optional)';
+        opt.style.cssText = 'color:#888;font-weight:400;';
+        label.appendChild(opt);
+      }
       label.style.cssText = 'font-weight:600;font-size:0.95em;';
 
       let control;
@@ -182,7 +208,7 @@ export function createFormEngine(db) {
         // Blank placeholder for create
         const blank = document.createElement('option');
         blank.value = '';
-        blank.textContent = `— select ${name} —`;
+        blank.textContent = `— select ${humanLabel(name)} —`;
         control.appendChild(blank);
         for (const v of (values || [])) {
           const opt = document.createElement('option');
@@ -386,7 +412,7 @@ export function createFormEngine(db) {
 
       if (allFormFailures.length > 0) {
         for (const { field, message } of allFormFailures) {
-          setFieldError(form, field, message);
+          setFieldError(form, field, displayMsg(message));
         }
         return;
       }
@@ -413,11 +439,11 @@ export function createFormEngine(db) {
             const fieldName = fieldMatch[1];
             const isKnownField = fields.some(f => f.name === fieldName);
             if (isKnownField) {
-              setFieldError(form, fieldName, msg);
+              setFieldError(form, fieldName, displayMsg(msg));
               continue;
             }
           }
-          summaryMessages.push(msg);
+          summaryMessages.push(displayMsg(msg));
         }
         if (summaryMessages.length > 0) {
           showSummaryErrors(form, summaryMessages);
@@ -665,6 +691,6 @@ function fieldLine(name, type, value) {
     display = String(value);
   }
 
-  line.innerHTML = `<span style="font-weight:600">${name}:</span> ${display}`;
+  line.innerHTML = `<span style="font-weight:600">${humanLabel(name)}:</span> ${display}`;
   return line;
 }
