@@ -12,7 +12,7 @@ import { formFor, listFor } from './generated/forms.js';
 import { schema } from './generated/schema.js';
 import { createReportEngine, formatDate } from '../../kit/reports.js';
 
-const BUILD = 'Build 20 · 2 Dec 2026';
+const BUILD = 'Build 21 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -399,6 +399,13 @@ async function renderAttendanceView() {
   dateRow.append(dateLabel, dateInput);
   viewEl.appendChild(dateRow);
 
+  const markAllRow = el('div');
+  markAllRow.style.cssText = 'margin-bottom:16px;';
+  const markAllBtn = el('button', 'btn btn-primary sk-mark-all-present', 'Mark All Present');
+  markAllBtn.style.minHeight = '48px';
+  markAllRow.appendChild(markAllBtn);
+  viewEl.appendChild(markAllRow);
+
   const countsLine = el('p', null, '');
   countsLine.style.cssText = 'color:#585350;font-weight:600;margin-bottom:16px;';
   viewEl.appendChild(countsLine);
@@ -459,6 +466,7 @@ async function renderAttendanceView() {
         if (existing) {
           // Correct the existing row — never duplicate
           await db.Attendance.update(existing.id, { status });
+          existing.status = status;
         } else {
           const id = await db.Attendance.add({
             pupil: pupil.id,
@@ -492,6 +500,33 @@ async function renderAttendanceView() {
       rosterHolder.appendChild(row);
     }
   }
+
+  markAllBtn.addEventListener('click', async () => {
+    // Acts on the currently chosen date (read at click time)
+    const chosenDate = dateInput.value;
+    if (!chosenDate) return;
+    markAllBtn.disabled = true;
+    try {
+      const marks = await db.Attendance.list({ date: chosenDate });
+      if (marks.length > 0 && !window.confirm(
+        'This will set every pupil to Present for this date, replacing the marks already there. Continue?'
+      )) return;
+      const markByPupil = new Map();
+      for (const m of marks) markByPupil.set(m.pupil, m);
+      const pupils = await db.Pupil.list();
+      for (const pupil of pupils) {
+        const existing = markByPupil.get(pupil.id);
+        if (existing) {
+          await db.Attendance.update(existing.id, { status: 'present' });
+        } else {
+          await db.Attendance.add({ pupil: pupil.id, date: chosenDate, status: 'present' });
+        }
+      }
+      await loadRoster();
+    } finally {
+      markAllBtn.disabled = false;
+    }
+  });
 
   dateInput.addEventListener('change', loadRoster);
   await loadRoster();

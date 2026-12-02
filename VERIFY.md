@@ -572,3 +572,11 @@ Joseph, using the apps himself: "Customer entry should be sorted in some order. 
 - Search and sort apply to the full set before the render cap, so a search reaches records beyond the first 50.
 - Implemented in the kit list renderer and in Who Owes Me's hand-built cards.
 - Scale tested at 120 customers (`apps/gbesebook/tests/list-order.js`, section F).
+
+## Phase 21 addendum
+
+- ClassRegister attendance view has a "Mark All Present" button. One tap sets every pupil present for the chosen date. Existing marks are updated in place and no pupil+date ever gets a second record.
+- When marks already exist for the date, a plain confirm asks first ("This will set every pupil to Present for this date, replacing the marks already there. Continue?"). Cancelling changes nothing. With no marks, it runs straight away.
+- The teacher then corrects the few absent pupils with the per-pupil buttons, unchanged.
+- Basis: the register research (every register tool opens with mark-all-present, then the teacher corrects the exceptions; pupil-by-pupil marking is about 10x slower).
+- Tested in `apps/classregister/tests/mark-all-present.js`.
