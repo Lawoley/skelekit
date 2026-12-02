@@ -156,7 +156,7 @@ const batchForm = document.querySelector('#view form');
 check('batch heading names the customer',
   batchForm.parentElement.textContent.includes('Add Entries — Adaeze Obi'));
 
-const rowsHolder = batchForm.children[1];
+const rowsHolder = batchForm.querySelector('.sk-batch-rows');
 check('batch starts with one item row', rowsHolder.children.length === 1);
 const dateInput = batchForm.querySelector('input[type="date"]');
 check('batch date pre-filled with today', dateInput.value === today());
@@ -179,7 +179,7 @@ check('row 1 line total is ₦150,000', rowTotal(rowsHolder.children[0]) === '�
 check('summary goods total is ₦150,000', summaryValue('Total for goods: ') === '₦150,000');
 
 // Row 2 via Add Another Item: 2 × Cartons of Oil @ 30,000
-click(btnByText('Add Another Item', batchForm));
+click(btnByText('+ Add Item', batchForm));
 check('second row added', rowsHolder.children.length === 2);
 inputs = rowInputs(rowsHolder.children[1]);
 type(inputs[0], 'Cartons of Oil');
@@ -188,7 +188,7 @@ type(inputs[2], '30000');
 check('summary goods total is ₦210,000', summaryValue('Total for goods: ') === '₦210,000');
 
 // Row 3: added but left completely empty — must be ignored
-click(btnByText('Add Another Item', batchForm));
+click(btnByText('+ Add Item', batchForm));
 check('third (empty) row added', rowsHolder.children.length === 3);
 
 // Paid Now: 60,000
@@ -229,7 +229,7 @@ check('computed balance nets to 150000', enriched.balance === 150000);
 click(btnByText('Add Entries'));
 await until(() => document.querySelector('#view form'), 'batch form reopens');
 const form2 = document.querySelector('#view form');
-const form2Rows = form2.children[1];
+const form2Rows = form2.querySelector('.sk-batch-rows');
 type(rowInputs(form2Rows.children[0])[0], 'Sugar'); // item only — no qty/price
 submitForm(form2);
 await until(() => {

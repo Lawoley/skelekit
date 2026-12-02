@@ -11,7 +11,7 @@ import { formFor, listFor } from './generated/forms.js';
 import { schema } from './generated/schema.js';
 import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFormatDate } from '../../kit/reports.js';
 
-const BUILD = 'Build 14 · 2 Dec 2026';
+const BUILD = 'Build 15 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -537,7 +537,7 @@ function makeBatchEntryForm({ customerId, customerName, onCancel }) {
   const form = document.createElement('form');
   form.className = 'sk-form';
   form.noValidate = true;
-  form.style.cssText = 'display:flex;flex-direction:column;gap:14px;';
+  form.style.cssText = 'display:flex;flex-direction:column;gap:14px;padding:16px 10px;';
   wrap.appendChild(form);
 
   const errorBox = el('div', 'sk-error-summary');
@@ -545,15 +545,35 @@ function makeBatchEntryForm({ customerId, customerName, onCancel }) {
   errorBox.style.cssText = 'background:#fdecea;border:1px solid #c0392b;border-radius:4px;padding:8px 12px;color:#c0392b;font-size:0.9em;display:none;';
   form.appendChild(errorBox);
 
-  const rowsHolder = el('div');
-  rowsHolder.style.cssText = 'display:flex;flex-direction:column;gap:10px;';
+  const COMPACT = 'height:36px;padding:6px 8px;border:1px solid #bbb;border-radius:4px;font-size:0.95em;background:#fff;color:#222;box-sizing:border-box;';
+
+  const dateInput = document.createElement('input');
+  dateInput.type = 'date';
+  dateInput.value = todayISO();
+  dateInput.style.cssText = 'height:36px;padding:6px 8px;border:1px solid #bbb;border-radius:4px;font-size:0.95em;background:#fff;color:#222;width:160px;box-sizing:border-box;';
+  const dateLabel = document.createElement('label');
+  dateLabel.style.cssText = 'display:flex;align-items:center;gap:10px;font-weight:600;font-size:0.95em;';
+  dateLabel.appendChild(document.createTextNode('Date'));
+  dateLabel.appendChild(dateInput);
+  form.appendChild(dateLabel);
+
+  const head = el('div', 'sk-batch-head');
+  head.style.cssText = 'display:flex;align-items:center;gap:5px;padding:0 2px;font-size:0.78em;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:#777;';
+  const headCell = (text, css) => { const s = el('span', null, text); s.style.cssText = css; return s; };
+  head.append(
+    headCell('Item', 'flex:1 1 auto;'),
+    headCell('Qty', 'width:52px;flex:0 0 52px;'),
+    headCell('Price', 'width:76px;flex:0 0 76px;'),
+    headCell('Amount', 'width:76px;flex:0 0 76px;text-align:right;'),
+    headCell('', 'width:28px;flex:0 0 28px;')
+  );
+  form.appendChild(head);
+
+  const rowsHolder = el('div', 'sk-batch-rows');
+  rowsHolder.style.cssText = 'display:flex;flex-direction:column;';
   form.appendChild(rowsHolder);
 
   const rows = [];
-
-  function styleBatchInput(input) {
-    input.style.cssText = 'padding:10px 12px;border:1px solid #bbb;border-radius:4px;font-size:1em;width:100%;box-sizing:border-box;min-height:44px;background:#fff;color:#222;';
-  }
 
   function labelledInput(labelText, input) {
     const label = document.createElement('label');
@@ -565,39 +585,30 @@ function makeBatchEntryForm({ customerId, customerName, onCancel }) {
 
   function makeRow() {
     const root = el('div');
-    root.style.cssText = 'border:1px solid #E2DDD5;border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;background:#FFFDF9;';
+    root.style.cssText = 'display:flex;align-items:center;gap:5px;padding:5px 0;border-bottom:1px solid #eee;';
 
     const itemInput = document.createElement('input');
     itemInput.type = 'text';
-    styleBatchInput(itemInput);
-    root.appendChild(labelledInput('Item', itemInput));
+    itemInput.style.cssText = COMPACT + 'flex:1 1 auto;min-width:0;';
 
     const qtyInput = document.createElement('input');
     qtyInput.type = 'text';
     qtyInput.setAttribute('inputmode', 'numeric');
-    styleBatchInput(qtyInput);
+    qtyInput.style.cssText = COMPACT + 'width:52px;flex:0 0 52px;';
+
     const priceInput = document.createElement('input');
     priceInput.type = 'text';
     priceInput.setAttribute('inputmode', 'decimal');
-    styleBatchInput(priceInput);
-    const qtyLabel = labelledInput('Quantity', qtyInput);
-    qtyLabel.style.flex = '1';
-    const priceLabel = labelledInput('Unit Price', priceInput);
-    priceLabel.style.flex = '1';
-    const pair = el('div');
-    pair.style.cssText = 'display:flex;gap:10px;';
-    pair.append(qtyLabel, priceLabel);
-    root.appendChild(pair);
+    priceInput.style.cssText = COMPACT + 'width:76px;flex:0 0 76px;';
 
-    const bottom = el('div');
-    bottom.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;';
-    const totalSpan = el('span', null, 'Total: ');
     const totalEl = el('span', 'money', formatMoney(0));
-    totalSpan.appendChild(totalEl);
-    const removeBtn = el('button', 'btn', 'Remove');
+    totalEl.style.cssText = 'width:76px;flex:0 0 76px;text-align:right;';
+
+    const removeBtn = el('button', null, '✕');
     removeBtn.type = 'button';
-    bottom.append(totalSpan, removeBtn);
-    root.appendChild(bottom);
+    removeBtn.style.cssText = 'width:28px;flex:0 0 28px;background:none;border:none;color:#c0392b;font-size:1em;cursor:pointer;padding:4px 0;';
+
+    root.append(itemInput, qtyInput, priceInput, totalEl, removeBtn);
 
     const row = { root, itemInput, qtyInput, priceInput, totalEl };
     rows.push(row);
@@ -617,23 +628,20 @@ function makeBatchEntryForm({ customerId, customerName, onCancel }) {
 
   makeRow();
 
-  const addRowBtn = el('button', 'btn', 'Add Another Item');
+  const addRowBtn = el('button', 'btn', '+ Add Item');
   addRowBtn.type = 'button';
+  addRowBtn.style.cssText = 'align-self:flex-start;';
   addRowBtn.addEventListener('click', () => makeRow());
   form.appendChild(addRowBtn);
-
-  const dateInput = document.createElement('input');
-  dateInput.type = 'date';
-  dateInput.value = todayISO();
-  styleBatchInput(dateInput);
-  form.appendChild(labelledInput('Date', dateInput));
 
   const paidInput = document.createElement('input');
   paidInput.type = 'text';
   paidInput.setAttribute('inputmode', 'decimal');
-  styleBatchInput(paidInput);
+  paidInput.style.cssText = COMPACT + 'width:140px;flex:0 0 140px;';
   paidInput.addEventListener('input', updateSummary);
-  form.appendChild(labelledInput('Paid Now', paidInput));
+  const paidLabel = labelledInput('Paid Now', paidInput);
+  paidLabel.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600;font-size:0.95em;';
+  form.appendChild(paidLabel);
 
   const summary = el('div');
   summary.style.cssText = 'border-top:1px solid #E2DDD5;padding-top:10px;display:flex;flex-direction:column;gap:4px;font-weight:600;';
@@ -642,6 +650,7 @@ function makeBatchEntryForm({ customerId, customerName, onCancel }) {
   const addedEl = el('span', 'money');
   [['Total for goods: ', goodsEl], ['Paid Now: ', paidEl], ["Added to What's Owed: ", addedEl]].forEach(([text, span]) => {
     const line = el('div', null, text);
+    if (text === "Added to What's Owed: ") line.style.fontWeight = '700';
     line.appendChild(span);
     summary.appendChild(line);
   });
