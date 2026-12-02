@@ -12,6 +12,8 @@ import { formFor, listFor } from './generated/forms.js';
 import { schema } from './generated/schema.js';
 import { createReportEngine, formatDate } from '../../kit/reports.js';
 
+const BUILD = 'Build 8 · 2 Dec 2026';
+
 const reports = createReportEngine(db);
 
 const viewEl = document.getElementById('view');
@@ -635,6 +637,11 @@ async function boot() {
     await new Promise(resolve => setTimeout(resolve, 900));
   }
   storeHash(currentHash);
+
+  const footer = document.createElement('footer');
+  footer.textContent = BUILD;
+  footer.style.cssText = 'text-align:center;font-size:0.78rem;color:#585350;padding:12px 8px calc(var(--tabbar-height, 56px) + 12px);';
+  document.body.appendChild(footer);
 
   navigate('pupils');
 }

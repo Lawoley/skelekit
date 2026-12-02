@@ -286,12 +286,20 @@ function parseYaml(text) {
  *   - the YAML block is malformed / unparseable
  */
 export function parseSchema(markdownText) {
-  // Find ```yaml ... ``` block (first one wins, per spec)
-  const match = markdownText.match(/```yaml\r?\n([\s\S]*?)```/);
+  // Count ALL fenced yaml blocks (global match): exactly one is allowed.
+  const blocks = [...markdownText.matchAll(/```yaml\r?\n([\s\S]*?)```/g)];
+  const match = blocks[0];
   if (!match) {
     throw new Error(
       'parseSchema: no fenced YAML block found in schema file. ' +
       'The file must contain exactly one ```yaml ... ``` block.'
+    );
+  }
+
+  // More than one block is ambiguous; refuse rather than silently using the first.
+  if (blocks.length > 1) {
+    throw new Error(
+      'parseSchema: schema file contains more than one fenced YAML block — exactly one is allowed.'
     );
   }
 
@@ -325,6 +333,12 @@ const VALID_TYPES = new Set([
   'text', 'phone', 'number', 'money', 'date', 'boolean', 'enum', 'ref'
 ]);
 
+/** Allowed keys on a field object (anything else is a likely typo). */
+const FIELD_KEYS = new Set(['name', 'type', 'required', 'values', 'target', 'min', 'max', 'default']);
+
+/** Allowed keys on an entity object. */
+const ENTITY_KEYS = new Set(['name', 'title', 'fields', 'computed', 'validation']);
+
 /**
  * Validate a parsed schema object.
  * Returns an array of human-readable problem strings.
@@ -338,6 +352,12 @@ export function validateSchema(schema) {
     return problems;
   }
 
+  // App name is required: createDb names the database skelekit-<app>.
+  // Checked before the early return below so it is always reported.
+  if (typeof schema.app !== 'string' || !schema.app.trim()) {
+    problems.push('schema is missing an "app" name');
+  }
+
   const entities = schema.entities;
   if (!Array.isArray(entities) || entities.length === 0) {
     problems.push('schema must have at least one entity under "entities"');
@@ -346,6 +366,7 @@ export function validateSchema(schema) {
 
   // Collect declared entity names for ref/computed checks
   const entityNames = new Set();
+  const seenEntityNames = new Set();
   for (const entity of entities) {
     if (entity && entity.name) entityNames.add(entity.name);
   }
@@ -362,6 +383,20 @@ export function validateSchema(schema) {
     }
 
     const eName = entity.name;
+
+    // Duplicate entity names would silently overwrite each other in createDb.
+    if (seenEntityNames.has(eName)) {
+      problems.push(`duplicate entity name "${eName}"`);
+    } else {
+      seenEntityNames.add(eName);
+    }
+
+    // Unknown entity keys (checked even if fields are missing/invalid).
+    for (const key of Object.keys(entity)) {
+      if (!ENTITY_KEYS.has(key)) {
+        problems.push(`entity "${eName}": unknown key "${key}"`);
+      }
+    }
 
     // --- entity must have at least one field ---
     if (!Array.isArray(entity.fields) || entity.fields.length === 0) {
@@ -380,6 +415,13 @@ export function validateSchema(schema) {
           continue;
         }
         const fName = field.name;
+
+        // Unknown field keys (a misspelling would silently lose a rule).
+        for (const key of Object.keys(field)) {
+          if (!FIELD_KEYS.has(key)) {
+            problems.push(`entity "${eName}", field "${fName}": unknown key "${key}"`);
+          }
+        }
 
         // No duplicate field names
         if (seenFieldNames.has(fName)) {

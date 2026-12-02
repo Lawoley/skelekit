@@ -210,17 +210,49 @@ export function createReportEngine(db) {
     const dateField = (fromEntity.fields || []).find(f => f.type === 'date');
     if (!dateField) return null;
 
+    // Summed field and payment-side discriminator value come from the rule:
+    //   "sum of <E>.<amount> where ... <E>.<kind> = <credit>, minus sum of ... <E>.<kind> = <payment>"
+    const sumMatch = comp.rule.match(/sum of \w+\.(\w+)/i);
+    const minusClause = comp.rule.split(/,\s*minus\b/i)[1] || '';
+    const payMatch = minusClause.match(/\.(\w+)\s*=\s*(?!this\b)(\w+)/);
+    if (!sumMatch || !payMatch || payMatch[1] !== disc.field) return null;
+    const amountName = sumMatch[1];
+    const paymentValue = payMatch[2];
+
     const fromRows = await db[fromEntityName].list();
 
     for (const row of rows) {
+      // FIFO ageing: replay the host's entries oldest-first (ties by id).
+      // A credit-side entry opens a lot; a payment-side entry pays off the
+      // OLDEST open lots first. The debt is as old as the oldest lot that
+      // still has something remaining, so repaid credits do not age the debt.
       const linked = fromRows
         .filter(r => String(r[refBack.name]) === String(row.id))
-        .filter(r => String(r[disc.field]) === String(disc.value))
-        .map(r => r[dateField.name])
-        .filter(Boolean)
-        .sort();
-      if (linked.length > 0) {
-        row.owingSince = formatDate(linked[0]);
+        .filter(r => r[dateField.name])
+        .sort((x, y) => {
+          const dx = String(x[dateField.name]), dy = String(y[dateField.name]);
+          if (dx !== dy) return dx < dy ? -1 : 1;
+          return x.id < y.id ? -1 : x.id > y.id ? 1 : 0;
+        });
+      const lots = [];
+      for (const e of linked) {
+        const amt = Number(e[amountName]) || 0;
+        const kind = String(e[disc.field]);
+        if (kind === String(disc.value)) {
+          lots.push({ date: e[dateField.name], remaining: amt });
+        } else if (kind === paymentValue) {
+          let pay = amt;
+          while (pay > 0 && lots.length > 0) {
+            const take = Math.min(pay, lots[0].remaining);
+            lots[0].remaining -= take;
+            pay -= take;
+            if (lots[0].remaining <= 0) lots.shift();
+          }
+        }
+      }
+      const oldest = lots.find(l => l.remaining > 0);
+      if (oldest) {
+        row.owingSince = formatDate(oldest.date);
         row.daysOwing = daysSince(row.owingSince);
       }
     }

@@ -9,6 +9,11 @@ Addendum 2 Dec 2026: the two items deferred by the 29 Nov credit stop (below)
 were completed in Kiro sessions once the credits landed (50 December plan
 credits + the 4,000 Kiroween bonus) and re-verified independently by the
 reviewer; the sections they touch are updated in place and marked.
+Second addendum, also 2 Dec 2026: a Lafiya-style hardening sweep (a 42-case
+attack script plus a random-operation battery of 6,994,797 invariant checks)
+found twelve defects, all at the validation boundary — the arithmetic core
+held. Every defect was fixed the same day in supervised Kiro sessions
+(Phase 8), each with a committed test; see "Hardening sweep — 2 Dec 2026".
 
 ## Visual identity (design record)
 
@@ -39,7 +44,12 @@ reviewer; the sections they touch are updated in place and marked.
   payment → ₦5,000 everywhere, no manual adjustment (jsdom DOM check, 9/9).
 - Entry reassignment attack: moving an entry to another customer moves the
   balance with it (A=0, B=₦4,000). Large amounts stay exact (₦250,000,000 − ₦1
-  = ₦249,999,999). Stored customer rows never contain a `balance` key.
+  = ₦249,999,999). Stored customer rows never contain a `balance` key. (That
+  sentence was true of every app-driven write but violable at the data-layer
+  API until the 2 Dec 2026 hardening sweep: a caller could pass a `balance`
+  key to add/update and have it stored — sweep cases 3 and 15. F1 now rejects
+  computed keys at the data layer, so the sentence holds by enforcement; see
+  "Hardening sweep" below.)
 - Validation attacks: credit without an item, amount 0, and negative amounts are
   all rejected by the data layer (the conditional-required rule from the schema
   is enforced in `kit/db.js`, not only in the form).
@@ -97,8 +107,9 @@ reviewer; the sections they touch are updated in place and marked.
 ## Headline claim 3 — both apps work fully offline
 
 - Code audit: the only `fetch(` in the codebase is inside the two service
-  workers' cache-first handlers. No app or kit code makes a network call; Dexie
-  is vendored at `kit/vendor/dexie.mjs`; no CDN references anywhere.
+  workers' fetch handlers (network-first with cache fallback since the
+  2 Dec 2026 hardening sweep — see below). No app or kit code makes a network
+  call; Dexie is vendored at `kit/vendor/dexie.mjs`; no CDN references anywhere.
 - Fresh-clone run-through: cloned the committed repo, served it with
   `python3 -m http.server`, every key URL returned 200, and **all 28
   service-worker cache entries (14 per app) resolve to real files** — a SW
@@ -107,7 +118,14 @@ reviewer; the sections they touch are updated in place and marked.
 - Data-layer and DOM acceptance for both apps ran against IndexedDB with the
   network never involved (ClassRegister: averages 70→A, correction 60→B,
   attendance %, score 101 and negative scores refused, re-marking attendance
-  never duplicates a row — 10/10 reviewer checks, 25/25 builder jsdom checks).
+  in the register view updates that day's existing row rather than adding a
+  duplicate — 10/10 reviewer checks, 25/25 builder jsdom checks). Scope note
+  (2 Dec 2026 sweep, case 16): the no-duplicate property belongs to the app
+  flow — the register view looks up the pupil's row for the chosen date and
+  updates it. The data layer itself imposes no uniqueness on pupil+date: a
+  direct data-layer caller can store two rows for one day, and
+  attendancePercent then averages over rows. No schema uniqueness feature was
+  invented to change this; the wording is scoped to where the guarantee lives.
 - Limit of the evidence: no real-browser airplane-mode toggle was available to
   this reviewer (headless DOM + static audit only). The claim rests on the
   audit, the cache-list completeness and the SW design (shell cached, data only
@@ -145,6 +163,157 @@ covered by `apps/gbesebook/tests/delete-guard.js` (13/13, with the balance
 invariant still passing at 1,806 assertions, 0 mismatches), and the
 reverse-direction Reanimate attack passed with a byte-identical round trip
 and git-verified isolation. Nothing in this record remains deferred.
+
+## Hardening sweep — 2 Dec 2026 (Phase 8)
+
+Ordered by Joseph on the Lafiya lesson: a build that looks ready can still
+fail under real use, so attack it first. Method: a 42-case attack script
+(silent-miss inputs at every boundary, plus report and grade arithmetic) and
+a seeded random-operation battery against the data layer. Battery result:
+**6,994,797 invariant checks, 0 failures** (GbeseBook leg: 4,000 operations
+attempted, 3,283,787 checks), re-run after the fixes with the identical
+result. The arithmetic core held under random valid operations; every defect
+found lives at the validation boundary. All fixes were made in supervised
+Kiro CLI sessions and are covered by the committed test
+`apps/gbesebook/tests/validation-boundaries.js` — 39 checks: **10 passed /
+29 failed before the fixes, 39/39 after**. The pre-existing suites were
+re-run on the fixed tree: balance invariant **PASS (300 operations, 1,806
+assertions, 0 mismatches)**, delete guard **13/13**. The attack script was
+also re-run against the fixed code; every defect case now matches its
+"should", case 8 and the previously held cases are unchanged.
+
+### Data layer — kit/db.js
+
+- **F1 (cases 2, 3, 15):** add()/update() stored undeclared fields and even
+  computed fields — a caller could write a `balance` key into a stored row.
+  validateRecord now enforces key discipline: any payload key that is not a
+  declared field is rejected (the layer-managed keys `id`, `createdAt`,
+  `updatedAt` are exempt); a computed key is rejected with `"<key>" is a
+  computed field and cannot be stored`, any other with `"<key>" is not a
+  declared field`. Test: validation-boundaries §3.
+- **F2 (cases 4, 14):** ref targets were never existence-checked — an entry
+  for customer 99999 was stored, and an update could re-point an entry at a
+  customer that does not exist. The Session-1 design promised this check; it
+  was never actually enforced. add()/update() now run an async ref-existence
+  stage (`checkRefsExist`) and reject with `"<field>" references <Target>
+  <id>, which does not exist`. Test: §4.
+- **F3 (cases 5, 6, 7):** money/number fields accepted `Infinity`, `true`
+  and the string `"5000"` (stored verbatim). They now require a real finite
+  number (`typeof 'number'` and `Number.isFinite`); anything else rejects
+  with `"<name>" must be a number`. Case 8 (`amount: 10.5`) stays ACCEPTED —
+  the schemas set no integer rule and none was invented. Test: §5.
+- **F4 (case 9):** a whitespace-only string satisfied a required text field.
+  Whitespace-only strings now count as empty in validateRecord and in the
+  conditional-required evaluator. Test: §6.
+- **F5 (case 12):** date fields accepted a bare number (`20260101`, stored
+  verbatim) and any string the Date parser could make sense of. Date fields
+  now accept only `YYYY-MM-DD` strings that are real calendar dates.
+  Test: §7.
+- **F6 (case 13):** update() on a nonexistent id resolved silently, telling
+  the caller success while changing nothing. It now rejects with
+  `Cannot update <Entity> <id>: no such record exists.` Test: §8.
+
+### Schema layer — kit/schema.js
+
+- **F7 (case 34):** duplicate entity names passed validation silently (the
+  second would overwrite the first in createDb's accessor map). Now reported:
+  `duplicate entity name "<name>"`. Test: §9.
+- **F8 (cases 37, 38):** unknown keys passed silently — a `requried` typo on
+  a field lost its required rule with no signal, and an entity key typo
+  (`feilds`) was only caught indirectly. validateSchema now reports unknown
+  field keys (allowed: name, type, required, values, target, min, max,
+  default) and unknown entity keys (allowed: name, title, fields, computed,
+  validation), naming the offending key. Both real schemas still validate
+  with zero problems (positive control in §9).
+- **F9 (case 39):** a missing app name passed; createDb then named the
+  database `skelekit-undefined`. Now reported: `schema is missing an "app"
+  name`. Test: §9.
+- **F10 (case 40):** two fenced YAML blocks in one file — the first won
+  silently, though the spec says exactly one. parseSchema now throws a
+  specific error when more than one block exists. Test: §9.
+
+### Reports — kit/reports.js
+
+- **F12 (case 29):** defaulter ageing was wrong. A customer whose 60-day-old
+  credit was fully repaid and whose live debt was 1 day old was reported as
+  owing for 60 days, because owingSince was simply the earliest credit date.
+  The schema defines it as days since the oldest **unpaid** credit entry.
+  computeOwingEnrichment now replays each debtor's entries in date order
+  (ties by id), FIFO: payments consume the oldest credit lots first, and
+  owingSince is the date of the oldest lot with anything remaining. Tests
+  (§2): repaid-old + fresh debt → daysOwing 1; partly repaid old credit →
+  still ages from day 60; a payment spanning two credits consumes the older
+  one first.
+
+### Case 26 — subjectAverage: a semantics verdict, with a small code guard
+
+The rule reads "mean of Score.score for this pupil in one chosen subject".
+That makes subjectAverage a **parameter-dependent** computed field: its value
+exists only relative to a chosen subject. `withComputed(record)` takes no
+parameters, so no correct value exists at that API — yet the evaluator's
+generic mean pattern silently returned the pupil's overall mean (50, for
+Maths 100 / English 0) under the subjectAverage name. Nothing in either app
+displays the field (the report engine already skipped 'chosen' rules when
+building columns; the pupil view shows averageScore). Verdict: the case
+exposed a semantics trap, not a wrong number in any used path. Precise
+semantics, stated for the record: **subjectAverage(pupil, subject) = the mean
+of that pupil's Score.score rows in that one subject; it is undefined until a
+subject is chosen.** Code guard added in evalComputed: a rule mentioning
+"chosen" returns undefined instead of a plausible-looking wrong number — the
+same convention kit/reports.js already used. Test: §10 (averageScore 50,
+subjectAverage undefined).
+
+### Case 16 — attendance duplicates: wording scoped, behaviour unchanged
+
+The data layer still allows two Attendance rows for the same pupil+date
+(attendancePercent then reads 50 for one day) — by design in this round: no
+schema uniqueness feature was invented. The one-mark-per-day property belongs
+to the ClassRegister register view, which looks up the day's existing row and
+updates it. The claim-3 wording above is corrected to say exactly that.
+
+### Case 28 — dailySummary "₦∞": contamination, not a date bug (F13)
+
+In the sweep's shared database, dailySummary printed credit "₦∞" because the
+Infinity entry stored by case 5 poisoned the totals. Re-run in isolation
+(clean database; credit ₦5,000 and payment ₦2,000 today, a credit yesterday):
+dailySummary returns exactly today's 2 rows and totals ₦5,000 / ₦2,000 / 2
+entries — the date filtering was never broken. F3 makes the poisoning input
+impossible. In the post-fix attack re-run, the shared-database totals are
+₦5,410.50 credit / ₦2,000 payment over the 4 legitimate same-day entries the
+script itself created — no infinity, yesterday's entries excluded.
+Test: §1.
+
+### Service workers — the stale-shell fix
+
+Both workers were cache-first under a fixed `v1` cache name: a fix deployed
+to app.js alone would never reach an installed user (the Lafiya failure).
+Both are now **network-first** for shell GETs with the cache as the offline
+fallback, cache names bumped to `v2` (the activate handler deletes the old
+caches), and each app shows a visible build label — a footer at boot driven
+by a single `BUILD` constant per app (`'Build 8 · 2 Dec 2026'`). Offline
+behaviour is unchanged: with the network down, the cached shell serves and
+records stay in IndexedDB.
+
+### Claims reconciled
+
+- "Stored customer rows never contain a `balance` key" (claim 1) and
+  "computed fields are never stored" (README, showcase): **falsified at the
+  data-layer API level** by cases 3/15 (true for every app-driven write).
+  After F1 both hold by enforcement; claim 1's text above carries the note.
+- Claim 3's "cache-first handlers" phrase: corrected to network-first.
+- Claim 3's "re-marking attendance never duplicates a row": scoped to the
+  register-view flow (case 16 note above).
+- "Both apps work fully offline": stands — network-first falls back to the
+  cached shell offline, and no data path touches the network.
+- Generated mirrors byte-equal to the parsed schemas (cases 41/42): held
+  before and after; the fixes touched no generated file.
+- Grade-band boundaries and average arithmetic (cases 17–25, 27) and entry
+  reassignment (case 30): held before and after, unchanged.
+
+Criterion scores are **not** re-stated: the evidence for Technological
+Implementation is stronger (the validation boundary now enforces what the
+design always claimed), but its recorded dock — the hook's IDE-fired save
+trigger — is unaffected, and no other criterion's evidence moved.
 
 ## T17 — Self-evaluation (1–5, evidence per score)
 

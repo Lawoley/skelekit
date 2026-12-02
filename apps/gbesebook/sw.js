@@ -1,7 +1,7 @@
 // GbeseBook service worker — caches the app shell only.
 // Record data lives in IndexedDB and is NEVER cached here.
 
-const CACHE = 'gbesebook-shell-v1';
+const CACHE = 'gbesebook-shell-v2';
 
 // Paths are relative to the service worker's location (apps/gbesebook/)
 const SHELL = [
@@ -39,21 +39,18 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Cache-first for GET requests. No data requests exist (IndexedDB only),
-// so nothing here can ever cache record data.
+// Network-first for GET requests, with the cache as the offline fallback.
+// No data requests exist (IndexedDB only), so nothing here can ever cache record data.
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request).then((response) => {
-        // Only cache same-origin shell responses
-        if (response && response.ok && new URL(event.request.url).origin === self.location.origin) {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put(event.request, copy));
-        }
-        return response;
-      }).catch(() => cached);
-    })
+    fetch(event.request).then((response) => {
+      // Only cache same-origin OK responses
+      if (response && response.ok && new URL(event.request.url).origin === self.location.origin) {
+        const copy = response.clone();
+        caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+      }
+      return response;
+    }).catch(() => caches.match(event.request))
   );
 });

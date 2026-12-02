@@ -60,7 +60,9 @@ function applyEntityValidation(validationRules, record, isUpdate, existingRecord
         const reqActual = Object.prototype.hasOwnProperty.call(record, reqField)
           ? record[reqField]
           : (existingRecord ? existingRecord[reqField] : undefined);
-        const isEmpty = reqActual === null || reqActual === undefined || reqActual === '';
+        // Whitespace-only text counts as empty for required checks
+        const isEmpty = reqActual === null || reqActual === undefined || reqActual === ''
+          || (typeof reqActual === 'string' && reqActual.trim() === '');
         if (isEmpty) {
           failures.push(`"${reqField}" is required when "${condField}" is "${condValue}"`);
         }
@@ -82,15 +84,32 @@ function applyEntityValidation(validationRules, record, isUpdate, existingRecord
  * the patch (partial updates only touch what is provided).
  * Pass `validationRules` (entity.validation array) to enforce entity-level rules.
  * Pass `existingRecord` (full stored record) for update merging in entity rules.
+ * Pass `computedNames` (array of the entity's computed field names) so that
+ * attempts to store a computed value get a specific message.
  */
-function validateRecord(fields, record, isUpdate = false, validationRules = [], existingRecord = null) {
+function validateRecord(fields, record, isUpdate = false, validationRules = [], existingRecord = null, computedNames = []) {
   const failures = [];
+
+  // Key discipline: every payload key must be a declared field. The
+  // layer-managed keys are exempt. Runs before the per-field loop.
+  const declared = new Set(fields.map(f => f.name));
+  const managed = new Set(['id', 'createdAt', 'updatedAt']);
+  for (const key of Object.keys(record)) {
+    if (managed.has(key) || declared.has(key)) continue;
+    if (computedNames.includes(key)) {
+      failures.push(`"${key}" is a computed field and cannot be stored`);
+    } else {
+      failures.push(`"${key}" is not a declared field`);
+    }
+  }
 
   for (const field of fields) {
     const { name, type, required, values, target, min, max } = field;
     const present = Object.prototype.hasOwnProperty.call(record, name);
     const value = record[name];
-    const isEmpty = value === null || value === undefined || value === '';
+    // Whitespace-only text counts as empty for required checks
+    const isEmpty = value === null || value === undefined || value === ''
+      || (typeof value === 'string' && value.trim() === '');
 
     // required check — skipped for absent patch keys on update
     if (required && !isUpdate) {
@@ -110,8 +129,9 @@ function validateRecord(fields, record, isUpdate = false, validationRules = [], 
     switch (type) {
       case 'number':
       case 'money': {
-        const num = Number(value);
-        if (Number.isNaN(num)) {
+        // Strict: must be a real finite number (no strings, booleans, NaN, Infinity)
+        const num = value;
+        if (typeof num !== 'number' || !Number.isFinite(num)) {
           failures.push(`"${name}" must be a number`);
           break;
         }
@@ -138,10 +158,14 @@ function validateRecord(fields, record, isUpdate = false, validationRules = [], 
         break;
       }
       case 'date': {
-        // Accept ISO-8601 date strings or Date objects
-        const d = value instanceof Date ? value : new Date(value);
-        if (Number.isNaN(d.getTime())) {
-          failures.push(`"${name}" must be a valid date`);
+        // Only YYYY-MM-DD strings that are real calendar dates (no 2025-02-30)
+        let ok = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+        if (ok) {
+          const d = new Date(value);
+          ok = !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+        }
+        if (!ok) {
+          failures.push(`"${name}" must be a valid date (YYYY-MM-DD)`);
         }
         break;
       }
@@ -160,6 +184,28 @@ function validateRecord(fields, record, isUpdate = false, validationRules = [], 
   // Entity-level rules (e.g. conditional-required)
   failures.push(...applyEntityValidation(validationRules, record, isUpdate, existingRecord));
 
+  return failures;
+}
+
+/**
+ * Ref existence: for every ref field present in the payload with a plausible
+ * id (integer >= 1), the target record must exist. Malformed values are left
+ * to the synchronous checks. Returns an array of failure strings.
+ */
+async function checkRefsExist(fields, record, tables) {
+  const failures = [];
+  for (const field of fields) {
+    if (field.type !== 'ref') continue;
+    if (!Object.prototype.hasOwnProperty.call(record, field.name)) continue;
+    const id = Number(record[field.name]);
+    if (record[field.name] === null || record[field.name] === '' || !Number.isInteger(id) || id < 1) continue;
+    const targetTable = tables[field.target];
+    if (!targetTable) continue;
+    const found = await targetTable.get(id);
+    if (!found) {
+      failures.push(`"${field.name}" references ${field.target} ${id}, which does not exist`);
+    }
+  }
   return failures;
 }
 
@@ -197,6 +243,11 @@ function validateRecord(fields, record, isUpdate = false, validationRules = [], 
  */
 async function evalComputed(comp, record, tables, peers) {
   const rule = (comp.rule || '').trim();
+  // A rule that depends on a caller-chosen parameter (e.g. 'one chosen
+  // subject') cannot be evaluated by withComputed, which takes no parameters;
+  // returning the overall mean under that name would be a silent wrong answer.
+  // Mirrors kit/reports.js buildColumns, which skips 'chosen' rules.
+  if (/\bchosen\b/i.test(rule)) return undefined;
   const fromEntity = comp.from;         // e.g. "Entry", "Score", "Attendance"
   const table = tables[fromEntity];
   if (!table) return undefined;
@@ -420,7 +471,9 @@ export function createDb(schema) {
 
     // ---- add ----------------------------------------------------------------
     async function add(record, _entityName = entityName, _fields = fields, _table = table, _validationRules = validationRules) {
-      const failures = validateRecord(_fields, record, false, _validationRules, null);
+      const failures = validateRecord(_fields, record, false, _validationRules, null, computedDefs.map(c => c.name));
+      // Ref existence (async stage), combined with the sync failures
+      failures.push(...await checkRefsExist(_fields, record, tables));
       if (failures.length > 0) {
         return Promise.reject(failures);
       }
@@ -436,7 +489,13 @@ export function createDb(schema) {
     async function update(id, patch, _entityName = entityName, _fields = fields, _table = table, _validationRules = validationRules) {
       // Fetch the existing record so entity-level conditional rules can merge fields
       const existing = await _table.get(id) ?? null;
-      const failures = validateRecord(_fields, patch, true, _validationRules, existing);
+      // Updating a record that does not exist is rejected outright
+      if (existing === null) {
+        return Promise.reject([`Cannot update ${_entityName} ${id}: no such record exists.`]);
+      }
+      const failures = validateRecord(_fields, patch, true, _validationRules, existing, computedDefs.map(c => c.name));
+      // Ref existence (async stage), combined with the sync failures
+      failures.push(...await checkRefsExist(_fields, patch, tables));
       if (failures.length > 0) {
         return Promise.reject(failures);
       }
