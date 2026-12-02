@@ -68,14 +68,17 @@ await until(() => view.querySelector('.sk-profile-form'), 'setup form on fresh b
 
 await until(() => view.querySelector('.sk-home'), 'home after skip');
 report('skipping the setup lands on Home', true);
-report('with no profile set, the Home heading is "Home" and the setup prompt is offered',
-  view.querySelector('.sk-home-identity').textContent === 'Home'
+report('with no profile set, Home has no identity heading and the setup prompt is offered',
+  !view.querySelector('.sk-home-identity')
+  && document.querySelector('.app-hero__greeting').style.display === 'none'
   && !!view.querySelector('.sk-home-setup'));
 const stat = (label) => [...view.querySelectorAll('.sk-home-stat')]
   .find(t => t.querySelector('.sk-home-stat__label').textContent === label)
   .querySelector('.sk-home-stat__value').textContent;
 report('a fresh Home shows zero pupils and subjects', stat('Pupils') === '0' && stat('Subjects') === '0');
-report('today’s attendance reads Not marked yet', stat("Today's Attendance") === 'Not marked yet');
+report('today’s attendance reads Not marked yet — the hero headline',
+  document.querySelector('.app-hero__headline-label').textContent === "Today's Attendance"
+  && document.querySelector('.app-hero__headline-value').textContent === 'Not marked yet');
 const headerLine = document.querySelector('.app-header__profile');
 report('no profile line shows in the header when nothing is set',
   !!headerLine && headerLine.style.display === 'none');

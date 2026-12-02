@@ -12,7 +12,7 @@ import { schema } from './generated/schema.js';
 import { createBackup, checkBackupPayload } from '../../kit/backup.js';
 import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFormatDate, formatBalance, formatRunningBalance, fillMoney } from '../../kit/reports.js';
 import { createProfile } from '../../kit/profile.js';
-import { renderHome } from '../../kit/home.js';
+import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.js';
 
 
 // Ask the browser to keep this phone's data after the first successful save.
@@ -44,7 +44,7 @@ import { renderHome } from '../../kit/home.js';
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 34 · 2 Dec 2026';
+const BUILD = 'Build 35 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -156,8 +156,7 @@ function storeHash(h) {
 
 function showRegenerationShimmer() {
   clearView();
-  const line = el('p', null, 'Rebuilt from its schema');
-  line.style.cssText = 'text-align:center;color:#585350;font-weight:600;margin:0 0 16px 0;';
+  const line = el('p', 'sk-shimmer-line', 'Rebuilt from its schema');
   viewEl.appendChild(line);
   for (let i = 0; i < 3; i++) {
     viewEl.appendChild(el('div', 'sk-skeleton-card'));
@@ -172,6 +171,7 @@ let currentView = 'home';
 
 async function navigate(viewName, params = {}) {
   currentView = viewName;
+  clearHeroHeadline();
   clearView();
 
   switch (viewName) {
@@ -214,20 +214,23 @@ async function renderHomeView() {
     if (e.kind === 'payment') paidToday += Number(e.amount) || 0;
   }
   const moneyNode = (x) => { const v = document.createElement('span'); fillMoney(v, formatMoney(x)); return v; };
+  setHeroHeadline({
+    label: 'Total Outstanding',
+    value: moneyNode(outstanding),
+    sub: owingCount ? `${owingCount} customer${owingCount === 1 ? '' : 's'} owing` : 'Nobody owes you',
+  });
   const stats = [
-    { label: 'Total Outstanding', value: moneyNode(outstanding),
-      sub: owingCount ? `${owingCount} customer${owingCount === 1 ? '' : 's'} owing` : 'Nobody owes you' },
     { label: 'Total in Advance', value: moneyNode(advanceTotal),
       sub: advanceCount ? `${advanceCount} customer${advanceCount === 1 ? '' : 's'} in advance` : 'No advances' },
     { label: 'Goods Out Today', value: moneyNode(goodsOut) },
     { label: 'Paid Today', value: moneyNode(paidToday) },
   ];
   const pivots = [
-    { label: 'Customers', view: 'customers' },
-    { label: 'Add Entries', view: 'entries' },
-    { label: 'Record Payment', view: 'payment' },
-    { label: 'Who Owes Me', view: 'owing' },
-    { label: 'Reports', view: 'reports' },
+    { label: 'Customers', view: 'customers', icon: 'people', detail: `${customers.length} customer${customers.length === 1 ? '' : 's'} on your book` },
+    { label: 'Add Entries', view: 'entries', icon: 'plus', detail: 'Goods out on credit' },
+    { label: 'Record Payment', view: 'payment', icon: 'payment', detail: 'Money in' },
+    { label: 'Who Owes Me', view: 'owing', icon: 'owing', detail: owingCount ? `${owingCount} owing` : 'All settled' },
+    { label: 'Reports', view: 'reports', icon: 'chart', detail: 'Statements and totals' },
   ];
   viewEl.appendChild(renderHome({
     identity: profile.displayName(),
@@ -307,13 +310,11 @@ async function renderCustomersView() {
       const balanceLine = el('div', null, formatBalance(record.balance ?? 0));
       balanceLine.classList.add('money');
       // An advance renders in the payment green, like the page header.
-      if ((Number(record.balance) || 0) < 0) balanceLine.style.color = '#00A651';
+      if ((Number(record.balance) || 0) < 0) balanceLine.classList.add('sk-kind--payment');
       wrapper.appendChild(title);
       wrapper.appendChild(balanceLine);
       if (typeof record.phone === 'string' && record.phone.trim() !== '') {
         const phoneLine = el('div', null, record.phone);
-        phoneLine.style.color = '#585350';
-        phoneLine.style.fontSize = '0.85em';
         wrapper.appendChild(phoneLine);
       }
       return wrapper;
@@ -724,13 +725,9 @@ function entryItemText(record, fallback) {
   return record.item || fallback;
 }
 
-/** Kind colours: red for credit (goods taken), green for payment (money back). Only the kind word carries colour on an entry card. */
-const KIND_COLORS = { credit: '#C0392B', payment: '#00A651' };
-
 /** The kind word — the only coloured text on an entry card. */
 function kindWordEl(record) {
-  const s = el('span', 'sk-entry-kind', record.kind === 'credit' ? 'Credit' : 'Payment');
-  s.style.cssText = 'font-weight:700;color:' + (KIND_COLORS[record.kind] || '#16191D') + ';';
+  const s = el('span', 'sk-entry-kind ' + (record.kind === 'credit' ? 'sk-kind--credit' : 'sk-kind--payment'), record.kind === 'credit' ? 'Credit' : 'Payment');
   return s;
 }
 
@@ -744,8 +741,7 @@ function entryContent(record, customerName) {
   if (customerName) wrapper.appendChild(el('div', 'sk-row-title', customerName));
   const meta = el('div', 'sk-entry-meta');
   meta.appendChild(kindWordEl(record));
-  const dateSpan = el('span', null, ` · ${record.date}`);
-  dateSpan.style.color = '#585350';
+  const dateSpan = el('span', 'sk-entry-date', ` · ${record.date}`);
   meta.appendChild(dateSpan);
   wrapper.appendChild(meta);
   if (record.kind === 'credit') {
@@ -753,7 +749,6 @@ function entryContent(record, customerName) {
   }
   wrapper.appendChild(el('div', 'money', formatMoney(record.amount)));
   const editHint = el('span', 'sk-row-edit', 'Edit');
-  editHint.style.cssText = 'color:#585350;font-weight:600;';
   wrapper.appendChild(editHint);
   return wrapper;
 }
@@ -775,15 +770,11 @@ function entryGroupContent(records, helpers, customerName) {
   const first = records[0];
   const date = records.reduce((max, r) => (String(r.date || '') > max ? String(r.date || '') : max), '');
   const head = el('div', 'sk-order-head');
-  head.style.cssText = 'display:flex;align-items:center;gap:8px;cursor:pointer;';
-  const ord = el('span', null, first.orderNo != null ? `Order #${first.orderNo}` : 'Order');
-  ord.style.cssText = 'font-weight:700;';
+  const ord = el('span', 'sk-order-name', first.orderNo != null ? `Order #${first.orderNo}` : 'Order');
   head.appendChild(ord);
-  const dateSpan = el('span', null, ` · ${date}`);
-  dateSpan.style.color = '#585350';
+  const dateSpan = el('span', 'sk-entry-date', ` · ${date}`);
   head.appendChild(dateSpan);
-  const chevron = el('span', 'sk-order-chevron', '▾');
-  chevron.style.cssText = 'margin-left:auto;color:#585350;';
+  const chevron = el('span', 'sk-order-chev', '▾');
   head.appendChild(chevron);
   wrapper.appendChild(head);
 
@@ -792,14 +783,11 @@ function entryGroupContent(records, helpers, customerName) {
   const goodsTotal = credits.reduce((s, r) => s + (Number(r.amount) || 0), 0);
 
   const total = el('div', 'sk-order-total', `Total for goods: ${formatMoney(goodsTotal)}`);
-  total.style.cssText = 'font-weight:700;margin-top:6px;';
   wrapper.appendChild(total);
 
   for (const pay of payments) {
     const paidLine = el('div', 'sk-order-paid');
-    paidLine.style.cursor = 'pointer';
-    const paidWord = el('span', null, 'Paid');
-    paidWord.style.cssText = 'font-weight:700;color:' + KIND_COLORS.payment + ';';
+    const paidWord = el('span', 'sk-kind sk-kind--payment', 'Paid');
     paidLine.appendChild(paidWord);
     paidLine.appendChild(document.createTextNode(` — ${formatMoney(pay.amount)}`));
     paidLine.addEventListener('click', (event) => {
@@ -813,16 +801,13 @@ function entryGroupContent(records, helpers, customerName) {
   lines.style.display = 'none';
   for (const rec of credits) {
     const line = el('div', 'sk-order-line');
-    line.style.cssText = 'padding:2px 0;';
     const text = el('div', 'sk-order-line-text');
-    text.style.cssText = 'cursor:pointer;';
     text.textContent = `${entryItemText(rec, 'goods')} — ${formatMoney(rec.amount)}`;
     text.addEventListener('click', () => helpers.edit(rec));
     line.appendChild(text);
     lines.appendChild(line);
   }
-  const editAction = el('span', null, 'Edit');
-  editAction.style.cssText = 'display:inline-block;color:#585350;font-weight:600;cursor:pointer;padding-top:6px;';
+  const editAction = el('span', 'sk-order-edit', 'Edit');
   editAction.addEventListener('click', () => helpers.edit(records[0]));
   lines.appendChild(editAction);
   wrapper.appendChild(lines);
@@ -858,27 +843,25 @@ function entryGroupRepresentative(records, comparator) {
 function makePaymentForm({ customerId = null, customerName = null, onCancel, onSaved = null }) {
   const wrap = el('div');
   const heading = el('h2', null, 'Record Payment');
-  heading.style.cssText = 'font-size:1.05em;margin:6px 0 12px 0;';
+  heading.className = 'sk-form-heading';
   wrap.appendChild(heading);
 
   const form = document.createElement('form');
   form.className = 'sk-form';
   form.noValidate = true;
-  form.style.cssText = 'display:flex;flex-direction:column;gap:14px;padding:16px 10px;';
   wrap.appendChild(form);
 
   const errorBox = el('div', 'sk-error-summary');
   errorBox.setAttribute('role', 'alert');
-  errorBox.style.cssText = 'background:#fdecea;border:1px solid #c0392b;border-radius:4px;padding:8px 12px;color:#c0392b;font-size:0.9em;display:none;';
+  errorBox.classList.add('sk-error-box');
+  errorBox.style.display = 'none';
   form.appendChild(errorBox);
-
-  const COMPACT = 'height:36px;padding:6px 8px;border:1px solid #bbb;border-radius:4px;font-size:0.95em;background:#fff;color:#222;box-sizing:border-box;';
 
   let customerPicker = null;
   const pickerWrap = el('div');
   pickerWrap.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
   const pickerTitle = el('span', null, 'Customer');
-  pickerTitle.style.cssText = 'font-weight:600;font-size:0.95em;';
+  pickerTitle.className = 'sk-picker-title';
   if (customerId) {
     pickerWrap.appendChild(pickerTitle);
     if (customerName) pickerWrap.appendChild(document.createTextNode(customerName));
@@ -890,7 +873,7 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
 
   function labelledInput(labelText, input) {
     const label = document.createElement('label');
-    label.style.cssText = 'display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:0.95em;';
+    label.className = 'sk-form-label';
     label.appendChild(document.createTextNode(labelText));
     label.appendChild(input);
     return label;
@@ -899,21 +882,22 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
   const amountInput = document.createElement('input');
   amountInput.type = 'text';
   amountInput.setAttribute('inputmode', 'decimal');
-  amountInput.style.cssText = COMPACT;
+  amountInput.className = 'sk-compact-input';
   form.appendChild(labelledInput('Amount', amountInput));
 
   const dateInput = document.createElement('input');
   dateInput.type = 'date';
   dateInput.value = todayISO();
-  dateInput.style.cssText = 'height:36px;padding:6px 8px;border:1px solid #bbb;border-radius:4px;font-size:0.95em;background:#fff;color:#222;width:160px;box-sizing:border-box;';
+  dateInput.className = 'sk-compact-input';
+  dateInput.style.width = '160px';
   const dateLabel = document.createElement('label');
-  dateLabel.style.cssText = 'display:flex;align-items:center;gap:10px;font-weight:600;font-size:0.95em;';
+  dateLabel.className = 'sk-date-label';
+  dateLabel.style.cssText = 'display:flex;align-items:center;gap:10px;';
   dateLabel.appendChild(document.createTextNode('Date'));
   dateLabel.appendChild(dateInput);
   form.appendChild(dateLabel);
 
-  const btns = el('div');
-  btns.style.cssText = 'display:flex;gap:10px;margin-top:4px;';
+  const btns = el('div', 'sk-btn-row');
   const saveBtn = el('button', 'btn btn-primary', 'Save Payment');
   saveBtn.type = 'submit';
   const cancelBtn = el('button', 'btn', 'Cancel');
@@ -959,19 +943,19 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   const wrap = el('div');
   if (!editing) {
     const heading = el('h2', null, 'Add Entries');
-    heading.style.cssText = 'font-size:1.05em;margin:6px 0 12px 0;';
+    heading.className = 'sk-form-heading';
     wrap.appendChild(heading);
   }
 
   const form = document.createElement('form');
   form.className = 'sk-form';
   form.noValidate = true;
-  form.style.cssText = 'display:flex;flex-direction:column;gap:14px;padding:16px 10px;';
   wrap.appendChild(form);
 
   const errorBox = el('div', 'sk-error-summary');
   errorBox.setAttribute('role', 'alert');
-  errorBox.style.cssText = 'background:#fdecea;border:1px solid #c0392b;border-radius:4px;padding:8px 12px;color:#c0392b;font-size:0.9em;display:none;';
+  errorBox.classList.add('sk-error-box');
+  errorBox.style.display = 'none';
   form.appendChild(errorBox);
 
   // No preset customer (the global Entries flow): pick the customer at the top.
@@ -980,7 +964,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     const pickerWrap = el('div');
     pickerWrap.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
     const pickerTitle = el('span', null, 'Customer');
-    pickerTitle.style.cssText = 'font-weight:600;font-size:0.95em;';
+    pickerTitle.className = 'sk-picker-title';
     customerPicker = forms.createRefPicker({ schema, target: 'Customer' });
     pickerWrap.append(pickerTitle, customerPicker);
     if (editing) {
@@ -992,22 +976,21 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     form.appendChild(pickerWrap);
   }
 
-  const COMPACT = 'height:36px;padding:6px 8px;border:1px solid #bbb;border-radius:4px;font-size:0.95em;background:#fff;color:#222;box-sizing:border-box;';
-
   const dateInput = document.createElement('input');
   dateInput.type = 'date';
   dateInput.value = editing
     ? editOrder.reduce((max, r) => (String(r.date || '') > max ? String(r.date || '') : max), '')
     : todayISO();
-  dateInput.style.cssText = 'height:36px;padding:6px 8px;border:1px solid #bbb;border-radius:4px;font-size:0.95em;background:#fff;color:#222;width:160px;box-sizing:border-box;';
+  dateInput.className = 'sk-compact-input';
+  dateInput.style.width = '160px';
   const dateLabel = document.createElement('label');
-  dateLabel.style.cssText = 'display:flex;align-items:center;gap:10px;font-weight:600;font-size:0.95em;';
+  dateLabel.className = 'sk-date-label';
+  dateLabel.style.cssText = 'display:flex;align-items:center;gap:10px;';
   dateLabel.appendChild(document.createTextNode('Date'));
   dateLabel.appendChild(dateInput);
   form.appendChild(dateLabel);
 
   const head = el('div', 'sk-batch-head');
-  head.style.cssText = 'display:flex;align-items:center;gap:5px;padding:0 2px;font-size:0.78em;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:#777;';
   const headCell = (text, css) => { const s = el('span', null, text); s.style.cssText = css; return s; };
   head.append(
     headCell('Item', 'flex:1 1 auto;'),
@@ -1026,41 +1009,43 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
 
   function labelledInput(labelText, input) {
     const label = document.createElement('label');
-    label.style.cssText = 'display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:0.95em;';
+    label.className = 'sk-form-label';
     label.appendChild(document.createTextNode(labelText));
     label.appendChild(input);
     return label;
   }
 
   function makeRow({ item = '', qty = '', price = '', entryId = null } = {}) {
-    const root = el('div');
-    root.style.cssText = 'display:flex;align-items:center;gap:5px;padding:5px 0;border-bottom:1px solid #eee;';
+    const root = el('div', 'sk-batch-row');
 
     const itemInput = document.createElement('input');
     itemInput.type = 'text';
-    itemInput.style.cssText = COMPACT + 'flex:1 1 auto;min-width:0;';
+    itemInput.className = 'sk-compact-input';
+    itemInput.style.cssText = 'flex:1 1 auto;min-width:0;';
 
     const qtyInput = document.createElement('input');
     qtyInput.type = 'text';
     qtyInput.setAttribute('inputmode', 'numeric');
-    qtyInput.style.cssText = COMPACT + 'width:52px;flex:0 0 52px;';
+    qtyInput.className = 'sk-compact-input';
+    qtyInput.style.cssText = 'width:52px;flex:0 0 52px;';
 
     const priceInput = document.createElement('input');
     priceInput.type = 'text';
     priceInput.setAttribute('inputmode', 'decimal');
-    priceInput.style.cssText = COMPACT + 'width:76px;flex:0 0 76px;';
+    priceInput.className = 'sk-compact-input';
+    priceInput.style.cssText = 'width:76px;flex:0 0 76px;';
 
     const totalEl = el('span', 'money', formatMoney(0));
     totalEl.style.cssText = 'width:76px;flex:0 0 76px;text-align:right;';
 
     const removeBtn = el('button', null, '✕');
     removeBtn.type = 'button';
-    removeBtn.style.cssText = 'width:28px;flex:0 0 28px;background:none;border:none;color:#c0392b;font-size:1em;cursor:pointer;padding:4px 0;';
+    removeBtn.className = 'sk-batch-remove';
 
     root.append(itemInput, qtyInput, priceInput, totalEl, removeBtn);
 
-    const errorEl = el('div', 'sk-batch-row-error');
-    errorEl.style.cssText = 'color:#c0392b;font-size:0.8em;padding:2px 2px 0;display:none;';
+    const errorEl = el('div', 'sk-batch-row-error sk-inline-error');
+    errorEl.style.display = 'none';
 
     itemInput.value = item;
     qtyInput.value = String(qty);
@@ -1068,8 +1053,6 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     const row = { root, itemInput, qtyInput, priceInput, totalEl, errorEl, entryId };
     rows.push(row);
     const rowWrap = el('div');
-    rowWrap.style.cssText = 'border-bottom:1px solid #eee;';
-    root.style.borderBottom = 'none';
     rowWrap.append(root, errorEl);
     row.wrap = rowWrap;
     rowsHolder.appendChild(rowWrap);
@@ -1114,24 +1097,23 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
 
   const addRowBtn = el('button', 'btn', '+ Add Item');
   addRowBtn.type = 'button';
-  addRowBtn.style.cssText = 'align-self:flex-start;';
   addRowBtn.addEventListener('click', () => makeRow());
   form.appendChild(addRowBtn);
 
   const paidInput = document.createElement('input');
   paidInput.type = 'text';
   paidInput.setAttribute('inputmode', 'decimal');
-  paidInput.style.cssText = COMPACT + 'width:140px;flex:0 0 140px;';
+  paidInput.className = 'sk-compact-input';
+  paidInput.style.cssText = 'width:140px;flex:0 0 140px;';
   paidInput.addEventListener('input', updateSummary);
   if (editing && originalPayments.length) {
     paidInput.value = String(originalPayments.reduce((sum, r) => sum + (Number(r.amount) || 0), 0));
   }
   const paidLabel = labelledInput('Paid Now', paidInput);
-  paidLabel.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600;font-size:0.95em;';
+  paidLabel.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;';
   form.appendChild(paidLabel);
 
-  const summary = el('div');
-  summary.style.cssText = 'border-top:1px solid #E2DDD5;padding-top:10px;display:flex;flex-direction:column;gap:4px;font-weight:600;';
+  const summary = el('div', 'sk-batch-summary');
   const goodsEl = el('span', 'money');
   const paidEl = el('span', 'money');
   const addedEl = el('span', 'money');
@@ -1155,13 +1137,12 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   let orderEmptied = false;
   let warnEl = null;
   if (editing) {
-    warnEl = el('div', null, 'Saving removes this order.');
-    warnEl.style.cssText = 'color:#C0392B;font-weight:600;display:none;';
+    warnEl = el('div', 'sk-inline-error', 'Saving removes this order.');
+    warnEl.style.display = 'none';
     form.appendChild(warnEl);
   }
 
-  const btns = el('div');
-  btns.style.cssText = 'display:flex;gap:10px;margin-top:4px;';
+  const btns = el('div', 'sk-btn-row');
   const saveBtn = el('button', 'btn btn-primary', editing ? 'Save Changes' : 'Save Entries');
   saveBtn.type = 'submit';
   const cancelBtn = el('button', 'btn', 'Cancel');
@@ -1416,7 +1397,7 @@ async function renderOwingView() {
   const searchInput = el('input', 'sk-owing-search');
   searchInput.type = 'search';
   searchInput.placeholder = 'Search who owes you…';
-  searchInput.style.cssText = 'min-height:48px;padding:8px 12px;border:1.5px solid #E2DDD5;border-radius:8px;font-size:1em;width:100%;box-sizing:border-box;background:#FFFDF9;margin-bottom:16px;';
+  searchInput.classList.add('sk-input', 'sk-search-input');
   const cardsHolder = el('div');
 
   let owingQuery = '';
@@ -1433,9 +1414,8 @@ async function renderOwingView() {
   wrap.style.cssText = 'margin-bottom:12px;';
   const sortBtn = el('button', 'sk-sort-button');
   sortBtn.type = 'button';
-  sortBtn.style.cssText = 'background:#fff;border:1px solid #bbb;border-radius:8px;padding:8px 14px;min-height:42px;font-size:1em;font-weight:600;cursor:pointer;color:#333;box-sizing:border-box;';
   const sortMenu = el('div', 'sk-sort-menu');
-  sortMenu.style.cssText = 'background:#fff;border:1px solid #ddd;border-radius:8px;margin-top:4px;overflow:hidden;display:none;';
+  sortMenu.style.display = 'none';
   let menuOpen = false;
   const closeOnOutside = () => setMenu(false);
   function setMenu(open) {
@@ -1450,10 +1430,9 @@ async function renderOwingView() {
     sortMenu.innerHTML = '';
     for (const [key, label] of owingOrders) {
       const isActive = key === active[0];
-      const opt = el('button', 'sk-sort-option');
+      const opt = el('button', isActive ? 'sk-sort-option sk-sort-option--active' : 'sk-sort-option');
       opt.type = 'button';
       opt.textContent = isActive ? `✓ ${label}` : label;
-      opt.style.cssText = 'display:block;width:100%;text-align:left;padding:10px 14px;min-height:48px;background:none;border:none;border-bottom:1px solid #eee;cursor:pointer;box-sizing:border-box;font-size:1em;color:#16191D;' + (isActive ? 'font-weight:700;' : '');
       opt.addEventListener('click', () => {
         owingSort = key;
         owingShown = 50;
@@ -1473,8 +1452,7 @@ async function renderOwingView() {
   viewEl.appendChild(searchInput);
 
   // --- Section 1 of 2: Who Owes Me — the debts, in red, with their total ---
-  const owingTotal = el('div', 'sk-section-total');
-  owingTotal.style.cssText = 'color:#57616C;font-weight:600;margin-bottom:12px;';
+  const owingTotal = el('div', 'sk-section-total sk-muted-line');
   viewEl.appendChild(owingTotal);
   viewEl.appendChild(wrap);
   viewEl.appendChild(cardsHolder);
@@ -1484,8 +1462,7 @@ async function renderOwingView() {
   // --- Section 2 of 2: Advance Payments — money paid ahead, in the payment green ---
   const advanceHeading = el('h2', 'sk-advance-heading', 'Advance Payments');
   advanceHeading.style.cssText = 'margin:28px 0 4px 0;';
-  const advanceTotal = el('div', 'sk-section-total');
-  advanceTotal.style.cssText = 'color:#57616C;font-weight:600;margin-bottom:12px;';
+  const advanceTotal = el('div', 'sk-section-total sk-muted-line');
   const advanceHolder = el('div', 'sk-advance-cards');
   viewEl.appendChild(advanceHeading);
   viewEl.appendChild(advanceTotal);
@@ -1557,11 +1534,9 @@ async function renderOwingView() {
       cardsHolder.appendChild(card);
     }
     if (totalRows > rowsToShow.length) {
-      const count = el('p', 'sk-owing-count', `Showing ${rowsToShow.length} of ${totalRows}`);
-      count.style.cssText = 'color:#888;margin:8px 0;';
-      const more = el('button', 'sk-owing-more', 'Show More');
+      const count = el('p', 'sk-owing-count sk-list-count', `Showing ${rowsToShow.length} of ${totalRows}`);
+      const more = el('button', 'sk-owing-more btn sk-list-more', 'Show More');
       more.type = 'button';
-      more.style.cssText = 'min-height:44px;padding:8px 16px;border:1.5px solid #bbb;border-radius:8px;background:#fff;font-weight:600;cursor:pointer;font-size:1em;color:#16191D;';
       more.addEventListener('click', () => { owingShown += 50; paintOwing(); });
       owingFooter.appendChild(count);
       owingFooter.appendChild(more);
@@ -1612,16 +1587,14 @@ async function renderReportsView() {
   const pickerRow = el('div');
   pickerRow.style.cssText = 'display:flex;flex-direction:column;gap:10px;margin-bottom:16px;';
 
-  const pickerLabel = el('span', null, 'Customer statement:');
-  pickerLabel.style.fontWeight = '600';
+  const pickerLabel = el('span', 'sk-picker-title', 'Customer statement:');
 
   const searchInput = el('input', 'sk-report-search');
   searchInput.type = 'search';
   searchInput.placeholder = 'Search customers…';
-  searchInput.style.cssText = 'min-height:48px;padding:8px 12px;border:1.5px solid #E2DDD5;border-radius:8px;font-size:1em;background:#FFFDF9;width:100%;box-sizing:border-box;';
+  searchInput.classList.add('sk-input');
 
-  const chooser = el('div', 'sk-report-chooser');
-  chooser.style.cssText = 'max-height:220px;overflow-y:auto;border:1.5px solid #E2DDD5;border-radius:8px;background:#FFFDF9;';
+  const chooser = el('div', 'sk-report-chooser sk-chooser');
 
   const customers = [...(await db.Customer.list())].sort(byFullName);
   pickerRow.append(pickerLabel, searchInput, chooser);
@@ -1636,8 +1609,7 @@ async function renderReportsView() {
 
   let choices = [];
   const mutedLine = (cls, text) => {
-    const d = el('div', cls, text);
-    d.style.cssText = 'padding:12px 14px;color:#6B6459;';
+    const d = el('div', cls + ' sk-chooser-note', text);
     return d;
   };
   const RECENTS_KEY = 'gbesebook.statementRecents';
@@ -1654,10 +1626,9 @@ async function renderReportsView() {
     } catch (e) { /* storage failure must not break the view */ }
   };
   const customerButton = (c, cls) => {
-    const btn = el('button', cls);
+    const btn = el('button', cls + ' sk-chooser-row');
     btn.type = 'button';
     btn.textContent = c.fullName;
-    btn.style.cssText = 'display:block;width:100%;text-align:left;padding:12px 14px;background:none;border:none;border-bottom:1px solid #eee;font-size:1em;cursor:pointer;min-height:48px;box-sizing:border-box;color:#16191D;';
     btn.addEventListener('click', async () => {
       recordRecent(c.id);
       choices.forEach(b => { b.style.background = ''; });
@@ -1683,8 +1654,7 @@ async function renderReportsView() {
         .filter(Boolean)
         .slice(0, 5);
       if (recents.length > 0) {
-        const label = el('div', 'sk-report-recents-label', 'Recent');
-        label.style.cssText = 'padding:10px 14px 4px;color:#6B6459;font-size:0.85em;';
+        const label = el('div', 'sk-report-recents-label sk-chooser-note', 'Recent');
         chooser.appendChild(label);
         for (const c of recents) chooser.appendChild(customerButton(c, 'sk-report-recent'));
         return;
@@ -1794,7 +1764,7 @@ async function boot() {
 
   const footer = document.createElement('footer');
   footer.textContent = BUILD;
-  footer.style.cssText = 'text-align:center;font-size:0.78rem;color:#585350;padding:12px 8px 28px;';
+  footer.className = 'sk-footer-note';
   document.body.appendChild(footer);
 
   profile.mountHeader({ onProfile: () => navigate('profile') });

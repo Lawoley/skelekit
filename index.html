@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SkeleKit — offline-first apps from a schema</title>
   <meta name="description" content="A skeleton kit that raises offline-first record-keeping apps from a single schema file.">
+  <meta name="theme-color" content="#081226">
   <link rel="stylesheet" href="kit/shell.css">
   <style>
     /* -----------------------------------------------------------------------
@@ -17,10 +18,11 @@
     }
 
     .sc-hero {
-      background: linear-gradient(160deg, #1E242B, #10141A);
+      background: var(--hero-grad);
       padding: 84px var(--space-4) 64px;
       text-align: center;
-      border-bottom: 3px solid var(--color-accent);
+      border-radius: 0 0 28px 28px;
+      box-shadow: 0 16px 36px -16px rgba(8,18,38,.45);
     }
 
     .sc-wordmark {
@@ -103,7 +105,7 @@
     .sc-code {
       background: var(--color-text);
       color: #E2DDD5;
-      border-radius: var(--radius-lg);
+      border-radius: var(--radius-card);
       padding: var(--space-5) var(--space-5);
       font-family: var(--font-mono);
       font-size: 0.82rem;
@@ -133,19 +135,18 @@
     .sc-app-card {
       display: block;
       background: var(--color-surface);
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-lg);
+      border: none;
+      border-radius: var(--radius-card);
       padding: var(--space-5);
       text-decoration: none;
-      box-shadow: var(--shadow-1);
+      box-shadow: var(--shadow-card);
       transition: box-shadow var(--transition-fast), border-color var(--transition-fast),
                   transform var(--transition-fast);
     }
 
     .sc-app-card:hover {
       box-shadow: var(--shadow-3);
-      border-color: var(--color-accent);
-      transform: translateY(-4px);
+      transform: translateY(-2px);
       color: inherit;
     }
 
@@ -156,7 +157,7 @@
       align-items: center;
       justify-content: center;
       background: var(--color-accent-tint);
-      border-radius: 14px;
+      border-radius: 16px;
       font-size: 1.6rem;
       line-height: 1;
       margin-bottom: var(--space-3);

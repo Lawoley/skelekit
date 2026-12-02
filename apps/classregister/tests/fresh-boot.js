@@ -88,7 +88,7 @@ type(view.querySelector('[data-field="schoolName"] input'), 'Bright Future Schoo
 await until(() => view.querySelector('.sk-home'), 'home after setup save');
 report('saving the setup lands on Home', true);
 report('the Home identity is the school name',
-  view.querySelector('.sk-home-identity').textContent === 'Bright Future School');
+  document.querySelector('.app-header__profile').textContent === 'Bright Future School');
 const headerLine = document.querySelector('.app-header__profile');
 report('the header carries the school name too',
   !!headerLine && headerLine.textContent === 'Bright Future School' && headerLine.style.display !== 'none');

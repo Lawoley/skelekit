@@ -68,12 +68,14 @@ await until(() => view.querySelector('.sk-profile-form'), 'setup form on fresh b
 
 await until(() => view.querySelector('.sk-home'), 'home after skip');
 report('skipping the setup lands on Home', true);
-report('with no profile set, the Home heading is "Home" and the setup prompt is offered',
-  view.querySelector('.sk-home-identity').textContent === 'Home'
+report('with no profile set, Home has no identity heading and the setup prompt is offered',
+  !view.querySelector('.sk-home-identity')
+  && document.querySelector('.app-hero__greeting').style.display === 'none'
   && !!view.querySelector('.sk-home-setup'));
 const values = [...view.querySelectorAll('.sk-home-stat__value')].map(v => v.textContent);
 report('a fresh Home shows zero figures, cleanly',
-  values.length === 4 && values.every(v => v === '₦0'), JSON.stringify(values));
+  values.length === 3 && values.every(v => v === '₦0')
+  && document.querySelector('.app-hero__headline-value').textContent === '₦0', JSON.stringify(values));
 const headerLine = document.querySelector('.app-header__profile');
 report('no profile line shows in the header when nothing is set',
   !!headerLine && headerLine.style.display === 'none');

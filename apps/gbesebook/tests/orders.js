@@ -181,7 +181,7 @@ check('no Order reference appears for legacy entries', !viewText().includes('Ord
 const legacyCredit = $$('.sk-list-row').find(r => r.textContent.includes('Rice'));
 const kindEl = legacyCredit.querySelector('.sk-entry-kind');
 check('the kind word carries the credit colour',
-  !!kindEl && kindEl.style.color === 'rgb(192, 57, 43)');
+  !!kindEl && kindEl.classList.contains('sk-kind--credit'));
 const detailEl = legacyCredit.querySelector('.sk-entry-detail');
 check('the item detail carries no colour',
   !!detailEl && detailEl.style.color === '' && detailEl.textContent === 'Rice');

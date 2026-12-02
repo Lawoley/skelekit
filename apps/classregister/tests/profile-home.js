@@ -118,8 +118,9 @@ const stat = (label) => [...view.querySelectorAll('.sk-home-stat')]
 await until(() => view.querySelector('.sk-home'), 'home on boot');
 report('an install with records boots to Home, not the setup',
   !view.querySelector('.sk-profile-form'));
-report('with no profile set, the Home heading is "Home" — the app name is never printed twice',
-  view.querySelector('.sk-home-identity').textContent === 'Home');
+report('with no profile set, Home has no identity heading — the app name is never printed twice',
+  !view.querySelector('.sk-home-identity')
+  && document.querySelector('.app-hero__greeting').style.display === 'none');
 report('and the setup prompt row is offered',
   !!view.querySelector('.sk-home-setup')
   && view.querySelector('.sk-home-setup .sk-home-pivot__label').textContent === 'Set up your school profile');
@@ -127,10 +128,11 @@ report('and the setup prompt row is offered',
 // --- Figures ---
 report('Pupils tile counts the roster', stat('Pupils').querySelector('.sk-home-stat__value').textContent === '4');
 report('Subjects tile counts the subjects', stat('Subjects').querySelector('.sk-home-stat__value').textContent === '2');
-report('today’s attendance reads 2 of 3 present',
-  stat("Today's Attendance").querySelector('.sk-home-stat__value').textContent === '2 of 3 present');
+report('today’s attendance reads 2 of 3 present — the hero headline',
+  document.querySelector('.app-hero__headline-label').textContent === "Today's Attendance"
+  && document.querySelector('.app-hero__headline-value').textContent === '2 of 3 present');
 report('its sub-line counts the unmarked',
-  stat("Today's Attendance").querySelector('.sk-home-stat__sub').textContent === '1 unmarked');
+  document.querySelector('.app-hero__headline-sub').textContent === '1 unmarked');
 
 // --- Pivots land on their sections; attendance agrees with the roster ---
 pivot('Attendance').click();
@@ -172,9 +174,9 @@ await until(() => document.querySelector('.app-header__profile').textContent ===
 report('saving the profile puts the school name in the header', true);
 
 await tab('home');
-await until(() => view.querySelector('.sk-home-identity'), 'home with profile');
-report('the Home identity is now the school name',
-  view.querySelector('.sk-home-identity').textContent === 'Bright Future School');
+await until(() => view.querySelector('.sk-home'), 'home with profile');
+report('the hero greeting identity is now the school name',
+  document.querySelector('.app-header__profile').textContent === 'Bright Future School');
 
 console.log(`\n${failed === 0 ? 'PASS' : 'FAIL'}: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

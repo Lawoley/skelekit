@@ -8,8 +8,10 @@
  *     a tab until now — is a Home pivot and its view is unchanged.
  *   - The stats live in ONE panel; pivots are navigation rows with
  *     marker, label and chevron.
- *   - The Home heading is the school name when a profile is set, or
- *     'Home' with the school setup prompt — never the app name twice.
+ *   - Phase 35: the header is the hero — the greeting carries the
+ *     identity (hidden when unset, with the setup prompt offered), and
+ *     today's attendance state lives in the hero as the headline; the
+ *     panel holds the remaining stats.
  *   - The header disc owns the top right: neutral mark unset, the
  *     teacher's initials when set, opening a Profile view that leads
  *     with a proper profile header.
@@ -100,8 +102,9 @@ report('with no profile set it shows the neutral mark',
 report('and its accessible label is "Profile"', disc().getAttribute('aria-label') === 'Profile');
 
 // --- Heading + setup prompt --------------------------------------------------------------
-report('the Home heading is "Home" when no profile is set',
-  view.querySelector('.sk-home-identity').textContent === 'Home');
+report('Home carries no identity heading — the identity lives in the hero, hidden when unset',
+  !view.querySelector('.sk-home-identity')
+  && document.querySelector('.app-hero__greeting').style.display === 'none');
 const setupRow = view.querySelector('.sk-home-setup');
 report('the setup prompt row offers the school profile',
   !!setupRow && setupRow.querySelector('.sk-home-pivot__label').textContent === 'Set up your school profile');
@@ -110,7 +113,10 @@ report('the app name is never printed twice on Home', !view.textContent.includes
 // --- One panel, three stats ------------------------------------------------------------------
 const panels = view.querySelectorAll('.sk-home-panel');
 report('the stats live in exactly ONE panel', panels.length === 1);
-report('the panel holds all three stats', $$('.sk-home-stat', panels[0]).length === 3);
+report('the panel holds the two remaining stats (attendance lives in the hero)', $$('.sk-home-stat', panels[0]).length === 2);
+report('the hero headline carries today’s attendance state',
+  document.querySelector('.app-hero__headline-label').textContent === "Today's Attendance"
+  && document.querySelector('.app-hero__headline-value').textContent === 'Not marked yet');
 
 // --- Pivot rows ----------------------------------------------------------------------------------
 const pivots = $$('.sk-home-pivot', view).filter(p => !p.classList.contains('sk-home-setup'));
@@ -165,9 +171,9 @@ report('the Profile view leads with a proper profile header: big disc, teacher n
 report('with Edit (the form) below it', !!view.querySelector('.sk-profile-form'));
 
 click(btnByText('← Home'));
-await until(() => view.querySelector('.sk-home-identity'), 'home with profile');
-report('the Home heading is now the school name',
-  view.querySelector('.sk-home-identity').textContent === 'Sunrise Academy');
+await until(() => view.querySelector('.sk-home'), 'home with profile');
+report('the hero greeting now carries the school name',
+  document.querySelector('.app-header__profile').textContent === 'Sunrise Academy');
 report('and the setup prompt is gone', !view.querySelector('.sk-home-setup'));
 
 console.log(`\nhome-design (classregister): ${passed} passed, ${failed} failed`);

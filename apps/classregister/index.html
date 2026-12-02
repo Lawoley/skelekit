@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>ClassRegister</title>
-  <meta name="theme-color" content="#171B1F">
+  <meta name="theme-color" content="#081226">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../../kit/shell.css">
@@ -12,8 +12,12 @@
 <body>
 
   <header class="app-header">
-    <span class="app-header__title">ClassRegister</span>
-    <span class="offline-indicator is-online" id="offlineIndicator">Online</span>
+    <div class="app-hero__top">
+      <span class="app-header__title">ClassRegister</span>
+      <span class="offline-indicator is-online" id="offlineIndicator">Online</span>
+    </div>
+    <div class="app-hero__greeting"></div>
+    <div class="app-hero__headline" hidden></div>
   </header>
 
   <main class="view" id="view"></main>

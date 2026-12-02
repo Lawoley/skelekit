@@ -3,17 +3,78 @@
  *
  * export: renderHome({ identity, stats, pivots, setupPrompt, onNavigate })
  *   identity:    the profile display name, or '' when none is set.
- *                The heading is the identity, else the word 'Home'
- *                (never the app title).
+ *                It no longer renders a heading (the identity lives in
+ *                the hero greeting); it only drives the setup prompt.
  *   stats:       [{ label, value, sub? }] — glance figures, already
  *                formatted. value may be a string or a DOM element.
  *                All stats render inside a single panel.
  *   pivots:      [{ label, view }] — full-width navigation rows into
  *                the app's sections.
- *   setupPrompt: { label, view } — shown right after the heading as a
- *                pivot-style row only when identity is empty.
+ *   setupPrompt: { label, view } — shown first as a pivot-style row
+ *                only when identity is empty.
  *   onNavigate:  called with a view name when a row is tapped.
+ *   Pivots may carry icon (a key of the built-in icon set) and detail
+ *   (a small second line under the label).
+ *
+ * export: setHeroHeadline({ label, value, sub }) — fills the header's
+ *   .app-hero__headline slot (value: string or DOM node) and shows it.
+ * export: clearHeroHeadline() — empties and hides that slot.
  */
+
+const SVG_OPEN = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" '
+  + 'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+const ICONS = {
+  people: SVG_OPEN + '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/>'
+    + '<circle cx="17" cy="9" r="2.5"/><path d="M17 14c2.5 0 4.5 2 4.5 4.5"/></svg>',
+  plus: SVG_OPEN + '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
+  payment: SVG_OPEN + '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>',
+  owing: SVG_OPEN + '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  chart: SVG_OPEN + '<path d="M4 20h16M7 20v-7M12 20V6M17 20v-10"/></svg>',
+  book: SVG_OPEN + '<path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14"/></svg>',
+  check: SVG_OPEN + '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></svg>',
+  star: SVG_OPEN + '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>',
+  person: SVG_OPEN + '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>',
+};
+
+function heroSlot() {
+  return document.querySelector('.app-hero__headline');
+}
+
+export function setHeroHeadline({ label, value, sub } = {}) {
+  const slot = heroSlot();
+  if (!slot) return;
+  slot.textContent = '';
+  const l = document.createElement('div');
+  l.className = 'app-hero__headline-label';
+  l.textContent = label || '';
+  const v = document.createElement('div');
+  v.className = 'app-hero__headline-value';
+  if (value && value.nodeType === 1) v.appendChild(value);
+  else v.textContent = String(value ?? '');
+  slot.append(l, v);
+  if (typeof sub === 'string' && sub !== '') {
+    const s = document.createElement('div');
+    s.className = 'app-hero__headline-sub';
+    s.textContent = sub;
+    slot.appendChild(s);
+  }
+  slot.removeAttribute('hidden');
+}
+
+export function clearHeroHeadline() {
+  const slot = heroSlot();
+  if (!slot) return;
+  slot.textContent = '';
+  slot.setAttribute('hidden', '');
+}
+
+function pivotMark(iconKey) {
+  const mark = document.createElement('span');
+  mark.className = 'sk-home-pivot__mark';
+  mark.setAttribute('aria-hidden', 'true');
+  mark.innerHTML = ICONS[iconKey] || ICONS.plus;
+  return mark;
+}
 
 function chev() {
   const c = document.createElement('span');
@@ -35,17 +96,12 @@ export function renderHome({ identity = '', stats = [], pivots = [], setupPrompt
 
   const hasIdentity = typeof identity === 'string' && identity !== '';
 
-  const h = document.createElement('h1');
-  h.className = 'sk-home-identity';
-  h.textContent = hasIdentity ? identity : 'Home';
-  root.appendChild(h);
-
   if (!hasIdentity && setupPrompt && typeof setupPrompt === 'object') {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'sk-home-pivot sk-home-setup';
     btn.dataset.viewTarget = setupPrompt.view;
-    btn.append(pivotLabel(setupPrompt.label), chev());
+    btn.append(pivotMark('person'), pivotLabel(setupPrompt.label), chev());
     btn.addEventListener('click', () => { if (onNavigate) onNavigate(setupPrompt.view); });
     root.appendChild(btn);
   }
@@ -83,10 +139,19 @@ export function renderHome({ identity = '', stats = [], pivots = [], setupPrompt
       btn.type = 'button';
       btn.className = 'sk-home-pivot';
       btn.dataset.viewTarget = p.view;
-      const mark = document.createElement('span');
-      mark.className = 'sk-home-pivot__mark';
-      mark.setAttribute('aria-hidden', 'true');
-      btn.append(mark, pivotLabel(p.label), chev());
+      btn.appendChild(pivotMark(p.icon));
+      if (typeof p.detail === 'string' && p.detail !== '') {
+        const texts = document.createElement('span');
+        texts.className = 'sk-home-pivot__texts';
+        const d = document.createElement('span');
+        d.className = 'sk-home-pivot__detail';
+        d.textContent = p.detail;
+        texts.append(pivotLabel(p.label), d);
+        btn.appendChild(texts);
+      } else {
+        btn.appendChild(pivotLabel(p.label));
+      }
+      btn.appendChild(chev());
       btn.addEventListener('click', () => { if (onNavigate) onNavigate(p.view); });
       list.appendChild(btn);
     }

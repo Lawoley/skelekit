@@ -88,7 +88,6 @@ function setFieldError(form, fieldName, message) {
     errEl = document.createElement('span');
     errEl.className = 'sk-field-error';
     errEl.setAttribute('role', 'alert');
-    errEl.style.cssText = 'color:#c0392b;font-size:0.85em;display:block;margin-top:2px;';
     wrapper.appendChild(errEl);
   }
   errEl.textContent = message;
@@ -118,15 +117,6 @@ function showSummaryErrors(form, messages) {
     summary = document.createElement('div');
     summary.className = 'sk-error-summary';
     summary.setAttribute('role', 'alert');
-    summary.style.cssText = [
-      'background:#fdecea',
-      'border:1px solid #c0392b',
-      'border-radius:4px',
-      'padding:8px 12px',
-      'margin-bottom:12px',
-      'color:#c0392b',
-      'font-size:0.9em',
-    ].join(';');
     form.prepend(summary);
   }
   summary.innerHTML = messages.map(m => `<div>${m}</div>`).join('');
@@ -185,11 +175,9 @@ export function createFormEngine(db) {
     button.type = 'button';
     button.className = 'sk-ref-picker-button';
     styleControl(button);
-    button.style.cssText += 'text-align:left;cursor:pointer;';
 
     const panel = document.createElement('div');
     panel.className = 'sk-ref-picker-panel';
-    panel.style.cssText = 'background:#fff;border:1px solid #ddd;border-radius:8px;margin-top:4px;';
     panel.style.display = 'none';
 
     const search = document.createElement('input');
@@ -200,7 +188,6 @@ export function createFormEngine(db) {
 
     const results = document.createElement('div');
     results.className = 'sk-ref-picker-results';
-    results.style.cssText = 'max-height:220px;overflow-y:auto;';
 
     panel.appendChild(search);
     panel.appendChild(results);
@@ -251,16 +238,14 @@ export function createFormEngine(db) {
       opt.className = pinned ? 'sk-ref-picker-option sk-ref-picker-pinned' : 'sk-ref-picker-option';
       opt.dataset.id = String(id);
       opt.textContent = text;
-      opt.style.cssText = 'display:block;width:100%;text-align:left;padding:12px 14px;min-height:48px;background:none;border:none;border-bottom:1px solid #eee;cursor:pointer;box-sizing:border-box;font-size:1em;color:#16191D;';
       opt.addEventListener('click', () => choose(id, pinned));
       return opt;
     }
 
     function makeNote(cls, text) {
       const d = document.createElement('div');
-      d.className = cls;
+      d.className = cls + ' sk-ref-picker-note';
       d.textContent = text;
-      d.style.cssText = 'color:#666;font-size:0.85em;padding:8px 14px;';
       return d;
     }
 
@@ -394,7 +379,6 @@ export function createFormEngine(db) {
     const form = document.createElement('form');
     form.className = 'sk-form';
     form.noValidate = true;
-    form.style.cssText = 'display:flex;flex-direction:column;gap:14px;';
 
     // ---- build one wrapper per field ---------------------------------------
     // Track refs to each control for value collection
@@ -407,17 +391,15 @@ export function createFormEngine(db) {
       const wrapper = document.createElement('div');
       wrapper.className = 'sk-field';
       wrapper.setAttribute('data-field', name);
-      wrapper.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
 
       const label = document.createElement('label');
       label.textContent = humanLabel(name);
       if (showOptional && !required) {
         const suffix = document.createElement('span');
         suffix.textContent = ' (optional)';
-        suffix.style.cssText = 'color:#777;font-weight:400;';
+        suffix.className = 'sk-label-suffix';
         label.appendChild(suffix);
       }
-      label.style.cssText = 'font-weight:600;font-size:0.95em;';
 
       let control;
 
@@ -455,10 +437,9 @@ export function createFormEngine(db) {
       // --- boolean → checkbox ----------------------------------------------
       else if (type === 'boolean') {
         const checkWrap = document.createElement('div');
-        checkWrap.style.cssText = 'display:flex;align-items:center;gap:8px;';
+        checkWrap.className = 'sk-check-wrap';
         control = document.createElement('input');
         control.type = 'checkbox';
-        control.style.cssText = 'width:20px;height:20px;cursor:pointer;';
         if (initialValues && initialValues[name]) control.checked = Boolean(initialValues[name]);
         checkWrap.appendChild(control);
         // label is already created; for boolean, attach the control differently
@@ -513,7 +494,7 @@ export function createFormEngine(db) {
 
     // ---- button row --------------------------------------------------------
     const btnRow = document.createElement('div');
-    btnRow.style.cssText = 'display:flex;gap:10px;margin-top:4px;';
+    btnRow.className = 'sk-btn-row';
 
     const submitBtn = document.createElement('button');
     submitBtn.type = 'submit';
@@ -744,7 +725,6 @@ export function createFormEngine(db) {
       searchInput.className = 'sk-list-search';
       searchInput.placeholder = searchPlaceholder || 'Search…';
       styleControl(searchInput);
-      searchInput.style.marginBottom = '12px';
       searchInput.addEventListener('input', () => {
         query = searchInput.value.trim().toLowerCase();
         shownCount = 50;
@@ -756,12 +736,10 @@ export function createFormEngine(db) {
       const mk = (tag, cls) => { const n = document.createElement(tag); n.className = cls; return n; };
       const sortOrders = sorts.map(e => [e.key, e.label]);
       const wrap = mk('div', 'sk-sort-control');
-      wrap.style.cssText = 'margin-bottom:12px;';
       const sortBtn = mk('button', 'sk-sort-button');
       sortBtn.type = 'button';
-      sortBtn.style.cssText = 'background:#fff;border:1px solid #bbb;border-radius:8px;padding:8px 14px;min-height:48px;font-size:1em;font-weight:600;cursor:pointer;color:#333;box-sizing:border-box;';
       const sortMenu = mk('div', 'sk-sort-menu');
-      sortMenu.style.cssText = 'background:#fff;border:1px solid #ddd;border-radius:8px;margin-top:4px;overflow:hidden;display:none;';
+      sortMenu.style.display = 'none';
       let menuOpen = false;
       const closeOnOutside = () => setMenu(false);
       function setMenu(open) {
@@ -779,7 +757,7 @@ export function createFormEngine(db) {
           const opt = mk('button', 'sk-sort-option');
           opt.type = 'button';
           opt.textContent = isActive ? `✓ ${label}` : label;
-          opt.style.cssText = 'display:block;width:100%;text-align:left;padding:10px 14px;min-height:48px;background:none;border:none;border-bottom:1px solid #eee;cursor:pointer;box-sizing:border-box;font-size:1em;color:#16191D;' + (isActive ? 'font-weight:700;' : '');
+          if (isActive) opt.classList.add('sk-sort-option--active');
           opt.addEventListener('click', () => {
             activeSortKey = key;
             shownCount = 50;
@@ -820,7 +798,7 @@ export function createFormEngine(db) {
         records = await db[entityName].list(filter);
       } catch (err) {
         const errEl = document.createElement('p');
-        errEl.style.color = '#c0392b';
+        errEl.className = 'sk-field-error';
         errEl.textContent = `Error loading records: ${err}`;
         rowsHolder.innerHTML = '';
         rowsHolder.appendChild(errEl);
@@ -856,7 +834,6 @@ export function createFormEngine(db) {
       if (visible.length === 0) {
         const empty = document.createElement('p');
         empty.className = 'sk-list-empty';
-        empty.style.cssText = 'color:#888;font-style:italic;padding:12px 0;';
         empty.textContent = allRecords.length === 0
           ? `No ${entityName} records yet.`
           : 'No matches for your search.';
@@ -903,20 +880,9 @@ export function createFormEngine(db) {
       function buildRecordRow(record) {
           const row = document.createElement('div');
           row.className = 'sk-list-row';
-          row.style.cssText = [
-            'background:#fff',
-            'border:1px solid #ddd',
-            'border-radius:6px',
-            'padding:12px 14px',
-            'margin-bottom:8px',
-            'cursor:pointer',
-            'position:relative',
-            'min-height:48px',
-            'box-sizing:border-box',
-          ].join(';');
 
           const inner = document.createElement('div');
-          inner.style.cssText = 'flex:1;min-width:0;';
+          inner.className = 'sk-row-inner';
 
           if (renderItem) {
             // Custom renderer
@@ -932,7 +898,6 @@ export function createFormEngine(db) {
             if (titleField) {
               const title = document.createElement('div');
               title.className = 'sk-row-title';
-              title.style.cssText = 'font-weight:700;font-size:1em;margin-bottom:6px;';
               title.textContent = record[titleField.name] || `#${record.id}`;
               inner.appendChild(title);
             }
@@ -962,7 +927,7 @@ export function createFormEngine(db) {
           }
 
           // Tap target for editing
-          inner.addEventListener('click', () => {
+          row.addEventListener('click', () => {
             if (onEdit) onEdit(record);
           });
 
@@ -971,27 +936,19 @@ export function createFormEngine(db) {
           deleteBtn.type = 'button';
           deleteBtn.className = 'sk-row-delete';
           deleteBtn.textContent = 'Delete';
-          deleteBtn.style.cssText = [
-            'background:none',
-            'border:none',
-            'color:#C0392B',
-            'font-weight:600',
-            'font-size:0.95em',
-            'cursor:pointer',
-            'padding:8px 4px',
-            'min-height:44px',
-            'align-self:flex-start',
-          ].join(';');
 
           deleteBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             removeRecord(record);
           });
 
-          row.style.display = 'flex';
-          row.style.alignItems = 'flex-start';
-          row.style.gap = '8px';
-
+          const chipText = titleField ? initialsOf(record[titleField.name]) : '';
+          if (chipText) {
+            const chip = document.createElement('div');
+            chip.className = 'sk-row-chip';
+            chip.textContent = chipText;
+            row.appendChild(chip);
+          }
           row.appendChild(inner);
           row.appendChild(deleteBtn);
         return row;
@@ -1000,18 +957,8 @@ export function createFormEngine(db) {
       function buildGroupRow(records) {
         const row = document.createElement('div');
         row.className = 'sk-list-row sk-list-group';
-        row.style.cssText = [
-          'background:#fff',
-          'border:1px solid #ddd',
-          'border-radius:6px',
-          'padding:12px 14px',
-          'margin-bottom:8px',
-          'position:relative',
-          'min-height:48px',
-          'box-sizing:border-box',
-        ].join(';');
         const inner = document.createElement('div');
-        inner.style.cssText = 'flex:1;min-width:0;';
+        inner.className = 'sk-row-inner';
         const helpers = {
           remove: (rec) => removeRecord(rec),
           edit: (rec) => { if (onEdit) onEdit(rec); },
@@ -1062,13 +1009,11 @@ export function createFormEngine(db) {
         if (totalGroups > toRender.length) {
           const count = document.createElement('p');
           count.className = 'sk-list-count';
-          count.style.cssText = 'color:#888;margin:8px 0;';
           count.textContent = `Showing ${toRender.length} of ${totalGroups}`;
           const more = document.createElement('button');
           more.type = 'button';
-          more.className = 'sk-list-more';
+          more.className = 'btn sk-list-more';
           more.textContent = 'Show More';
-          more.style.cssText = 'min-height:44px;padding:8px 16px;border:1.5px solid #bbb;border-radius:8px;background:#fff;font-weight:600;cursor:pointer;font-size:1em;color:#16191D;';
           more.addEventListener('click', () => { shownCount += 50; paint(); });
           footerHolder.appendChild(count);
           footerHolder.appendChild(more);
@@ -1090,13 +1035,11 @@ export function createFormEngine(db) {
       if (total > toRender.length) {
         const count = document.createElement('p');
         count.className = 'sk-list-count';
-        count.style.cssText = 'color:#888;margin:8px 0;';
         count.textContent = `Showing ${toRender.length} of ${total}`;
         const more = document.createElement('button');
         more.type = 'button';
-        more.className = 'sk-list-more';
+        more.className = 'btn sk-list-more';
         more.textContent = 'Show More';
-        more.style.cssText = 'min-height:44px;padding:8px 16px;border:1.5px solid #bbb;border-radius:8px;background:#fff;font-weight:600;cursor:pointer;font-size:1em;color:#16191D;';
         more.addEventListener('click', () => { shownCount += 50; paint(); });
         footerHolder.appendChild(count);
         footerHolder.appendChild(more);
@@ -1120,35 +1063,19 @@ export function createFormEngine(db) {
 // ---------------------------------------------------------------------------
 
 function styleControl(el) {
-  el.style.cssText = [
-    'padding:10px 12px',
-    'border:1px solid #bbb',
-    'border-radius:4px',
-    'font-size:1em',
-    'width:100%',
-    'box-sizing:border-box',
-    'min-height:44px',
-    'background:#fff',
-    'color:#222',
-  ].join(';');
+  el.classList.add('sk-control');
 }
 
 function styleButton(el, variant) {
-  const base = [
-    'padding:8px 18px',
-    'border:none',
-    'border-radius:4px',
-    'font-size:1em',
-    'cursor:pointer',
-    'min-height:44px',
-    'font-weight:600',
-  ];
-  if (variant === 'primary') {
-    base.push('background:#00A651', 'color:#fff');
-  } else {
-    base.push('background:#eee', 'color:#333', 'border:1px solid #bbb');
-  }
-  el.style.cssText = base.join(';');
+  if (variant === 'primary') el.classList.add('btn', 'btn-primary');
+  else el.classList.add('btn');
+}
+
+/** Initials (first letters of first two words, uppercased) from a title value. */
+function initialsOf(value) {
+  if (typeof value !== 'string') return '';
+  const words = value.trim().split(/\s+/).filter(Boolean);
+  return words.slice(0, 2).map(w => w.charAt(0)).join('').toUpperCase();
 }
 
 /**
@@ -1157,7 +1084,7 @@ function styleButton(el, variant) {
  */
 function fieldLine(name, type, value) {
   const line = document.createElement('div');
-  line.style.cssText = 'font-size:0.9em;color:#444;margin-bottom:2px;';
+  line.className = 'sk-field-line';
 
   let display;
   if (type === 'money' || type === 'computed') {

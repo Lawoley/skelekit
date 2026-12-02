@@ -179,9 +179,8 @@ await openPicker(pupilPicker, 'pupil options load');
 const firstOpt = pupilPicker.querySelector('.sk-ref-picker-option');
 check('picker options carry the standard option class',
   !!firstOpt && firstOpt.classList.contains('sk-ref-picker-option'));
-check('picker option text is body size (inline 1em)', !!firstOpt && firstOpt.style.fontSize === '1em');
-check('picker option text is dark ink, not link blue',
-  !!firstOpt && ['rgb(22, 25, 29)', '#16191d'].includes(firstOpt.style.color));
+check('picker option text takes size and colour from the stylesheet, not inline styles',
+  !!firstOpt && firstOpt.style.fontSize === '' && firstOpt.style.color === '');
 type(pupilPicker.querySelector('.sk-ref-picker-search'), 'bola');
 await until(() => $$('.sk-ref-picker-option', pupilPicker).length === 1, 'pupil filter narrows');
 check('partial pupil name offers only the match', optionTexts(pupilPicker)[0] === 'Bola Ahmed');

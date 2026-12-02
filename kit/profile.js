@@ -95,28 +95,23 @@ export function createProfile(schema) {
     const form = document.createElement('form');
     form.className = 'sk-form sk-profile-form';
     form.noValidate = true;
-    form.style.cssText = 'display:flex;flex-direction:column;gap:14px;';
     const current = load();
     const inputs = {};
     for (const f of decl) {
       const wrap = el('div', 'sk-field');
       wrap.setAttribute('data-field', f.name);
-      wrap.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
       const label = el('label', null, f.label);
-      label.style.cssText = 'font-weight:600;font-size:0.95em;';
       const input = document.createElement('input');
       input.type = 'text';
       input.id = `profile-${f.name}`;
       input.name = f.name;
       input.value = current[f.name] || '';
-      input.style.cssText = 'padding:10px 12px;border:1px solid #bbb;border-radius:4px;font-size:1em;width:100%;box-sizing:border-box;min-height:44px;background:#fff;color:#222;';
       label.htmlFor = input.id;
       wrap.append(label, input);
       form.appendChild(wrap);
       inputs[f.name] = input;
     }
-    const btnRow = el('div');
-    btnRow.style.cssText = 'display:flex;gap:10px;margin-top:4px;align-items:center;';
+    const btnRow = el('div', 'sk-btn-row');
     const saveBtn = el('button', 'btn btn-primary', 'Save Profile');
     saveBtn.type = 'submit';
     btnRow.appendChild(saveBtn);
@@ -146,7 +141,6 @@ export function createProfile(schema) {
     wrap.appendChild(el('h1', null, 'Set Up Your Profile'));
     const intro = el('p', null,
       `Put your name on this copy of ${(schema && schema.title) || 'the app'}. You can change it any time in Profile.`);
-    intro.style.color = '#585350';
     wrap.appendChild(intro);
     wrap.appendChild(renderProfileForm({ onSaved: onDone, onSkip: onDone }));
     return wrap;
@@ -168,40 +162,24 @@ export function createProfile(schema) {
       .map(w => w.charAt(0).toUpperCase()).join('');
   }
 
-  // Show the display name in the app header, under the app title, and
-  // mount the profile button.
+  // Mount the hero header: the profile disc in the top row, and the
+  // greeting row (decorative disc, display name, person name).
   function mountHeader({ onProfile = null } = {}) {
     const header = document.querySelector('.app-header');
     if (!header) return;
-    let wrap = header.querySelector('.app-header__titles');
-    if (!wrap) {
-      wrap = el('div', 'app-header__titles');
-      const title = header.querySelector('.app-header__title');
-      if (title) {
-        header.insertBefore(wrap, title);
-        wrap.appendChild(title);
-      } else {
-        header.prepend(wrap);
-      }
-    }
-    let line = wrap.querySelector('.app-header__profile');
-    if (!line) {
-      line = el('span', 'app-header__profile');
-      wrap.appendChild(line);
-    }
+    const top = header.querySelector('.app-hero__top') || header;
     const name = displayName();
-    line.textContent = name;
-    line.style.display = name ? '' : 'none';
+    const person = personName();
 
     let btn = header.querySelector('.app-header__disc');
     if (!btn) {
       btn = el('button', 'app-header__disc');
       btn.type = 'button';
       btn.addEventListener('click', () => { if (btn._skOnProfile) btn._skOnProfile(); });
-      header.appendChild(btn);
     }
+    if (btn.parentNode !== top) top.appendChild(btn);
     if (onProfile) btn._skOnProfile = onProfile;
-    const ownerName = personName() || name;
+    const ownerName = person || name;
     if (ownerName) {
       btn.textContent = initialsOf(ownerName);
       btn.classList.add('app-header__disc--set');
@@ -213,6 +191,46 @@ export function createProfile(schema) {
       btn.classList.remove('app-header__disc--set');
       btn.setAttribute('aria-label', 'Profile');
     }
+
+    let greeting = header.querySelector('.app-hero__greeting');
+    if (!greeting) {
+      greeting = el('div', 'app-hero__greeting');
+      header.appendChild(greeting);
+    }
+    let gDisc = greeting.querySelector('.app-hero__disc');
+    if (!gDisc) {
+      gDisc = el('span', 'app-hero__disc');
+      gDisc.setAttribute('aria-hidden', 'true');
+      greeting.prepend(gDisc);
+    }
+    const discInitials = initialsOf(name || person);
+    if (discInitials) gDisc.textContent = discInitials;
+    else gDisc.innerHTML = PERSON_SVG;
+
+    let names = greeting.querySelector('.app-hero__names');
+    if (!names) {
+      names = el('div', 'app-hero__names');
+      greeting.appendChild(names);
+    }
+    let line = header.querySelector('.app-header__profile');
+    if (!line) line = el('span', 'app-header__profile');
+    if (line.parentNode !== names) names.prepend(line);
+    const strong = name || person;
+    line.textContent = strong;
+    line.style.display = strong ? '' : 'none';
+
+    let small = names.querySelector('.app-hero__person');
+    if (person && name) {
+      if (!small) {
+        small = el('div', 'app-hero__person');
+        names.appendChild(small);
+      }
+      small.textContent = person;
+    } else if (small) {
+      small.remove();
+    }
+
+    greeting.style.display = (name || person) ? '' : 'none';
   }
 
   // The designed header unit for the Profile view; null when nothing is set.

@@ -13,7 +13,7 @@ import { schema } from './generated/schema.js';
 import { createBackup, checkBackupPayload } from '../../kit/backup.js';
 import { createReportEngine, formatDate } from '../../kit/reports.js';
 import { createProfile } from '../../kit/profile.js';
-import { renderHome } from '../../kit/home.js';
+import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.js';
 
 
 // Ask the browser to keep this phone's data after the first successful save.
@@ -45,7 +45,7 @@ import { renderHome } from '../../kit/home.js';
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 34 · 2 Dec 2026';
+const BUILD = 'Build 35 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -159,8 +159,8 @@ function storeHash(h) {
 
 function showRegenerationShimmer() {
   clearView();
-  const line = el('p', null, 'Rebuilt from its schema');
-  line.style.cssText = 'text-align:center;color:#585350;font-weight:600;margin:0 0 16px 0;';
+  const line = el('p', 'sk-shimmer-line', 'Rebuilt from its schema');
+  line.style.margin = '0 0 16px 0';
   viewEl.appendChild(line);
   for (let i = 0; i < 3; i++) {
     viewEl.appendChild(el('div', 'sk-skeleton-card'));
@@ -172,6 +172,7 @@ function showRegenerationShimmer() {
 // ---------------------------------------------------------------------------
 
 async function navigate(viewName, params = {}) {
+  clearHeroHeadline();
   clearView();
   switch (viewName) {
     case 'home':        return renderHomeView();
@@ -200,16 +201,19 @@ async function renderHomeView() {
   const stats = [
     { label: 'Pupils', value: String(pupils.length) },
     { label: 'Subjects', value: String(subjects.length) },
-    { label: "Today's Attendance",
-      value: marks.length === 0 ? 'Not marked yet' : `${present} of ${marks.length} present`,
-      sub: marks.length > 0 && unmarked > 0 ? `${unmarked} unmarked` : '' },
   ];
+  const attendanceSub = marks.length > 0 && unmarked > 0 ? `${unmarked} unmarked` : '';
+  setHeroHeadline({
+    label: "Today's Attendance",
+    value: marks.length === 0 ? 'Not marked yet' : `${present} of ${marks.length} present`,
+    sub: attendanceSub || undefined,
+  });
   const pivots = [
-    { label: 'Pupils', view: 'pupils' },
-    { label: 'Subjects', view: 'subjects' },
-    { label: 'Attendance', view: 'attendance' },
-    { label: 'Scores', view: 'scores' },
-    { label: 'Reports', view: 'summary' },
+    { label: 'Pupils', view: 'pupils', icon: 'people' },
+    { label: 'Subjects', view: 'subjects', icon: 'book' },
+    { label: 'Attendance', view: 'attendance', icon: 'check' },
+    { label: 'Scores', view: 'scores', icon: 'star' },
+    { label: 'Reports', view: 'summary', icon: 'chart' },
   ];
   viewEl.appendChild(renderHome({
     identity: profile.displayName(),
@@ -273,26 +277,21 @@ async function renderPupilsView() {
 
       if (record.attendancePercent !== undefined && record.attendancePercent !== null) {
         const line = el('div', null, `Attendance: ${record.attendancePercent}%`);
-        line.style.color = '#585350';
         wrapper.appendChild(line);
       }
       if (record.averageScore !== undefined && record.averageScore !== null) {
         const line = el('div', null, `Average: ${record.averageScore}`);
-        line.style.color = '#585350';
         wrapper.appendChild(line);
       }
       if (record.gradeBand) {
         const bandRow = el('div');
         bandRow.style.cssText = 'display:flex;align-items:center;gap:8px;margin-top:4px;';
         bandRow.appendChild(el('span', null, 'Band:'));
-        bandRow.firstChild.style.color = '#585350';
         bandRow.appendChild(bandChip(record.gradeBand));
         wrapper.appendChild(bandRow);
       }
       if (record.attendancePercent == null && record.averageScore == null) {
-        const line = el('div', null, 'No marks or scores yet');
-        line.style.color = '#A09C96';
-        line.style.fontStyle = 'italic';
+        const line = el('div', 'sk-faint-line', 'No marks or scores yet');
         wrapper.appendChild(line);
       }
       return wrapper;
@@ -479,8 +478,7 @@ async function renderPupilDetailView(pupilId) {
     return x.id < y.id ? 1 : x.id > y.id ? -1 : 0;
   });
   if (attMarks.length === 0) {
-    const none = el('p', null, 'No attendance marks yet.');
-    none.style.color = '#585350';
+    const none = el('p', 'sk-muted-text', 'No attendance marks yet.');
     attHolder.appendChild(none);
   }
   let attForm = null;
@@ -570,21 +568,13 @@ async function renderAttendanceView() {
   dateRow.style.cssText = 'display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap;';
   const dateLabel = el('label', null, 'Date:');
   dateLabel.setAttribute('for', 'attendanceDate');
-  dateLabel.style.fontWeight = '600';
+  dateLabel.className = 'sk-date-label';
   const dateInput = el('input');
   dateInput.id = 'attendanceDate';
   dateInput.type = 'date';
   dateInput.value = todayISO();
-  dateInput.style.cssText = [
-    'min-height:48px',
-    'padding:8px 12px',
-    'border:1.5px solid #E2DDD5',
-    'border-radius:8px',
-    'font-size:1em',
-    'flex:1',
-    'min-width:160px',
-    'background:#FFFDF9',
-  ].join(';');
+  dateInput.className = 'sk-input';
+  dateInput.style.cssText = 'flex:1;min-width:160px;';
   dateRow.append(dateLabel, dateInput);
   viewEl.appendChild(dateRow);
 
@@ -595,12 +585,12 @@ async function renderAttendanceView() {
   markAllRow.appendChild(markAllBtn);
   viewEl.appendChild(markAllRow);
 
-  const countsLine = el('p', null, '');
-  countsLine.style.cssText = 'color:#585350;font-weight:600;margin-bottom:16px;';
+  const countsLine = el('p', 'sk-muted-line', '');
+  countsLine.style.marginBottom = '16px';
   viewEl.appendChild(countsLine);
 
-  const savedLine = el('p', 'sk-attendance-saved', '');
-  savedLine.style.cssText = 'color:#585350;margin-bottom:16px;';
+  const savedLine = el('p', 'sk-attendance-saved sk-muted-line', '');
+  savedLine.style.marginBottom = '16px';
   viewEl.appendChild(savedLine);
 
   let rosterToken = 0;
@@ -776,7 +766,8 @@ async function renderScoresView() {
   const filterRow = el('div');
   filterRow.style.cssText = 'display:flex;gap:10px;margin:16px 0;flex-wrap:wrap;';
   const label = el('label', null, 'Show:');
-  label.style.cssText = 'font-weight:600;align-self:center;';
+  label.className = 'sk-date-label';
+  label.style.alignSelf = 'center';
   const picker = forms.createRefPicker({
     schema,
     target: 'Pupil',
@@ -827,10 +818,8 @@ async function renderScoresView() {
         wrapper.appendChild(el('div', 'sk-row-title',
           `${pupil ? pupil.fullName : 'Pupil'} · ${record.assessment}`));
         const line = el('div', null, subj ? subj.name : 'subject');
-        line.style.color = '#585350';
         wrapper.appendChild(line);
         const scoreLine = el('div', 'money', String(record.score));
-        scoreLine.style.fontSize = '1.05rem';
         wrapper.appendChild(scoreLine);
         return wrapper;
       },
@@ -906,21 +895,13 @@ async function renderSummaryView() {
   dateRow.style.cssText = 'display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap;';
   const dateLabel = el('label', null, 'Date:');
   dateLabel.setAttribute('for', 'summaryDate');
-  dateLabel.style.fontWeight = '600';
+  dateLabel.className = 'sk-date-label';
   const dateInput = el('input');
   dateInput.id = 'summaryDate';
   dateInput.type = 'date';
   dateInput.value = todayISO();
-  dateInput.style.cssText = [
-    'min-height:48px',
-    'padding:8px 12px',
-    'border:1.5px solid #E2DDD5',
-    'border-radius:8px',
-    'font-size:1em',
-    'flex:1',
-    'min-width:160px',
-    'background:#FFFDF9',
-  ].join(';');
+  dateInput.className = 'sk-input';
+  dateInput.style.cssText = 'flex:1;min-width:160px;';
   dateRow.append(dateLabel, dateInput);
   viewEl.appendChild(dateRow);
 
@@ -1022,7 +1003,7 @@ async function boot() {
 
   const footer = document.createElement('footer');
   footer.textContent = BUILD;
-  footer.style.cssText = 'text-align:center;font-size:0.78rem;color:#585350;padding:12px 8px 28px;';
+  footer.className = 'sk-footer-note';
   document.body.appendChild(footer);
 
   profile.mountHeader({ onProfile: () => navigate('profile') });

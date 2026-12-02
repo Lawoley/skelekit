@@ -180,7 +180,7 @@ check('no list row uses the retired wording',
 const jamesMoneyLine = [...rowFor('James Abiola').querySelectorAll('.money')]
   .find(e => e.textContent.includes('Advance'));
 check('the advance line on the list renders in the payment green',
-  !!jamesMoneyLine && jamesMoneyLine.style.color === 'rgb(0, 166, 81)');
+  !!jamesMoneyLine && jamesMoneyLine.classList.contains('sk-kind--payment'));
 
 // ---------------------------------------------------------------------------
 // B — Customer page header wording

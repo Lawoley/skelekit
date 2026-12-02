@@ -90,8 +90,8 @@ type(view.querySelector('[data-field="shopName"] input'), 'Mama Nkechi Stores');
 
 await until(() => view.querySelector('.sk-home'), 'home after setup save');
 report('saving the setup lands on Home', true);
-report('the Home identity is the shop name',
-  view.querySelector('.sk-home-identity').textContent === 'Mama Nkechi Stores');
+report('the hero greeting carries the shop name as the identity',
+  document.querySelector('.app-header__profile').textContent === 'Mama Nkechi Stores');
 const headerLine = document.querySelector('.app-header__profile');
 report('the header carries the shop name too',
   !!headerLine && headerLine.textContent === 'Mama Nkechi Stores' && headerLine.style.display !== 'none');

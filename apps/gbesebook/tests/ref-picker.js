@@ -212,9 +212,8 @@ check('30 options rendered before typing', $$('.sk-ref-picker-option', picker).l
 const firstOpt = picker.querySelector('.sk-ref-picker-option');
 check('picker options carry the standard option class',
   !!firstOpt && firstOpt.classList.contains('sk-ref-picker-option'));
-check('picker option text is body size (inline 1em)', !!firstOpt && firstOpt.style.fontSize === '1em');
-check('picker option text is dark ink, not link blue',
-  !!firstOpt && ['rgb(22, 25, 29)', '#16191d'].includes(firstOpt.style.color));
+check('picker option text takes size and colour from the stylesheet, not inline styles',
+  !!firstOpt && firstOpt.style.fontSize === '' && firstOpt.style.color === '');
 type(picker.querySelector('.sk-ref-picker-search'), 'mari');
 await until(() => $$('.sk-ref-picker-option', picker).length === 2, 'name filter narrows');
 check('partial name offers only matches',
@@ -303,9 +302,10 @@ await until(() => document.querySelector('.sk-report-search'), 'reports view ren
 type(document.querySelector('.sk-report-search'), 'Cust 07');
 await until(() => document.querySelector('.sk-report-choice'), 'chooser offers Cust 07');
 const choice = document.querySelector('.sk-report-choice');
-check('report chooser names are body size', choice.style.fontSize === '1em');
+check('report chooser names are body size',
+  choice.style.fontSize === '' && ruleFor('.sk-report-choice').includes('font-size: 1rem'));
 check('report chooser names are dark ink',
-  ['rgb(22, 25, 29)', '#16191d'].includes(choice.style.color));
+  choice.style.color === '' && ruleFor('.sk-report-choice').includes('color: var(--color-text)'));
 
 console.log(failures === 0 ? `PASS: ${assertions} assertions` : `FAIL: ${failures} of ${assertions} assertions failed`);
 process.exit(failures === 0 ? 0 : 1);

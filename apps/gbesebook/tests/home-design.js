@@ -9,8 +9,10 @@
  *   - Money figures render the ₦ in its own span, apart from the
  *     digits (the Build 33 collision: U+20A6 at weight 800 with tight
  *     letter-spacing merged into the first digit).
- *   - The Home heading is the profile display name, or 'Home' with a
- *     setup prompt — never the app name printed twice.
+ *   - Phase 35: the header is the hero — the greeting carries the
+ *     identity (hidden when unset, with the setup prompt offered), and
+ *     the headline figure (Total Outstanding) lives in the hero; the
+ *     panel holds the remaining stats.
  *   - The header profile disc owns the top right on every view:
  *     neutral mark when no profile is set, the owner's initials when
  *     set, aria-label the owner's name; it opens the Profile view,
@@ -104,8 +106,9 @@ report('with no profile set it shows the neutral mark (an SVG), not initials',
 report('and its accessible label is "Profile"', disc().getAttribute('aria-label') === 'Profile');
 
 // --- Home heading + setup prompt ------------------------------------------------
-report('the Home heading is "Home" when no profile is set',
-  view.querySelector('.sk-home-identity').textContent === 'Home');
+report('Home carries no identity heading — the identity lives in the hero, hidden when unset',
+  !view.querySelector('.sk-home-identity')
+  && document.querySelector('.app-hero__greeting').style.display === 'none');
 const setupRow = view.querySelector('.sk-home-setup');
 report('the setup prompt row is offered',
   !!setupRow && setupRow.querySelector('.sk-home-pivot__label').textContent === 'Set up your shop profile');
@@ -116,14 +119,17 @@ report('the app name appears only in the app bar, never twice on Home',
 const panels = view.querySelectorAll('.sk-home-panel');
 report('the KPIs live in exactly ONE panel', panels.length === 1);
 const stats = $$('.sk-home-stat', panels[0]);
-report('the panel holds all four stats', stats.length === 4, `${stats.length}`);
+report('the panel holds the three remaining stats (the headline figure lives in the hero)', stats.length === 3, `${stats.length}`);
 const statByLabel = (label) => stats.find(t => t.querySelector('.sk-home-stat__label').textContent === label);
 function moneyParts(el) {
   const sym = el.querySelector('.money__sym');
   const dig = el.querySelector('.money__digits');
   return { sym, dig, ok: !!sym && !!dig && sym.textContent === '₦' && !dig.contains(sym) };
 }
-const out = moneyParts(statByLabel('Total Outstanding').querySelector('.sk-home-stat__value'));
+report('the hero headline is Total Outstanding, with the owing line under it',
+  document.querySelector('.app-hero__headline-label').textContent === 'Total Outstanding'
+  && document.querySelector('.app-hero__headline-sub').textContent === '1 customer owing');
+const out = moneyParts(document.querySelector('.app-hero__headline-value'));
 report('₦550,000 renders with the ₦ in its own span, apart from the digits',
   out.ok && out.dig.textContent === '550,000',
   `sym=${out.sym && out.sym.textContent} digits=${out.dig && out.dig.textContent}`);
@@ -194,9 +200,9 @@ report('the Profile view leads with a proper profile header: big disc, owner nam
 report('with Edit (the form) below it', !!view.querySelector('.sk-profile-form'));
 
 click(btnByText('← Home'));
-await until(() => view.querySelector('.sk-home-identity'), 'home with profile');
-report('the Home heading is now the shop name',
-  view.querySelector('.sk-home-identity').textContent === "Adaeze's Provisions");
+await until(() => view.querySelector('.sk-home'), 'home with profile');
+report('the hero greeting now carries the shop name',
+  document.querySelector('.app-header__profile').textContent === "Adaeze's Provisions");
 report('and the setup prompt is gone', !view.querySelector('.sk-home-setup'));
 
 // --- Statement totals carry the structured ₦ ------------------------------------------

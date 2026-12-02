@@ -112,8 +112,9 @@ const pivot = (label) => [...view.querySelectorAll('.sk-home-pivot')]
 await until(() => view.querySelector('.sk-home'), 'home on boot');
 report('an install with records boots to Home, not the setup',
   !view.querySelector('.sk-profile-form'));
-report('with no profile set, the Home heading is "Home" — the app name is never printed twice',
-  view.querySelector('.sk-home-identity').textContent === 'Home');
+report('with no profile set, Home has no identity heading — the app name is never printed twice',
+  !view.querySelector('.sk-home-identity')
+  && document.querySelector('.app-hero__greeting').style.display === 'none');
 report('and the setup prompt row is offered',
   !!view.querySelector('.sk-home-setup')
   && view.querySelector('.sk-home-setup .sk-home-pivot__label').textContent === 'Set up your shop profile');
@@ -121,10 +122,11 @@ report('and the setup prompt row is offered',
 // --- Figures ---
 const stat = (label) => [...view.querySelectorAll('.sk-home-stat')]
   .find(t => t.querySelector('.sk-home-stat__label').textContent === label);
-report('Total Outstanding is ₦4,000 (5,000 taken − 1,000 paid)',
-  stat('Total Outstanding').querySelector('.sk-home-stat__value').textContent === '₦4,000');
+report('Total Outstanding is ₦4,000 (5,000 taken − 1,000 paid) — the hero headline',
+  document.querySelector('.app-hero__headline-label').textContent === 'Total Outstanding'
+  && document.querySelector('.app-hero__headline-value').textContent === '₦4,000');
 report('its sub-line counts the debtors',
-  stat('Total Outstanding').querySelector('.sk-home-stat__sub').textContent === '1 customer owing');
+  document.querySelector('.app-hero__headline-sub').textContent === '1 customer owing');
 report('Total in Advance is ₦2,000',
   stat('Total in Advance').querySelector('.sk-home-stat__value').textContent === '₦2,000');
 report('Goods Out Today is ₦5,000',
@@ -175,9 +177,9 @@ await until(() => document.querySelector('.app-header__profile').textContent ===
 report('saving the profile puts the shop name in the header', true);
 
 await tab('home');
-await until(() => view.querySelector('.sk-home-identity'), 'home with profile');
-report('the Home identity is now the shop name',
-  view.querySelector('.sk-home-identity').textContent === "Adaeze's Provisions");
+await until(() => view.querySelector('.sk-home'), 'home with profile');
+report('the hero greeting identity is now the shop name',
+  document.querySelector('.app-header__profile').textContent === "Adaeze's Provisions");
 
 // --- The statement letterhead carries the shop name ---
 await tab('customers');
