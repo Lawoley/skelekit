@@ -11,14 +11,16 @@
  * Design for low-end Android: 48 px+ touch targets, readable contrast.
  */
 
+import { formatMoney as moneyFormatMoney } from './money.js';
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** Format a money value as ₦ with thousands separators, e.g. ₦5,000 */
+/** Format a money value with the configured currency symbol and thousands separators (kit/money.js owns the symbol) */
 function formatMoney(value) {
   if (value === undefined || value === null) return '';
-  return '₦' + Number(value).toLocaleString('en-NG');
+  return moneyFormatMoney(value);
 }
 
 /** Format a Date (or date string) as YYYY-MM-DD */
@@ -1080,7 +1082,7 @@ function initialsOf(value) {
 
 /**
  * Build a label/value line element for a row.
- * Handles money (₦ + thousands) and date (YYYY-MM-DD) formatting.
+ * Handles money (currency symbol + thousands) and date (YYYY-MM-DD) formatting.
  */
 function fieldLine(name, type, value) {
   const line = document.createElement('div');

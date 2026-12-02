@@ -186,10 +186,12 @@ await import('../app.js');
 await until(() => document.querySelector('.sk-home'), 'home on boot');
 await tab('pupils');
 await until(() => rowTitles().length === 2, 'pupils list renders');
-await tab('summary');
-await until(() => document.querySelector('.sk-backup-download'), 'backup section');
-check('Summary tab has a download button', !!document.querySelector('button.sk-backup-download'));
-check('Summary tab has a restore file input', !!document.querySelector('input.sk-backup-file'));
+document.querySelector('.app-header__disc').click();
+await until(() => { const m = document.querySelector('.sk-disc-menu'); return m && !m.hidden; }, 'disc menu');
+[...document.querySelectorAll('.sk-disc-menu__row')].find(b => b.textContent.trim() === 'Settings').click();
+await until(() => document.querySelector('.sk-settings'), 'settings view');
+check('Settings has a download button', !![...document.querySelectorAll('.sk-settings button')].find(b => b.textContent.trim() === 'Download Backup'));
+check('Settings has a restore file input', !!document.querySelector('.sk-settings input.sk-backup-file'));
 
 console.log(`backup-roundtrip (classregister): ${assertions} assertions, ${failures} failed`);
 if (failures === 0) console.log('PASS');

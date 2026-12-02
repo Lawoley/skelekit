@@ -1,5 +1,13 @@
 # GbeseBook — Changelog
 
+## 2026-12-02 (Phase 37)
+
+**Schema change:** profile — field `currency` (type: `select`, label "Currency") added after `shopName`. It stores the owner's chosen currency code (default NGN) with the profile, so it rides the backup payload like the other profile values.
+
+No fields were removed. No entities changed.
+
+Mirror updated: `generated/schema.js` (profile fields only — db.js and forms.js are unaffected, the profile is rendered by kit/profile.js and kit/settings.js, not by the generated forms).
+
 ## 2026-12-02 (Phase 25)
 
 **Schema change:** Entry entity — fields `orderId` (type: `text`, optional, system) and `orderNo` (type: `number`, optional, system) added after `date` (Phase 25). Every entry written in one save shares one orderId; orderNo is that customer's order number for the save. Both are stamped by the app at save time, never typed into a form.

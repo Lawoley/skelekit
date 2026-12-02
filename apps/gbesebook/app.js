@@ -9,9 +9,12 @@
 import { db } from './generated/db.js';
 import { formFor, listFor, forms } from './generated/forms.js';
 import { schema } from './generated/schema.js';
-import { createBackup, checkBackupPayload } from '../../kit/backup.js';
+import { createBackup } from '../../kit/backup.js';
 import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFormatDate, formatBalance, formatRunningBalance, fillMoney } from '../../kit/reports.js';
 import { createProfile } from '../../kit/profile.js';
+import { createTheme } from '../../kit/theme.js';
+import { createSettings } from '../../kit/settings.js';
+import { setCurrency } from '../../kit/money.js';
 import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.js';
 
 
@@ -44,7 +47,7 @@ import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.j
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 36 · 2 Dec 2026';
+const BUILD = 'Build 37 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -58,7 +61,7 @@ const indicatorEl = document.getElementById('offlineIndicator');
 
 function formatMoney(value) {
   if (value === undefined || value === null) return '—';
-  return '₦' + Number(value).toLocaleString('en-NG');
+  return kitFormatMoney(value);
 }
 
 /** A fresh order id, shared by every entry written in one save. */
@@ -177,6 +180,7 @@ async function navigate(viewName, params = {}) {
   switch (viewName) {
     case 'home':        return renderHomeView();
     case 'profile':     return renderProfileView();
+    case 'settings':    return renderSettingsView();
     case 'setup':       return renderSetupView();
     case 'customers':   return renderCustomersView();
     case 'customer':    return renderCustomerDetailView(params.customerId);
@@ -246,13 +250,13 @@ function renderProfileView() {
   const profileHead = profile.renderProfileHeader();
   if (profileHead) viewEl.appendChild(profileHead);
   viewEl.appendChild(profile.renderProfileForm({
-    onSaved: () => { profile.mountHeader(); navigate('profile'); },
+    onSaved: () => { profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') }); navigate('profile'); },
   }));
 }
 
 function renderSetupView() {
   viewEl.appendChild(profile.renderSetupView({
-    onDone: () => { profile.mountHeader(); navigate('home'); },
+    onDone: () => { profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') }); navigate('home'); },
   }));
 }
 
@@ -741,7 +745,7 @@ async function renderEntriesView(params = {}) {
   if (params && params.openPayment) payBtn.click();
 }
 
-/** Display text for an entry's item: '3 × Bags of Rice @ ₦50,000' when quantity and unit price are stored, else the plain item text (or the fallback). */
+/** Display text for an entry's item: '3 × Bags of Rice @ 50,000' when quantity and unit price are stored, else the plain item text (or the fallback). */
 function entryItemText(record, fallback) {
   if (record.quantity != null && record.unitPrice != null) {
     return record.quantity + ' × ' + (record.item || fallback) + ' @ ' + formatMoney(record.unitPrice);
@@ -780,11 +784,11 @@ function entryContent(record, customerName) {
 /**
  * One order as ONE card, collapsed by default: at rest only the summary
  * shows — the header ("Order #N" and the date, with a ▾ that turns when
- * open), the total for goods, and one "Paid — ₦…" line per payment. The
+ * open), the total for goods, and one "Paid — money…" line per payment. The
  * summary owns the Paid line(s): each is tappable and opens its payment
  * entry (without toggling the card). Tapping the header opens the card in
  * place to reveal the item lines only, each reading
- * "5 × Beans @ ₦50,000 — ₦250,000" and opening its entry when tapped.
+ * "5 × Beans @ 50,000 — 250,000" and opening its entry when tapped.
  * No Delete button ever sits on the face of the card: delete lives inside
  * the entry (rule 16).
  */
@@ -1208,7 +1212,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     if (!item) { out.push('Row ' + n + ': give the item a name.'); ok = false; }
     if (qtyRaw === '' || !Number.isInteger(qty) || qty <= 0) { out.push('Row ' + n + ': Quantity must be a whole number above 0.'); ok = false; }
     if (priceRaw === '' || Number.isNaN(price) || price < 0) { out.push('Row ' + n + ': Unit Price must be a number, 0 or more.'); ok = false; }
-    if (ok && qty * price < 1) out.push('Row ' + n + ': the total for this row must be at least ₦1.');
+    if (ok && qty * price < 1) out.push('Row ' + n + ': the total for this row must be at least ' + formatMoney(1) + '.');
     return out;
   }
 
@@ -1684,72 +1688,26 @@ async function renderReportsView() {
   viewEl.appendChild(dailyBtn);
   viewEl.appendChild(pickerRow);
   viewEl.appendChild(holder);
-  appendBackupSection(viewEl);
 }
 
 const backup = createBackup(db, schema, 'gbesebook');
+const theme = createTheme(schema);
 
-function appendBackupSection(parent) {
-  const section = el('div', 'sk-backup');
-  section.style.cssText = 'margin-top:28px;';
-  const h = el('h2', null, 'Backup');
-  const p = el('p', null, 'Your records live on this phone. Download a backup file to keep them safe.');
-  const dl = el('button', 'btn sk-backup-download', 'Download Backup');
-  dl.type = 'button';
-  const label = el('label', null, 'Restore Backup');
-  label.style.cssText = 'display:block;margin-top:16px;font-weight:600;';
-  const file = el('input', 'sk-backup-file');
-  file.type = 'file';
-  file.accept = 'application/json,.json';
-  file.style.cssText = 'display:block;margin-top:6px;';
-  label.appendChild(file);
-  section.append(h, p, dl, label);
-  parent.appendChild(section);
-
-  dl.addEventListener('click', async () => {
-    const payload = await backup.exportData();
-    try {
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'gbesebook-backup.json';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ } }, 1000);
-    } catch (e) { /* download unsupported here */ }
-  });
-
-  file.addEventListener('change', async () => {
-    const chosen = file.files && file.files[0];
-    if (!chosen) return;
-    let payload;
-    try {
-      payload = JSON.parse(await chosen.text());
-    } catch (e) {
-      window.alert('That file could not be read as a backup.');
-      return;
-    }
-    try {
-      checkBackupPayload(payload);
-    } catch (e) {
-      window.alert('That backup could not be restored. Your records were not changed.');
-      file.value = '';
-      return;
-    }
-    if (!window.confirm('Restoring a backup will replace all the records currently in this app. Continue?')) {
-      file.value = '';
-      return;
-    }
-    try {
-      await backup.importData(payload);
-    } catch (e) {
-      window.alert('That backup could not be restored. Your records may be incomplete; try restoring again.');
-      return;
-    }
-    navigate('customers');
-  });
+function renderSettingsView() {
+  viewEl.appendChild(viewHeader('Settings', () => navigate('home'), '← Home'));
+  viewEl.appendChild(createSettings({
+    schema, profile, backup, theme,
+    downloadName: 'gbesebook-backup.json',
+    onRestored: () => {
+      setCurrency(profile.load().currency || 'NGN');
+      profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') });
+      navigate('customers');
+    },
+    onCurrencyChanged: () => {
+      profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') });
+      navigate('settings');
+    },
+  }));
 }
 
 // ---------------------------------------------------------------------------
@@ -1772,7 +1730,9 @@ async function boot() {
   footer.className = 'sk-footer-note';
   document.body.appendChild(footer);
 
-  profile.mountHeader({ onProfile: () => navigate('profile') });
+  theme.apply();
+  setCurrency(profile.load().currency || 'NGN');
+  profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') });
   const hasRecords = (await db.Customer.list()).length > 0 || (await db.Entry.list()).length > 0;
   if (profile.shouldOfferSetup(hasRecords)) navigate('setup');
   else navigate('home');

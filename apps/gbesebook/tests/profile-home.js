@@ -158,17 +158,23 @@ report('the Add Entries pivot lands where entries are added', true);
 await tab('home');
 await until(() => view.querySelector('.sk-home'), 'home a fourth time');
 pivot('Reports').click();
-await until(() => view.textContent.includes('Download Backup'), 'reports view with backup');
-report('the Reports pivot lands on Reports, with Backup reachable as before', true);
+await until(() => !view.querySelector('.sk-home'), 'reports view');
+report('the Reports pivot lands on Reports', true);
+report('Backup no longer lives in Reports (Phase 37: its one home is Settings)',
+  !view.textContent.includes('Download Backup'));
 
-// --- The Profile view, from the header disc: fill it in later, it names the copy ---
+// --- The Profile view, from the header disc's menu: fill it in later ---
 document.querySelector('.app-header__disc').click();
+await until(() => document.querySelector('.sk-disc-menu') && !document.querySelector('.sk-disc-menu').hidden,
+  'disc menu opens');
+report('the header disc opens a menu, not the Profile view directly (Phase 37)', true);
+[...document.querySelectorAll('.sk-disc-menu__row')].find(b => b.textContent.trim() === 'Profile').click();
 await until(() => view.querySelector('.sk-profile-form'), 'profile form');
 const form = view.querySelector('.sk-profile-form');
 report('the Profile view shows this app’s declared labels',
   [...form.querySelectorAll('label')].some(l => l.textContent.trim() === 'Shop Name'));
-report('the Profile view states the storage truth',
-  form.textContent.includes('Your book lives on this phone only. Use Backup to keep a copy.'));
+report('the Profile view carries no storage-truth note (Phase 37: it lives in Settings)',
+  !form.textContent.includes('Your book lives on this phone only'));
 type(form.querySelector('[data-field="ownerName"] input'), 'Adaeze Obi');
 type(form.querySelector('[data-field="shopName"] input'), "Adaeze's Provisions");
 [...form.querySelectorAll('button')].find(b => b.textContent.trim() === 'Save Profile').click();

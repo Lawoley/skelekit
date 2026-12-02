@@ -10,9 +10,11 @@
 import { db } from './generated/db.js';
 import { formFor, listFor, forms } from './generated/forms.js';
 import { schema } from './generated/schema.js';
-import { createBackup, checkBackupPayload } from '../../kit/backup.js';
+import { createBackup } from '../../kit/backup.js';
 import { createReportEngine, formatDate } from '../../kit/reports.js';
 import { createProfile } from '../../kit/profile.js';
+import { createTheme } from '../../kit/theme.js';
+import { createSettings } from '../../kit/settings.js';
 import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.js';
 
 
@@ -45,7 +47,7 @@ import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.j
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 36 · 2 Dec 2026';
+const BUILD = 'Build 37 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -177,6 +179,7 @@ async function navigate(viewName, params = {}) {
   switch (viewName) {
     case 'home':        return renderHomeView();
     case 'profile':     return renderProfileView();
+    case 'settings':    return renderSettingsView();
     case 'setup':       return renderSetupView();
     case 'pupils':      return renderPupilsView();
     case 'pupil':       return renderPupilDetailView(params.pupilId);
@@ -229,13 +232,22 @@ function renderProfileView() {
   const profileHead = profile.renderProfileHeader();
   if (profileHead) viewEl.appendChild(profileHead);
   viewEl.appendChild(profile.renderProfileForm({
-    onSaved: () => { profile.mountHeader(); navigate('profile'); },
+    onSaved: () => { profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') }); navigate('profile'); },
+  }));
+}
+
+function renderSettingsView() {
+  viewEl.appendChild(viewHeader('Settings', () => navigate('home'), '← Home'));
+  viewEl.appendChild(createSettings({
+    schema, profile, backup, theme,
+    downloadName: 'classregister-backup.json',
+    onRestored: () => { profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') }); navigate('pupils'); },
   }));
 }
 
 function renderSetupView() {
   viewEl.appendChild(profile.renderSetupView({
-    onDone: () => { profile.mountHeader(); navigate('home'); },
+    onDone: () => { profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') }); navigate('home'); },
   }));
 }
 
@@ -919,73 +931,10 @@ async function renderSummaryView() {
 
   dateInput.addEventListener('change', loadAttendanceReport);
   await loadAttendanceReport();
-  appendBackupSection(viewEl);
 }
 
 const backup = createBackup(db, schema, 'classregister');
-
-function appendBackupSection(parent) {
-  const section = el('div', 'sk-backup');
-  section.style.cssText = 'margin-top:28px;';
-  const h = el('h2', null, 'Backup');
-  const p = el('p', null, 'Your records live on this phone. Download a backup file to keep them safe.');
-  const dl = el('button', 'btn sk-backup-download', 'Download Backup');
-  dl.type = 'button';
-  const label = el('label', null, 'Restore Backup');
-  label.style.cssText = 'display:block;margin-top:16px;font-weight:600;';
-  const file = el('input', 'sk-backup-file');
-  file.type = 'file';
-  file.accept = 'application/json,.json';
-  file.style.cssText = 'display:block;margin-top:6px;';
-  label.appendChild(file);
-  section.append(h, p, dl, label);
-  parent.appendChild(section);
-
-  dl.addEventListener('click', async () => {
-    const payload = await backup.exportData();
-    try {
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'classregister-backup.json';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ } }, 1000);
-    } catch (e) { /* download unsupported here */ }
-  });
-
-  file.addEventListener('change', async () => {
-    const chosen = file.files && file.files[0];
-    if (!chosen) return;
-    let payload;
-    try {
-      payload = JSON.parse(await chosen.text());
-    } catch (e) {
-      window.alert('That file could not be read as a backup.');
-      return;
-    }
-    try {
-      checkBackupPayload(payload);
-    } catch (e) {
-      window.alert('That backup could not be restored. Your records were not changed.');
-      file.value = '';
-      return;
-    }
-    if (!window.confirm('Restoring a backup will replace all the records currently in this app. Continue?')) {
-      file.value = '';
-      return;
-    }
-    try {
-      await backup.importData(payload);
-    } catch (e) {
-      window.alert('That backup could not be restored. Your records may be incomplete; try restoring again.');
-      return;
-    }
-    navigate('pupils');
-  });
-}
+const theme = createTheme(schema);
 
 // ---------------------------------------------------------------------------
 // Boot — with the regeneration shimmer when the schema changed
@@ -1006,7 +955,8 @@ async function boot() {
   footer.className = 'sk-footer-note';
   document.body.appendChild(footer);
 
-  profile.mountHeader({ onProfile: () => navigate('profile') });
+  theme.apply();
+  profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') });
   const hasRecords = (await db.Pupil.list()).length > 0 || (await db.Subject.list()).length > 0
     || (await db.Attendance.list()).length > 0 || (await db.Score.list()).length > 0;
   if (profile.shouldOfferSetup(hasRecords)) navigate('setup');

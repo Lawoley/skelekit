@@ -132,7 +132,8 @@ export const schema = {
   "profile": {
     "fields": [
       { "name": "ownerName", "label": "Owner Name" },
-      { "name": "shopName", "label": "Shop Name", "display": true }
+      { "name": "shopName", "label": "Shop Name", "display": true },
+      { "name": "currency", "label": "Currency", "type": "select" }
     ]
   }
 };

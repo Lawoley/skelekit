@@ -151,8 +151,10 @@ report('every section returns to Home', true);
 click(pivots.find(p => p.dataset.viewTarget === 'pupils'));
 await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Adaeze Obi')), 'pupil row');
 click(disc());
+await until(() => { const m = document.querySelector('.sk-disc-menu'); return m && !m.hidden; }, 'disc menu from the pupils list');
+[...document.querySelectorAll('.sk-disc-menu__row')].find(b => b.textContent.trim() === 'Profile').click();
 await until(() => view.querySelector('.sk-profile-form'), 'profile view from the pupils list');
-report('tapping the header disc on a deep view opens the Profile view', true);
+report('the header disc’s menu on a deep view opens the Profile view', true);
 report('with nothing set, the Profile view is the setup form — no profile header',
   !view.querySelector('.sk-profile-head'));
 const form = view.querySelector('.sk-profile-form');

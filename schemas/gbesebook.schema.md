@@ -47,6 +47,7 @@ profile:
   fields:
     - { name: ownerName, label: "Owner Name" }
     - { name: shopName, label: "Shop Name", display: true }
+    - { name: currency, label: "Currency", type: select }
 reports:
   - name: dailySummary
     title: "Daily summary"

@@ -3,7 +3,7 @@
  *
  * Exports:
  *   createReportEngine(db) → { renderReport, getReportData }
- *   formatMoney(value)
+ *   formatMoney(value)      (guards here; final formatting delegates to kit/money.js)
  *   formatBalance(value)
  *   formatRunningBalance(value)
  *   fillMoney(el, text)
@@ -15,6 +15,8 @@
  * no network, works in airplane mode.
  */
 
+import { formatMoney as moneyFormatMoney, currencySymbol } from './money.js';
+
 // ---------------------------------------------------------------------------
 // Pure formatting helpers (duplicated locally; kit modules stay independent)
 // ---------------------------------------------------------------------------
@@ -23,7 +25,7 @@ export function formatMoney(value) {
   if (value === undefined || value === null || value === '') return '';
   const n = Number(value);
   if (Number.isNaN(n)) return String(value);
-  return '₦' + n.toLocaleString('en-NG');
+  return moneyFormatMoney(n);
 }
 
 /**
@@ -31,8 +33,9 @@ export function formatMoney(value) {
  * page headers, statement footers, running-balance cells). A balance below
  * zero is an ADVANCE — money the customer paid ahead, to take goods
  * against — and is never printed as negative money.
- *   formatBalance(v)        → "Outstanding: ₦X" (v ≥ 0) · "Advance: ₦X" (v < 0)
- *   formatRunningBalance(v) → "₦X" (v ≥ 0) · "₦X advance" (v < 0, table cells)
+ *   formatBalance(v)        → "Outstanding: X" (v ≥ 0) · "Advance: X" (v < 0)
+ *   formatRunningBalance(v) → "X" (v ≥ 0) · "X advance" (v < 0, table cells)
+ * where X is formatted money (currency symbol + amount, from formatMoney).
  */
 export function formatBalance(value) {
   if (value === undefined || value === null || value === '') return '';
@@ -52,24 +55,25 @@ export function formatRunningBalance(value) {
 
 export function fillMoney(el, text) {
   text = String(text);
-  const i = text.indexOf('₦');
+  const sym = currencySymbol();
+  const i = text.indexOf(sym);
   if (i === -1) { el.textContent = text; return; }
   el.textContent = '';
-  const m = /^[0-9,.]*/.exec(text.slice(i + 1));
+  const m = /^[0-9,.]*/.exec(text.slice(i + sym.length));
   const digits = m[0];
   if (i > 0) el.appendChild(document.createTextNode(text.slice(0, i)));
   const money = document.createElement('span');
   money.className = 'money';
-  const sym = document.createElement('span');
-  sym.className = 'money__sym';
-  sym.textContent = '₦';
+  const symEl = document.createElement('span');
+  symEl.className = 'money__sym';
+  symEl.textContent = sym;
   const dig = document.createElement('span');
   dig.className = 'money__digits';
   dig.textContent = digits;
-  money.appendChild(sym);
+  money.appendChild(symEl);
   money.appendChild(dig);
   el.appendChild(money);
-  const rest = text.slice(i + 1 + digits.length);
+  const rest = text.slice(i + sym.length + digits.length);
   if (rest) el.appendChild(document.createTextNode(rest));
 }
 
@@ -420,13 +424,13 @@ export function createReportEngine(db) {
             if (v === undefined || v === null) continue;
             // Label-only: this footer closes a document that is already
             // the record's own (its heading names the record), so lines
-            // read "Outstanding: ₦X" / "Last Activity: …", never
+            // read "Outstanding: X" / "Last Activity: …", never
             // "<Name> Balance: …".
             let label = humanLabel(comp.name);
             let display;
             if (typeof v === 'number' && /balance/i.test(comp.name)) {
               // The balance helper owns this wording whole — split its
-              // "Outstanding: ₦X" / "Advance: ₦X" into label and value.
+              // "Outstanding: X" / "Advance: X" into label and value.
               const wording = formatBalance(v);
               const split = wording.indexOf(': ');
               label = wording.slice(0, split);

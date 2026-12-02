@@ -98,6 +98,7 @@ export function createProfile(schema) {
     const current = load();
     const inputs = {};
     for (const f of decl) {
+      if (f.type === 'select') continue;
       const wrap = el('div', 'sk-field');
       wrap.setAttribute('data-field', f.name);
       const label = el('label', null, f.label);
@@ -122,13 +123,11 @@ export function createProfile(schema) {
       btnRow.appendChild(skipBtn);
     }
     form.appendChild(btnRow);
-    form.appendChild(el('p', 'sk-profile-note',
-      'Your book lives on this phone only. Use Backup to keep a copy.'));
     form.addEventListener('submit', (e) => {
       e.preventDefault();
-      const values = {};
-      for (const f of decl) values[f.name] = inputs[f.name].value;
-      const clean = save(values);
+      const entered = {};
+      for (const name of Object.keys(inputs)) entered[name] = inputs[name].value;
+      const clean = save({ ...load(), ...entered });
       markSeen();
       if (onSaved) onSaved(clean);
     });
@@ -164,21 +163,85 @@ export function createProfile(schema) {
 
   // Mount the hero header: the profile disc in the top row, and the
   // greeting row (decorative disc, display name, person name).
-  function mountHeader({ onProfile = null } = {}) {
+  function mountHeader({ onProfile = null, onSettings = null } = {}) {
     const header = document.querySelector('.app-header');
     if (!header) return;
     const top = header.querySelector('.app-hero__top') || header;
     const name = displayName();
     const person = personName();
 
+    let menu = header.querySelector('.sk-disc-menu');
+    if (!menu) {
+      menu = el('div', 'sk-disc-menu');
+      menu.hidden = true;
+      header.appendChild(menu);
+    }
+
     let btn = header.querySelector('.app-header__disc');
     if (!btn) {
       btn = el('button', 'app-header__disc');
       btn.type = 'button';
-      btn.addEventListener('click', () => { if (btn._skOnProfile) btn._skOnProfile(); });
+      btn.setAttribute('aria-haspopup', 'true');
+      btn.setAttribute('aria-expanded', 'false');
+
+      const onOutside = (e) => {
+        if (menu.contains(e.target) || btn.contains(e.target)) return;
+        closeMenu();
+      };
+      const onKey = (e) => { if (e.key === 'Escape') closeMenu(); };
+      function closeMenu() {
+        menu.hidden = true;
+        btn.setAttribute('aria-expanded', 'false');
+        document.removeEventListener('pointerdown', onOutside);
+        document.removeEventListener('keydown', onKey);
+      }
+      function openMenu() {
+        const disp = displayName();
+        const pers = personName();
+        menu.textContent = '';
+        const identity = el('div', 'sk-disc-menu__identity');
+        const mDisc = el('span', 'sk-disc-menu__disc');
+        const mInitials = initialsOf(disp || pers);
+        if (mInitials) mDisc.textContent = mInitials;
+        else mDisc.innerHTML = PERSON_SVG;
+        identity.appendChild(mDisc);
+        const text = el('div');
+        if (disp || pers) {
+          text.appendChild(el('div', 'sk-disc-menu__person', pers || disp));
+          if (disp && pers) text.appendChild(el('div', 'sk-disc-menu__display', disp));
+        } else {
+          text.appendChild(el('div', 'sk-disc-menu__person', 'Your profile'));
+        }
+        identity.appendChild(text);
+        menu.appendChild(identity);
+
+        const profileRow = el('button', 'sk-disc-menu__row', 'Profile');
+        profileRow.type = 'button';
+        profileRow.addEventListener('click', () => {
+          closeMenu();
+          if (btn._skOnProfile) btn._skOnProfile();
+        });
+        menu.appendChild(profileRow);
+        if (btn._skOnSettings) {
+          const settingsRow = el('button', 'sk-disc-menu__row', 'Settings');
+          settingsRow.type = 'button';
+          settingsRow.addEventListener('click', () => {
+            closeMenu();
+            if (btn._skOnSettings) btn._skOnSettings();
+          });
+          menu.appendChild(settingsRow);
+        }
+
+        menu.hidden = false;
+        btn.setAttribute('aria-expanded', 'true');
+        document.addEventListener('pointerdown', onOutside);
+        document.addEventListener('keydown', onKey);
+      }
+      btn.addEventListener('click', () => { if (menu.hidden) openMenu(); else closeMenu(); });
     }
     if (btn.parentNode !== top) top.appendChild(btn);
     if (onProfile) btn._skOnProfile = onProfile;
+    if (onSettings) btn._skOnSettings = onSettings;
     const ownerName = person || name;
     if (ownerName) {
       btn.textContent = initialsOf(ownerName);

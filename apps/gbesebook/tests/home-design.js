@@ -176,8 +176,10 @@ await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Ebunoluwa
 click($$('.sk-list-row').find(r => r.textContent.includes('Ebunoluwa Ojo')).querySelector('div'));
 await until(() => btnByText('Record Payment'), 'customer page (deep view)');
 click(disc());
+await until(() => { const m = document.querySelector('.sk-disc-menu'); return m && !m.hidden; }, 'disc menu from deep view');
+[...document.querySelectorAll('.sk-disc-menu__row')].find(b => b.textContent.trim() === 'Profile').click();
 await until(() => view.querySelector('.sk-profile-form'), 'profile view from deep view');
-report('tapping the header disc on a customer page opens the Profile view', true);
+report('the header disc’s menu on a customer page opens the Profile view', true);
 report('with nothing set, the Profile view is the setup form — no profile header',
   !view.querySelector('.sk-profile-head'));
 

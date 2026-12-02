@@ -76,8 +76,8 @@ report('the setup shows this app’s declared labels', labels.includes('Teacher 
   JSON.stringify(labels));
 report('the setup shows none of GbeseBook’s labels',
   !labels.includes('Owner Name') && !labels.includes('Shop Name'));
-report('the setup carries the storage-truth line',
-  view.textContent.includes('Your book lives on this phone only. Use Backup to keep a copy.'));
+report('the setup carries no storage-truth note (Phase 37: it lives in Settings)',
+  !view.textContent.includes('Your book lives on this phone only'));
 report('the setup offers a way past without filling anything',
   [...view.querySelectorAll('button')].some(b => b.textContent.trim() === 'Skip for now'));
 

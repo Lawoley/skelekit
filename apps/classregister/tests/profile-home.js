@@ -157,15 +157,19 @@ pivot('Reports').click();
 await until(() => view.textContent.includes('Class summary'), 'summary view');
 report('the Reports pivot lands on the Summary view (where the reports live)', true);
 
-// --- The Profile view, from the header disc: fill it in later, it names the copy ---
+// --- The Profile view, from the header disc's menu: fill it in later ---
 document.querySelector('.app-header__disc').click();
+await until(() => document.querySelector('.sk-disc-menu') && !document.querySelector('.sk-disc-menu').hidden,
+  'disc menu opens');
+report('the header disc opens a menu, not the Profile view directly (Phase 37)', true);
+[...document.querySelectorAll('.sk-disc-menu__row')].find(b => b.textContent.trim() === 'Profile').click();
 await until(() => view.querySelector('.sk-profile-form'), 'profile form');
 const form = view.querySelector('.sk-profile-form');
 report('the Profile view shows this app’s declared labels',
   [...form.querySelectorAll('label')].some(l => l.textContent.trim() === 'School Name')
   && ![...form.querySelectorAll('label')].some(l => l.textContent.trim() === 'Shop Name'));
-report('the Profile view states the storage truth',
-  form.textContent.includes('Your book lives on this phone only. Use Backup to keep a copy.'));
+report('the Profile view carries no storage-truth note (Phase 37: it lives in Settings)',
+  !form.textContent.includes('Your book lives on this phone only'));
 type(form.querySelector('[data-field="teacherName"] input'), 'Mrs Bello');
 type(form.querySelector('[data-field="schoolName"] input'), 'Bright Future School');
 [...form.querySelectorAll('button')].find(b => b.textContent.trim() === 'Save Profile').click();
