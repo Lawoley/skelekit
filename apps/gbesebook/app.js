@@ -11,7 +11,7 @@ import { formFor, listFor } from './generated/forms.js';
 import { schema } from './generated/schema.js';
 import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFormatDate } from '../../kit/reports.js';
 
-const BUILD = 'Build 19 · 2 Dec 2026';
+const BUILD = 'Build 20 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -811,6 +811,7 @@ async function renderOwingView() {
 
   let owingQuery = '';
   let owingSort = 'biggest';
+  let owingShown = 50;
   function orderOwing(rows) {
     if (owingSort === 'biggest') return [...rows].sort((a, b) => ((Number(b.balance) || 0) - (Number(a.balance) || 0)) || ((b.daysOwing ?? 0) - (a.daysOwing ?? 0)));
     if (owingSort === 'name') return [...rows].sort(byFullName);
@@ -845,6 +846,7 @@ async function renderOwingView() {
       opt.style.cssText = 'display:block;width:100%;text-align:left;padding:10px 14px;min-height:44px;background:none;border:none;border-bottom:1px solid #eee;cursor:pointer;box-sizing:border-box;' + (isActive ? 'font-weight:700;' : '');
       opt.addEventListener('click', () => {
         owingSort = key;
+        owingShown = 50;
         setMenu(false);
         renderSort();
         paintOwing();
@@ -861,9 +863,14 @@ async function renderOwingView() {
   viewEl.appendChild(searchInput);
   viewEl.appendChild(wrap);
   viewEl.appendChild(cardsHolder);
+  const owingFooter = el('div');
+  viewEl.appendChild(owingFooter);
 
   function paintCards(rowsToShow) {
     cardsHolder.innerHTML = '';
+    owingFooter.innerHTML = '';
+    const totalRows = rowsToShow.length;
+    rowsToShow = rowsToShow.slice(0, owingShown);
     if (rowsToShow.length === 0) {
       cardsHolder.appendChild(el('div', 'sk-list-empty', 'No matches for your search.'));
       return;
@@ -893,6 +900,16 @@ async function renderOwingView() {
       card.addEventListener('click', () => navigate('customer', { customerId: row.id }));
       cardsHolder.appendChild(card);
     }
+    if (totalRows > rowsToShow.length) {
+      const count = el('p', 'sk-owing-count', `Showing ${rowsToShow.length} of ${totalRows}`);
+      count.style.cssText = 'color:#888;margin:8px 0;';
+      const more = el('button', 'sk-owing-more', 'Show More');
+      more.type = 'button';
+      more.style.cssText = 'min-height:48px;padding:8px 16px;border:1.5px solid #bbb;border-radius:8px;background:#fff;font-weight:600;cursor:pointer;';
+      more.addEventListener('click', () => { owingShown += 50; paintOwing(); });
+      owingFooter.appendChild(count);
+      owingFooter.appendChild(more);
+    }
   }
 
   function paintOwing() {
@@ -903,6 +920,7 @@ async function renderOwingView() {
   paintOwing();
   searchInput.addEventListener('input', () => {
     owingQuery = searchInput.value.trim().toLowerCase();
+    owingShown = 50;
     paintOwing();
   });
 }

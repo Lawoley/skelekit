@@ -17,6 +17,8 @@
  *   - Reports chooser (search-first): no names until you type, matches
  *     only, capped at 30 with an overflow line; tapping a match produces
  *     that customer's statement and is remembered in a Recent row (max 5).
+ *   - F — Scale: lists render at most 50 rows with Show More (+50) and a
+ *     'Showing X of Y' line; search reaches records beyond the rendered 50.
  *
  * Run in Node (from the repo root):
  *   node apps/gbesebook/tests/list-order.js
@@ -323,6 +325,44 @@ check('exactly one recent button, Testperson 01',
 type(document.querySelector('.sk-report-search'), 'testperson');
 await until(() => $$('.sk-report-choice').length > 0, 'query shows matches');
 check('typing a query hides the recents', $$('.sk-report-recent').length === 0);
+
+// ---------------------------------------------------------------------------
+// F — Scale: render cap + Show More
+// ---------------------------------------------------------------------------
+
+tab('customers');
+await new Promise(r => setTimeout(r, 100));
+for (let i = 1; i <= 82; i++) {
+  const n = String(i).padStart(2, '0');
+  await db.Customer.add({ fullName: 'Scale Person ' + n, phone: '0800 000 00' + n });
+}
+tab('reports');
+await new Promise(r => setTimeout(r, 100));
+tab('customers');
+await until(() => $$('.sk-list-row').length === 50, 'customers list renders 50 rows');
+const countText = () => document.querySelector('.sk-list-count')?.textContent.trim();
+check('exactly 50 rows rendered of 120', $$('.sk-list-row').length === 50);
+check('count line reads Showing 50 of 120', countText() === 'Showing 50 of 120');
+check('Show More button exists', !!document.querySelector('.sk-list-more'));
+
+click(document.querySelector('.sk-list-more'));
+await until(() => $$('.sk-list-row').length === 100, 'Show More renders 100 rows');
+check('after Show More, 100 rows', $$('.sk-list-row').length === 100);
+check('count line reads Showing 100 of 120', countText() === 'Showing 100 of 120');
+
+click(document.querySelector('.sk-list-more'));
+await until(() => $$('.sk-list-row').length === 120, 'second Show More renders 120 rows');
+check('after second Show More, 120 rows', $$('.sk-list-row').length === 120);
+check('Show More button gone when all rendered', !document.querySelector('.sk-list-more'));
+
+const scaleSearch = document.querySelector('.sk-list-search');
+type(scaleSearch, 'Scale Person 82');
+await until(() => $$('.sk-list-row').length === 1, 'search narrows to one row');
+check('search finds exactly one row', $$('.sk-list-row').length === 1);
+check('the row is Scale Person 82', $$('.sk-list-row')[0].textContent.includes('Scale Person 82'));
+type(scaleSearch, '');
+await until(() => $$('.sk-list-row').length === 50, 'clearing search returns to 50 rows');
+check('clearing search renders 50 rows again', $$('.sk-list-row').length === 50);
 
 // ---------------------------------------------------------------------------
 // Verdict

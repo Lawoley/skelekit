@@ -565,3 +565,10 @@ Joseph, using the apps himself: "Customer entry should be sorted in some order. 
 - Sort pills are replaced by a single "Sort by: <current> ▾" dropdown everywhere: the kit list renderer and Who Owes Me.
 - The open menu ticks the current order. Choosing an order applies immediately, with no confirm step (the pattern from the VA.gov Sort research). Clicking elsewhere closes the menu and leaves the order unchanged.
 - Orders, labels and defaults are the same as Phase 17.
+
+## Phase 20 addendum
+
+- Lists render at most 50 rows initially. A "Show More" button adds 50 more, and a muted "Showing X of Y" line appears whenever the set is larger than what is rendered.
+- Search and sort apply to the full set before the render cap, so a search reaches records beyond the first 50.
+- Implemented in the kit list renderer and in Who Owes Me's hand-built cards.
+- Scale tested at 120 customers (`apps/gbesebook/tests/list-order.js`, section F).

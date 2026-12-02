@@ -502,6 +502,7 @@ export function createFormEngine(db) {
     let allRecords = [];
     let query = '';
     let paintToken = 0;
+    let shownCount = 50;
     let activeSortKey = defaultSort || (sorts && sorts[0] && sorts[0].key) || null;
 
     if (Array.isArray(searchFields) && searchFields.length > 0) {
@@ -513,6 +514,7 @@ export function createFormEngine(db) {
       searchInput.style.marginBottom = '12px';
       searchInput.addEventListener('input', () => {
         query = searchInput.value.trim().toLowerCase();
+        shownCount = 50;
         paint();
       });
       container.appendChild(searchInput);
@@ -547,6 +549,7 @@ export function createFormEngine(db) {
           opt.style.cssText = 'display:block;width:100%;text-align:left;padding:10px 14px;min-height:44px;background:none;border:none;border-bottom:1px solid #eee;cursor:pointer;box-sizing:border-box;' + (isActive ? 'font-weight:700;' : '');
           opt.addEventListener('click', () => {
             activeSortKey = key;
+            shownCount = 50;
             setMenu(false);
             renderSort();
             paint();
@@ -563,6 +566,8 @@ export function createFormEngine(db) {
     }
     const rowsHolder = document.createElement('div');
     container.appendChild(rowsHolder);
+    const footerHolder = document.createElement('div');
+    container.appendChild(footerHolder);
 
     function matchesSearch(record) {
       if (!query) return true;
@@ -597,6 +602,7 @@ export function createFormEngine(db) {
       const token = ++paintToken;
       const visible = allRecords.filter(matchesSearch);
       rowsHolder.innerHTML = '';
+      footerHolder.innerHTML = '';
 
       if (visible.length === 0) {
         const empty = document.createElement('p');
@@ -628,7 +634,9 @@ export function createFormEngine(db) {
       }
       if (comparator) enriched = [...enriched].sort(comparator);
 
-      for (const record of enriched) {
+      const total = enriched.length;
+      const toRender = enriched.slice(0, shownCount);
+      for (const record of toRender) {
 
         const row = document.createElement('div');
         row.className = 'sk-list-row';
@@ -731,6 +739,22 @@ export function createFormEngine(db) {
         row.appendChild(deleteBtn);
         if (token !== paintToken) return; // a newer paint superseded this one
         rowsHolder.appendChild(row);
+      }
+      if (token !== paintToken) return;
+      footerHolder.innerHTML = '';
+      if (total > toRender.length) {
+        const count = document.createElement('p');
+        count.className = 'sk-list-count';
+        count.style.cssText = 'color:#888;margin:8px 0;';
+        count.textContent = `Showing ${toRender.length} of ${total}`;
+        const more = document.createElement('button');
+        more.type = 'button';
+        more.className = 'sk-list-more';
+        more.textContent = 'Show More';
+        more.style.cssText = 'min-height:48px;padding:8px 16px;border:1.5px solid #bbb;border-radius:8px;background:#fff;font-weight:600;cursor:pointer;';
+        more.addEventListener('click', () => { shownCount += 50; paint(); });
+        footerHolder.appendChild(count);
+        footerHolder.appendChild(more);
       }
     }
 
