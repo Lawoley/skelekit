@@ -233,7 +233,9 @@ export function createFormEngine(db) {
           blank.value = '';
           blank.textContent = `— select ${target} —`;
           control.appendChild(blank);
-          for (const row of rows) {
+          const sorted = [...rows].sort((a, b) =>
+            String(a[labelFieldName] ?? '').localeCompare(String(b[labelFieldName] ?? ''), undefined, { sensitivity: 'base' }));
+          for (const row of sorted) {
             const opt = document.createElement('option');
             opt.value = String(row.id);
             opt.textContent = row[labelFieldName] || `#${row.id}`;
@@ -465,9 +467,25 @@ export function createFormEngine(db) {
    * @param {function} [options.onEdit]       — called with (record) when row is tapped
    * @param {function} [options.renderItem]   — custom row inner content; receives
    *                                            enriched record, returns Element|string
+   * @param {function} [options.sort]         — comparator (a, b) applied to a copy of the
+   *                                            fetched records before display
+   * @param {string[]} [options.searchFields] — if non-empty, a search input is shown above
+   *                                            the list. It filters the fetched records by
+   *                                            case-insensitive substring on these fields
+   *                                            (digits-aware for phone-like values). An empty
+   *                                            search shows the full list, which stays
+   *                                            scrollable underneath.
+   * @param {string} [options.searchPlaceholder] — placeholder text for the search input
+   * @param {Array<{key:string,label:string,compare:function}>} [options.sorts] — alternative
+   *                                            orders. A switch is rendered when more than one
+   *                                            order is offered. Comparators receive records
+   *                                            enriched with computed fields.
+   * @param {string} [options.defaultSort]    — key of the initially active order (defaults to
+   *                                            the first entry of sorts). The choice is in-page
+   *                                            state only; it is not stored.
    */
   function renderList(schema, entityName, options = {}) {
-    const { onEdit = null, renderItem = null, filter = null } = options;
+    const { onEdit = null, renderItem = null, filter = null, sort = null, searchFields = null, searchPlaceholder = null, sorts = null, defaultSort = null } = options;
 
     const entityMap = {};
     for (const e of (schema.entities || [])) entityMap[e.name] = e;
@@ -481,8 +499,67 @@ export function createFormEngine(db) {
     const container = document.createElement('div');
     container.className = 'sk-list';
 
+    let allRecords = [];
+    let query = '';
+    let paintToken = 0;
+    let activeSortKey = defaultSort || (sorts && sorts[0] && sorts[0].key) || null;
+
+    if (Array.isArray(searchFields) && searchFields.length > 0) {
+      const searchInput = document.createElement('input');
+      searchInput.type = 'search';
+      searchInput.className = 'sk-list-search';
+      searchInput.placeholder = searchPlaceholder || 'Search…';
+      styleControl(searchInput);
+      searchInput.style.marginBottom = '12px';
+      searchInput.addEventListener('input', () => {
+        query = searchInput.value.trim().toLowerCase();
+        paint();
+      });
+      container.appendChild(searchInput);
+    }
+    if (Array.isArray(sorts) && sorts.length > 1) {
+      const switchEl = document.createElement('div');
+      switchEl.className = 'sk-sort-switch';
+      switchEl.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;';
+      const buttons = [];
+      const renderSwitch = () => {
+        buttons.forEach(({ btn, entry }) => {
+          btn.style.cssText = 'padding:6px 14px;border-radius:999px;border:1px solid #bbb;background:#fff;color:#333;font-size:0.9em;cursor:pointer;min-height:36px;font-weight:600;box-sizing:border-box;'
+            + (entry.key === activeSortKey ? 'background:#00A651;color:#fff;border-color:#00A651;' : '');
+        });
+      };
+      for (const entry of sorts) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'sk-sort-btn';
+        btn.textContent = entry.label;
+        btn.addEventListener('click', () => {
+          activeSortKey = entry.key;
+          renderSwitch();
+          paint();
+        });
+        buttons.push({ btn, entry });
+        switchEl.appendChild(btn);
+      }
+      renderSwitch();
+      container.appendChild(switchEl);
+    }
+    const rowsHolder = document.createElement('div');
+    container.appendChild(rowsHolder);
+
+    function matchesSearch(record) {
+      if (!query) return true;
+      const qDigits = query.replace(/\D/g, '');
+      for (const f of searchFields || []) {
+        const v = record[f];
+        if (v === undefined || v === null) continue;
+        if (String(v).toLowerCase().includes(query)) return true;
+        if (qDigits && String(v).replace(/\D/g, '').includes(qDigits)) return true;
+      }
+      return false;
+    }
+
     async function refresh() {
-      container.innerHTML = '';
       let records;
       try {
         records = await db[entityName].list(filter);
@@ -490,27 +567,51 @@ export function createFormEngine(db) {
         const errEl = document.createElement('p');
         errEl.style.color = '#c0392b';
         errEl.textContent = `Error loading records: ${err}`;
-        container.appendChild(errEl);
+        rowsHolder.innerHTML = '';
+        rowsHolder.appendChild(errEl);
         return;
       }
 
-      if (records.length === 0) {
+      allRecords = records;
+      await paint();
+    }
+
+    async function paint() {
+      const token = ++paintToken;
+      const visible = allRecords.filter(matchesSearch);
+      rowsHolder.innerHTML = '';
+
+      if (visible.length === 0) {
         const empty = document.createElement('p');
         empty.className = 'sk-list-empty';
         empty.style.cssText = 'color:#888;font-style:italic;padding:12px 0;';
-        empty.textContent = `No ${entityName} records yet.`;
-        container.appendChild(empty);
+        empty.textContent = allRecords.length === 0
+          ? `No ${entityName} records yet.`
+          : 'No matches for your search.';
+        rowsHolder.appendChild(empty);
         return;
       }
 
-      for (const rawRecord of records) {
-        // Enrich with computed fields
-        let record;
+      let enriched = [];
+      for (const rawRecord of visible) {
         try {
-          record = await db[entityName].withComputed(rawRecord);
+          enriched.push(await db[entityName].withComputed(rawRecord));
         } catch (_) {
-          record = rawRecord;
+          enriched.push(rawRecord);
         }
+      }
+      if (token !== paintToken) return;
+
+      let comparator = null;
+      if (Array.isArray(sorts) && sorts.length > 0) {
+        const active = sorts.find(s => s.key === activeSortKey) || sorts[0];
+        comparator = active.compare;
+      } else if (sort) {
+        comparator = sort;
+      }
+      if (comparator) enriched = [...enriched].sort(comparator);
+
+      for (const record of enriched) {
 
         const row = document.createElement('div');
         row.className = 'sk-list-row';
@@ -611,7 +712,8 @@ export function createFormEngine(db) {
 
         row.appendChild(inner);
         row.appendChild(deleteBtn);
-        container.appendChild(row);
+        if (token !== paintToken) return; // a newer paint superseded this one
+        rowsHolder.appendChild(row);
       }
     }
 

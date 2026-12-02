@@ -11,7 +11,7 @@ import { formFor, listFor } from './generated/forms.js';
 import { schema } from './generated/schema.js';
 import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFormatDate } from '../../kit/reports.js';
 
-const BUILD = 'Build 15 · 2 Dec 2026';
+const BUILD = 'Build 16 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -149,6 +149,13 @@ document.querySelectorAll('.tabbar__btn').forEach(btn => {
 // Customers view
 // ---------------------------------------------------------------------------
 
+const byFullName = (a, b) => String(a.fullName || '').localeCompare(String(b.fullName || ''), undefined, { sensitivity: 'base' });
+const byDateDesc = (a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.id - a.id);
+const byBalanceDesc = (a, b) => ((Number(b.balance) || 0) - (Number(a.balance) || 0)) || byFullName(a, b);
+const byRecentDesc = (a, b) => b.id - a.id;
+const byDateAsc = (a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (a.id - b.id);
+const byAmountDesc = (a, b) => ((Number(b.amount) || 0) - (Number(a.amount) || 0)) || byDateDesc(a, b);
+
 async function renderCustomersView() {
   viewEl.appendChild(viewHeader('Customers'));
 
@@ -170,6 +177,14 @@ async function renderCustomersView() {
 
   // --- Customer list with computed balances ---
   const list = listFor('Customer', {
+    sorts: [
+      { key: 'name', label: 'Name', compare: byFullName },
+      { key: 'balance', label: 'Biggest Balance', compare: byBalanceDesc },
+      { key: 'recent', label: 'Recently Added', compare: byRecentDesc },
+    ],
+    defaultSort: 'name',
+    searchFields: ['fullName', 'phone'],
+    searchPlaceholder: 'Search customers…',
     onEdit: (record) => navigate('customer', { customerId: record.id }),
     renderItem: (record) => {
       const wrapper = document.createElement('div');
@@ -301,6 +316,12 @@ async function renderCustomerDetailView(customerId) {
 
   // --- Their entries, filtered by customer ---
   const entryList = listFor('Entry', {
+    sorts: [
+      { key: 'newest', label: 'Newest', compare: byDateDesc },
+      { key: 'oldest', label: 'Oldest', compare: byDateAsc },
+      { key: 'amount', label: 'Biggest Amount', compare: byAmountDesc },
+    ],
+    defaultSort: 'newest',
     filter: { customer: customerId },
     onEdit: async (record) => {
       // Edit this entry in place
@@ -404,7 +425,7 @@ async function renderEntriesView(params = {}) {
   ].join(';');
   select.appendChild(new Option('All customers', ''));
 
-  const customers = await db.Customer.list();
+  const customers = [...(await db.Customer.list())].sort(byFullName);
   for (const c of customers) {
     select.appendChild(new Option(c.fullName, String(c.id)));
   }
@@ -425,6 +446,12 @@ async function renderEntriesView(params = {}) {
   function renderList() {
     listHolder.innerHTML = '';
     listHolder.appendChild(listFor('Entry', {
+      sorts: [
+      { key: 'newest', label: 'Newest', compare: byDateDesc },
+      { key: 'oldest', label: 'Oldest', compare: byDateAsc },
+      { key: 'amount', label: 'Biggest Amount', compare: byAmountDesc },
+    ],
+    defaultSort: 'newest',
       filter: currentFilter(),
       onEdit: (record) => {
         clearView();
@@ -775,32 +802,91 @@ async function renderOwingView() {
     return;
   }
 
-  // --- Balance cards, oldest owing first (engine order) ---
-  for (const row of data.rows) {
-    const ageClass = ageingClass(row.daysOwing);
-    const card = el('div', `balance-card ${ageClass}`);
-    card.style.cursor = 'pointer';
+  // --- Balance cards, oldest owing first (engine order; search only filters) ---
+  const searchInput = el('input', 'sk-owing-search');
+  searchInput.type = 'search';
+  searchInput.placeholder = 'Search who owes you…';
+  searchInput.style.cssText = 'min-height:48px;padding:8px 12px;border:1.5px solid #E2DDD5;border-radius:8px;font-size:1em;width:100%;box-sizing:border-box;background:#FFFDF9;margin-bottom:16px;';
+  const cardsHolder = el('div');
 
-    // Name row with ageing badge
-    const nameRow = el('div');
-    nameRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;';
-    nameRow.appendChild(el('div', 'balance-card__name', row.fullName));
-    nameRow.appendChild(ageingBadge(row.daysOwing));
-    card.appendChild(nameRow);
-
-    // Very large balance
-    card.appendChild(el('div', 'balance-card__amount', formatMoney(row.balance)));
-
-    // Sub-line: owing since + days
-    const since = row.owingSince
-      ? `Owing since ${row.owingSince} · ${row.daysOwing ?? 0} day${row.daysOwing === 1 ? '' : 's'}`
-      : 'Owing since —';
-    card.appendChild(el('div', 'balance-card__sub', since));
-
-    // Tap opens the customer detail view
-    card.addEventListener('click', () => navigate('customer', { customerId: row.id }));
-    viewEl.appendChild(card);
+  let owingQuery = '';
+  let owingSort = 'biggest';
+  function orderOwing(rows) {
+    if (owingSort === 'biggest') return [...rows].sort((a, b) => ((Number(b.balance) || 0) - (Number(a.balance) || 0)) || ((b.daysOwing ?? 0) - (a.daysOwing ?? 0)));
+    if (owingSort === 'name') return [...rows].sort(byFullName);
+    return rows; // 'oldest' = engine order untouched
   }
+
+  const owingSwitch = el('div', 'sk-sort-switch');
+  owingSwitch.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;';
+  const owingButtons = [];
+  for (const [key, label] of [['biggest', 'Biggest'], ['oldest', 'Oldest Debt'], ['name', 'Name']]) {
+    const btn = el('button', 'sk-sort-btn', label);
+    btn.type = 'button';
+    btn.addEventListener('click', () => {
+      owingSort = key;
+      styleOwingSwitch();
+      paintOwing();
+    });
+    owingButtons.push({ btn, key });
+    owingSwitch.appendChild(btn);
+  }
+
+  function styleOwingSwitch() {
+    owingButtons.forEach(({ btn, key }) => {
+      btn.style.cssText = 'padding:6px 14px;border-radius:999px;border:1px solid #bbb;background:#fff;color:#333;font-size:0.9em;cursor:pointer;min-height:36px;font-weight:600;box-sizing:border-box;'
+        + (key === owingSort ? 'background:#00A651;color:#fff;border-color:#00A651;' : '');
+    });
+  }
+  styleOwingSwitch();
+
+  viewEl.appendChild(searchInput);
+  viewEl.appendChild(owingSwitch);
+  viewEl.appendChild(cardsHolder);
+
+  function paintCards(rowsToShow) {
+    cardsHolder.innerHTML = '';
+    if (rowsToShow.length === 0) {
+      cardsHolder.appendChild(el('div', 'sk-list-empty', 'No matches for your search.'));
+      return;
+    }
+    for (const row of rowsToShow) {
+      const ageClass = ageingClass(row.daysOwing);
+      const card = el('div', `balance-card ${ageClass}`);
+      card.style.cursor = 'pointer';
+
+      // Name row with ageing badge
+      const nameRow = el('div');
+      nameRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;';
+      nameRow.appendChild(el('div', 'balance-card__name', row.fullName));
+      nameRow.appendChild(ageingBadge(row.daysOwing));
+      card.appendChild(nameRow);
+
+      // Very large balance
+      card.appendChild(el('div', 'balance-card__amount', formatMoney(row.balance)));
+
+      // Sub-line: owing since + days
+      const since = row.owingSince
+        ? `Owing since ${row.owingSince} · ${row.daysOwing ?? 0} day${row.daysOwing === 1 ? '' : 's'}`
+        : 'Owing since —';
+      card.appendChild(el('div', 'balance-card__sub', since));
+
+      // Tap opens the customer detail view
+      card.addEventListener('click', () => navigate('customer', { customerId: row.id }));
+      cardsHolder.appendChild(card);
+    }
+  }
+
+  function paintOwing() {
+    const filtered = owingQuery ? data.rows.filter(r => String(r.fullName || '').toLowerCase().includes(owingQuery)) : data.rows;
+    paintCards(orderOwing(filtered));
+  }
+
+  paintOwing();
+  searchInput.addEventListener('input', () => {
+    owingQuery = searchInput.value.trim().toLowerCase();
+    paintOwing();
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -817,30 +903,23 @@ async function renderReportsView() {
   const dailyBtn = el('button', 'btn btn-primary', 'Daily summary');
   dailyBtn.style.marginRight = '10px';
 
-  // --- Customer statement picker ---
+  // --- Customer statement picker (search on top of a full alphabetical list) ---
   const pickerRow = el('div');
-  pickerRow.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:16px;';
+  pickerRow.style.cssText = 'display:flex;flex-direction:column;gap:10px;margin-bottom:16px;';
 
   const pickerLabel = el('span', null, 'Customer statement:');
   pickerLabel.style.fontWeight = '600';
 
-  const select = el('select');
-  select.style.cssText = [
-    'min-height:48px',
-    'padding:8px 12px',
-    'border:1.5px solid #E2DDD5',
-    'border-radius:8px',
-    'font-size:1em',
-    'flex:1',
-    'min-width:160px',
-    'background:#FFFDF9',
-  ].join(';');
-  select.appendChild(new Option('— choose customer —', ''));
-  const customers = await db.Customer.list();
-  for (const c of customers) {
-    select.appendChild(new Option(c.fullName, String(c.id)));
-  }
-  pickerRow.append(pickerLabel, select);
+  const searchInput = el('input', 'sk-report-search');
+  searchInput.type = 'search';
+  searchInput.placeholder = 'Search customers…';
+  searchInput.style.cssText = 'min-height:48px;padding:8px 12px;border:1.5px solid #E2DDD5;border-radius:8px;font-size:1em;background:#FFFDF9;width:100%;box-sizing:border-box;';
+
+  const chooser = el('div', 'sk-report-chooser');
+  chooser.style.cssText = 'max-height:220px;overflow-y:auto;border:1.5px solid #E2DDD5;border-radius:8px;background:#FFFDF9;';
+
+  const customers = [...(await db.Customer.list())].sort(byFullName);
+  pickerRow.append(pickerLabel, searchInput, chooser);
 
   const holder = el('div');
 
@@ -850,13 +929,31 @@ async function renderReportsView() {
     holder.appendChild(await reports.renderReport(schema, 'dailySummary'));
   });
 
-  select.addEventListener('change', async () => {
-    if (!select.value) return;
-    holder.innerHTML = '';
-    holder.appendChild(printBtn);
-    const chosen = customers.find(c => String(c.id) === select.value);
-    const doc = await renderStatementDocument(Number(select.value), chosen ? chosen.fullName : '');
-    holder.appendChild(doc);
+  const choices = [];
+  if (customers.length === 0) {
+    chooser.appendChild(el('div', 'sk-list-empty', 'No customers yet.'));
+  }
+  for (const c of customers) {
+    const btn = el('button', 'sk-report-choice');
+    btn.type = 'button';
+    btn.textContent = c.fullName;
+    btn.style.cssText = 'display:block;width:100%;text-align:left;padding:12px 14px;background:none;border:none;border-bottom:1px solid #eee;font-size:1em;cursor:pointer;min-height:48px;box-sizing:border-box;';
+    btn.addEventListener('click', async () => {
+      choices.forEach(b => { b.style.background = ''; });
+      btn.style.background = '#EAF4EE';
+      holder.innerHTML = '';
+      holder.appendChild(printBtn);
+      holder.appendChild(await renderStatementDocument(c.id, c.fullName));
+    });
+    choices.push(btn);
+    chooser.appendChild(btn);
+  }
+
+  searchInput.addEventListener('input', () => {
+    const q = searchInput.value.trim().toLowerCase();
+    choices.forEach((b, idx) => {
+      b.style.display = (q === '' || customers[idx].fullName.toLowerCase().includes(q)) ? '' : 'none';
+    });
   });
 
   viewEl.appendChild(dailyBtn);

@@ -1,0 +1,267 @@
+/**
+ * apps/gbesebook/tests/list-order.js
+ *
+ * Phase 17 — sorting + search across GbeseBook (kit list renderer,
+ * hand-written views, report chooser):
+ *   - Customers: alphabetical by name by default (case-insensitive);
+ *     the sort switch re-orders by Biggest Balance; the search bar
+ *     filters by name and by phone digits, and clearing restores.
+ *   - Entries (global): newest date first by default; Oldest reverses.
+ *     The entry form's Customer dropdown is alphabetical.
+ *   - A customer's own entry list: newest first; Biggest Amount switch.
+ *   - Who Owes Me: default Biggest; Oldest Debt keeps the defaulter
+ *     order (oldest unpaid first); search narrows within that order.
+ *   - Reports chooser: full alphabetical list, search narrows it,
+ *     tapping a name produces that customer's statement.
+ *
+ * Run in Node (from the repo root):
+ *   node apps/gbesebook/tests/list-order.js
+ * (dev deps must be installed:  npm i -D fake-indexeddb jsdom)
+ */
+
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+let JSDOM;
+try {
+  ({ JSDOM } = await import('jsdom'));
+} catch (_) {
+  console.error('This test needs jsdom: npm i -D jsdom');
+  process.exit(2);
+}
+try {
+  await import('fake-indexeddb/auto');
+} catch (_) {
+  console.error('This test needs fake-indexeddb: npm i -D fake-indexeddb');
+  process.exit(2);
+}
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const appDir = path.join(here, '..');
+let html = readFileSync(path.join(appDir, 'index.html'), 'utf8');
+html = html.replace(/<script[^>]*src="app\.js"[^>]*><\/script>/, '');
+
+const dom = new JSDOM(html, { url: 'https://localhost/apps/gbesebook/' });
+const { window } = dom;
+
+function setGlobal(name, value) {
+  try {
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+  } catch (_) {
+    globalThis[name] = value;
+  }
+}
+setGlobal('window', window);
+setGlobal('document', window.document);
+setGlobal('navigator', window.navigator);
+setGlobal('localStorage', window.localStorage);
+setGlobal('Option', window.Option);
+setGlobal('Node', window.Node);
+setGlobal('HTMLElement', window.HTMLElement);
+setGlobal('Event', window.Event);
+setGlobal('MouseEvent', window.MouseEvent);
+for (const k of ['indexedDB', 'IDBDatabase', 'IDBKeyRange', 'IDBObjectStore',
+  'IDBTransaction', 'IDBCursor', 'IDBIndex', 'IDBFactory', 'IDBRequest']) {
+  if (globalThis[k] !== undefined && window[k] === undefined) {
+    try { window[k] = globalThis[k]; } catch (_) { /* read-only is fine */ }
+  }
+}
+window.HTMLElement.prototype.scrollIntoView = () => {};
+window.print = () => {};
+window.confirm = () => true;
+window.alert = () => {};
+setGlobal('confirm', window.confirm);
+setGlobal('alert', window.alert);
+
+const document = window.document;
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+let assertions = 0;
+let failures = 0;
+function check(name, cond) {
+  assertions++;
+  if (!cond) { failures++; console.log('  FAIL:', name); }
+}
+
+async function until(fn, what, timeout = 8000) {
+  const t0 = Date.now();
+  for (;;) {
+    let ok = false;
+    try { ok = fn(); } catch (_) { ok = false; }
+    if (ok) return;
+    if (Date.now() - t0 > timeout) throw new Error('timeout waiting for: ' + what);
+    await new Promise(r => setTimeout(r, 25));
+  }
+}
+
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+function btnByText(text, root = document) {
+  return $$('button', root).find(b => b.textContent.trim() === text);
+}
+function sortBtn(text, root = document) {
+  return $$('.sk-sort-btn', root).find(b => b.textContent.trim() === text);
+}
+function click(elm) {
+  elm.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
+}
+function type(input, value) {
+  input.value = value;
+  input.dispatchEvent(new window.Event('input', { bubbles: true }));
+}
+function tab(view) {
+  click(document.querySelector(`.tabbar__btn[data-view="${view}"]`));
+}
+const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+const rowTitles = () => $$('.sk-list-row .sk-row-title').map(t => t.textContent.trim());
+
+// ---------------------------------------------------------------------------
+// Seed — customers out of order, entries on distinct dates
+// ---------------------------------------------------------------------------
+
+const { db } = await import('../generated/db.js');
+const zainab = await db.Customer.add({ fullName: 'Zainab Bello', phone: '0803 111 2222' });
+const adaeze = await db.Customer.add({ fullName: 'adaeze Obi', phone: '0805 333 4444' });
+const bola = await db.Customer.add({ fullName: 'Bola Ahmed', phone: '0906 555 6666' });
+check('seed customers created', [zainab, adaeze, bola].every(Number.isInteger));
+
+await db.Entry.add({ customer: zainab, kind: 'credit', item: 'Rice', amount: 5000, date: daysAgo(60) });
+await db.Entry.add({ customer: bola, kind: 'credit', item: 'Oil', amount: 3000, date: daysAgo(30) });
+await db.Entry.add({ customer: adaeze, kind: 'credit', item: 'Beans', amount: 9000, date: daysAgo(10) });
+await db.Entry.add({ customer: adaeze, kind: 'payment', amount: 1000, date: daysAgo(2) });
+
+await import('../app.js');
+
+// ---------------------------------------------------------------------------
+// A — Customers: default alphabetical, sort switch, search
+// ---------------------------------------------------------------------------
+
+await until(() => rowTitles().length === 3, 'customers list renders');
+check('customers default order is alphabetical, case-insensitive',
+  JSON.stringify(rowTitles()) === JSON.stringify(['adaeze Obi', 'Bola Ahmed', 'Zainab Bello']));
+
+click(sortBtn('Biggest Balance'));
+await until(() => rowTitles()[0] === 'adaeze Obi' && rowTitles()[1] === 'Zainab Bello',
+  'customers re-order by biggest balance');
+check('Biggest Balance order: 8000, 5000, 3000',
+  JSON.stringify(rowTitles()) === JSON.stringify(['adaeze Obi', 'Zainab Bello', 'Bola Ahmed']));
+
+click(sortBtn('Name'));
+await until(() => rowTitles()[2] === 'Zainab Bello', 'customers back to name order');
+
+const custSearch = document.querySelector('.sk-list-search');
+check('customers search bar present', !!custSearch);
+type(custSearch, 'zain');
+await until(() => rowTitles().length === 1, 'search narrows to one customer');
+check('search by partial name finds Zainab', rowTitles()[0] === 'Zainab Bello');
+type(custSearch, '555');
+await until(() => rowTitles().length === 1 && rowTitles()[0] === 'Bola Ahmed',
+  'search by phone digits finds Bola');
+check('search matches phone digits', rowTitles()[0] === 'Bola Ahmed');
+type(custSearch, '');
+await until(() => rowTitles().length === 3, 'clearing search restores the full list');
+check('clearing search restores all customers', rowTitles().length === 3);
+
+// ---------------------------------------------------------------------------
+// B — Entries: newest first by default, Oldest switch, form dropdown sorted
+// ---------------------------------------------------------------------------
+
+tab('entries');
+await until(() => rowTitles().length === 4, 'entries list renders');
+check('entries default order is newest date first',
+  JSON.stringify(rowTitles()) === JSON.stringify([daysAgo(2), daysAgo(10), daysAgo(30), daysAgo(60)]));
+
+click(sortBtn('Oldest'));
+await until(() => rowTitles()[0] === daysAgo(60), 'entries re-order oldest first');
+check('Oldest order reverses the list',
+  JSON.stringify(rowTitles()) === JSON.stringify([daysAgo(60), daysAgo(30), daysAgo(10), daysAgo(2)]));
+
+click(btnByText('Add entry'));
+await until(() => document.querySelector('#view form'), 'entry form opens');
+const custSelect = document.querySelector('[data-field="customer"] select');
+await until(() => custSelect.options.length === 4, 'customer options load');
+const optionTexts = [...custSelect.options].slice(1).map(o => o.textContent);
+check('entry form customer dropdown is alphabetical',
+  JSON.stringify(optionTexts) === JSON.stringify(['adaeze Obi', 'Bola Ahmed', 'Zainab Bello']));
+
+// ---------------------------------------------------------------------------
+// C — Customer detail: her entries newest first, Biggest Amount switch
+// ---------------------------------------------------------------------------
+
+tab('customers');
+await until(() => rowTitles().length === 3, 'customers list renders again');
+const adaRow = $$('.sk-list-row').find(r => r.textContent.includes('adaeze Obi'));
+click(adaRow.querySelector('div'));
+await until(() => btnByText('Add Entries'), 'customer detail renders');
+await until(() => rowTitles().length === 2, 'detail entry list renders');
+check('detail entries are newest first',
+  rowTitles()[0].startsWith(daysAgo(2)) && rowTitles()[1].startsWith(daysAgo(10)));
+
+click(sortBtn('Biggest Amount'));
+await until(() => rowTitles()[0].startsWith(daysAgo(10)), 'detail entries re-order by amount');
+check('Biggest Amount puts the ₦9,000 credit first',
+  rowTitles()[0].startsWith(daysAgo(10)) && rowTitles()[1].startsWith(daysAgo(2)));
+
+// ---------------------------------------------------------------------------
+// D — Who Owes Me: default Biggest, Oldest Debt order, search within order
+// ---------------------------------------------------------------------------
+
+tab('owing');
+const cardNames = () => $$('.balance-card__name').map(t => t.textContent.trim());
+await until(() => cardNames().length === 3, 'owing cards render');
+check('owing default order is Biggest balance first',
+  JSON.stringify(cardNames()) === JSON.stringify(['adaeze Obi', 'Zainab Bello', 'Bola Ahmed']));
+
+click(btnByText('Oldest Debt'));
+await until(() => cardNames()[0] === 'Zainab Bello', 'owing re-orders to oldest debt');
+check('Oldest Debt keeps the defaulter order (oldest unpaid first)',
+  JSON.stringify(cardNames()) === JSON.stringify(['Zainab Bello', 'Bola Ahmed', 'adaeze Obi']));
+
+const owingSearch = document.querySelector('.sk-owing-search');
+check('owing search bar present', !!owingSearch);
+type(owingSearch, 'bola');
+await until(() => cardNames().length === 1, 'owing search narrows');
+check('owing search narrows to the matching debtor', cardNames()[0] === 'Bola Ahmed');
+type(owingSearch, '');
+await until(() => cardNames().length === 3, 'owing search clear restores');
+check('owing full list returns in the same (Oldest Debt) order',
+  JSON.stringify(cardNames()) === JSON.stringify(['Zainab Bello', 'Bola Ahmed', 'adaeze Obi']));
+
+// ---------------------------------------------------------------------------
+// E — Reports chooser: searchable alphabetical list, tap runs the statement
+// ---------------------------------------------------------------------------
+
+tab('reports');
+await until(() => $$('.sk-report-choice').length === 3, 'report chooser renders');
+const choiceTexts = () => $$('.sk-report-choice').map(b => b.textContent.trim());
+check('report chooser lists customers alphabetically',
+  JSON.stringify(choiceTexts()) === JSON.stringify(['adaeze Obi', 'Bola Ahmed', 'Zainab Bello']));
+
+const reportSearch = document.querySelector('.sk-report-search');
+check('report search bar present', !!reportSearch);
+type(reportSearch, 'zai');
+await until(() => $$('.sk-report-choice').filter(b => b.style.display !== 'none').length === 1,
+  'report search narrows the choices');
+const visibleChoices = $$('.sk-report-choice').filter(b => b.style.display !== 'none');
+check('report search offers only the match', visibleChoices[0].textContent.trim() === 'Zainab Bello');
+type(reportSearch, '');
+await until(() => $$('.sk-report-choice').filter(b => b.style.display !== 'none').length === 3,
+  'report search clear restores all choices');
+check('report chooser full list restored', choiceTexts().length === 3);
+
+click($$('.sk-report-choice').find(b => b.textContent.trim() === 'Zainab Bello'));
+await until(() => document.getElementById('view').textContent.includes('Customer Statement')
+  && document.getElementById('view').textContent.includes('Zainab Bello'),
+  'statement renders for the chosen customer');
+check('choosing a name produces that customer\'s statement', true);
+
+// ---------------------------------------------------------------------------
+// Verdict
+// ---------------------------------------------------------------------------
+
+console.log(`list-order (gbesebook): ${assertions} assertions, ${failures} failed`);
+if (failures === 0) console.log('PASS');
+process.exit(failures === 0 ? 0 : 1);

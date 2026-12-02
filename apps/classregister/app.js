@@ -12,7 +12,7 @@ import { formFor, listFor } from './generated/forms.js';
 import { schema } from './generated/schema.js';
 import { createReportEngine, formatDate } from '../../kit/reports.js';
 
-const BUILD = 'Build 15 · 2 Dec 2026';
+const BUILD = 'Build 16 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -22,6 +22,12 @@ const indicatorEl = document.getElementById('offlineIndicator');
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+const byFullName = (a, b) => String(a.fullName || '').localeCompare(String(b.fullName || ''), undefined, { sensitivity: 'base' });
+const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' });
+const byRecent = (a, b) => b.id - a.id;
+const byAvgDesc = (a, b) => (((b.averageScore ?? -1)) - ((a.averageScore ?? -1))) || byFullName(a, b);
+const byOldest = (a, b) => a.id - b.id;
 
 function todayISO() {
   return new Date().toISOString().slice(0, 10);
@@ -181,6 +187,14 @@ async function renderPupilsView() {
   viewEl.appendChild(addBtn);
 
   const list = listFor('Pupil', {
+    sorts: [
+      { key: 'name', label: 'Name', compare: byFullName },
+      { key: 'average', label: 'Highest Average', compare: byAvgDesc },
+      { key: 'recent', label: 'Recently Added', compare: byRecent },
+    ],
+    defaultSort: 'name',
+    searchFields: ['fullName'],
+    searchPlaceholder: 'Search pupils…',
     onEdit: (record) => navigate('pupil', { pupilId: record.id }),
     renderItem: (record) => {
       const wrapper = document.createElement('div');
@@ -302,6 +316,11 @@ async function renderPupilDetailView(pupilId) {
   const subjects = await subjectMap();
 
   const scoreList = listFor('Score', {
+    sorts: [
+      { key: 'newest', label: 'Newest', compare: byRecent },
+      { key: 'oldest', label: 'Oldest', compare: byOldest },
+    ],
+    defaultSort: 'newest',
     filter: { pupil: pupilId },
     onEdit: (record) => navigate('scores', { pupilId }),
     renderItem: (record) => {
@@ -339,6 +358,7 @@ async function renderSubjectsView() {
   viewEl.appendChild(addBtn);
 
   const list = listFor('Subject', {
+    sort: byName,
     onEdit: () => navigate('subjects'),
     renderItem: (record) => {
       const wrapper = document.createElement('div');
@@ -391,7 +411,7 @@ async function renderAttendanceView() {
     const chosenDate = dateInput.value;
     rosterHolder.innerHTML = '';
 
-    const pupils = await db.Pupil.list();
+    const pupils = [...(await db.Pupil.list())].sort(byFullName);
     const marks = await db.Attendance.list({ date: chosenDate });
     const markByPupil = new Map();
     for (const m of marks) markByPupil.set(m.pupil, m);
@@ -517,7 +537,7 @@ async function renderScoresView() {
   ].join(';');
   select.appendChild(new Option('All pupils', ''));
   const pupils = await db.Pupil.list();
-  for (const p of pupils) select.appendChild(new Option(p.fullName, String(p.id)));
+  for (const p of [...pupils].sort(byFullName)) select.appendChild(new Option(p.fullName, String(p.id)));
   filterRow.append(label, select);
   viewEl.appendChild(filterRow);
 
@@ -529,6 +549,11 @@ async function renderScoresView() {
   function renderScoreList() {
     holder.innerHTML = '';
     holder.appendChild(listFor('Score', {
+      sorts: [
+      { key: 'newest', label: 'Newest', compare: byRecent },
+      { key: 'oldest', label: 'Oldest', compare: byOldest },
+    ],
+    defaultSort: 'newest',
       filter: select.value ? { pupil: Number(select.value) } : null,
       onEdit: () => navigate('scores'),
       renderItem: (record) => {
