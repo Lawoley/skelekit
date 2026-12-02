@@ -42,7 +42,7 @@ import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFor
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 25 · 2 Dec 2026';
+const BUILD = 'Build 26 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -627,10 +627,14 @@ function entryContent(record, customerName) {
 }
 
 /**
- * One order as ONE card: a header (customer name on shared lists, then
- * "Order #N" and the date), one plain line per entry — item lines read
+ * One order as ONE card, collapsed by default: at rest only the summary
+ * shows — the header ("Order #N" and the date, with a ▾ that turns when
+ * open), the total for goods, and one quiet "Paid — ₦…" line when the
+ * order has a payment. Tapping the header opens the card in place to
+ * reveal one plain line per entry — item lines read
  * "5 × Beans @ ₦50,000 — ₦250,000", a payment reads "Paid — ₦200,000" —
- * each line with its own Delete, then the order's total for goods.
+ * and each line opens its entry when tapped. No Delete button ever sits
+ * on the face of the card: delete lives inside the entry (rule 16).
  */
 function entryGroupContent(records, helpers, customerName) {
   const wrapper = document.createElement('div');
@@ -638,24 +642,44 @@ function entryGroupContent(records, helpers, customerName) {
   const first = records[0];
   const date = records.reduce((max, r) => (String(r.date || '') > max ? String(r.date || '') : max), '');
   const head = el('div', 'sk-order-head');
+  head.style.cssText = 'display:flex;align-items:center;gap:8px;cursor:pointer;';
   const ord = el('span', null, first.orderNo != null ? `Order #${first.orderNo}` : 'Order');
   ord.style.cssText = 'font-weight:700;';
   head.appendChild(ord);
   const dateSpan = el('span', null, ` · ${date}`);
   dateSpan.style.color = '#585350';
   head.appendChild(dateSpan);
+  const chevron = el('span', 'sk-order-chevron', '▾');
+  chevron.style.cssText = 'margin-left:auto;color:#585350;';
+  head.appendChild(chevron);
   wrapper.appendChild(head);
 
   const credits = records.filter(r => r.kind === 'credit').sort((a, b) => a.id - b.id);
   const payments = records.filter(r => r.kind === 'payment').sort((a, b) => a.id - b.id);
-  let goodsTotal = 0;
+  const goodsTotal = credits.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+  const paidTotal = payments.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+
+  const total = el('div', 'sk-order-total', `Total for goods: ${formatMoney(goodsTotal)}`);
+  total.style.cssText = 'font-weight:700;margin-top:6px;';
+  wrapper.appendChild(total);
+
+  if (payments.length > 0) {
+    const paidLine = el('div', 'sk-order-paid');
+    const paidWord = el('span', null, 'Paid');
+    paidWord.style.cssText = 'font-weight:700;color:' + KIND_COLORS.payment + ';';
+    paidLine.appendChild(paidWord);
+    paidLine.appendChild(document.createTextNode(` — ${formatMoney(paidTotal)}`));
+    wrapper.appendChild(paidLine);
+  }
+
+  const lines = el('div', 'sk-order-lines');
+  lines.style.display = 'none';
   for (const rec of [...credits, ...payments]) {
     const line = el('div', 'sk-order-line');
-    line.style.cssText = 'display:flex;align-items:center;gap:8px;padding:2px 0;';
+    line.style.cssText = 'padding:2px 0;';
     const text = el('div', 'sk-order-line-text');
-    text.style.cssText = 'flex:1;min-width:0;cursor:pointer;';
+    text.style.cssText = 'cursor:pointer;';
     if (rec.kind === 'credit') {
-      goodsTotal += Number(rec.amount) || 0;
       text.textContent = `${entryItemText(rec, 'goods')} — ${formatMoney(rec.amount)}`;
     } else {
       const paid = el('span', null, 'Paid');
@@ -664,16 +688,16 @@ function entryGroupContent(records, helpers, customerName) {
       text.appendChild(document.createTextNode(` — ${formatMoney(rec.amount)}`));
     }
     text.addEventListener('click', () => helpers.edit(rec));
-    const del = el('button', 'sk-line-delete', 'Delete');
-    del.type = 'button';
-    del.style.cssText = 'background:#e74c3c;color:#fff;border:none;border-radius:4px;padding:8px 12px;font-size:1em;cursor:pointer;min-height:48px;flex:0 0 auto;';
-    del.addEventListener('click', (e) => { e.stopPropagation(); helpers.remove(rec); });
-    line.append(text, del);
-    wrapper.appendChild(line);
+    line.appendChild(text);
+    lines.appendChild(line);
   }
-  const total = el('div', 'sk-order-total', `Total for goods: ${formatMoney(goodsTotal)}`);
-  total.style.cssText = 'font-weight:700;margin-top:6px;';
-  wrapper.appendChild(total);
+  wrapper.appendChild(lines);
+
+  head.addEventListener('click', () => {
+    const open = lines.style.display !== 'none';
+    lines.style.display = open ? 'none' : '';
+    chevron.style.transform = open ? '' : 'rotate(180deg)';
+  });
   return wrapper;
 }
 
@@ -748,6 +772,25 @@ function makeEntryForm({ record = null, customerId = null } = {}) {
   }
   if (qtyInput) qtyInput.addEventListener('input', deriveAmount);
   if (priceInput) priceInput.addEventListener('input', deriveAmount);
+
+  // --- Delete this entry (edit mode only): delete lives inside the
+  // entry, never on the face of a grouped card (design rule 16). Same
+  // confirm-and-report pattern as the lists' standard delete; leaving
+  // re-renders the entries list, which is the refresh. ---
+  if (record) {
+    const deleteBtn = el('button', 'btn btn-danger', 'Delete entry');
+    deleteBtn.type = 'button';
+    deleteBtn.addEventListener('click', async () => {
+      if (!confirm('Delete this entry? This cannot be undone.')) return;
+      try {
+        await db.Entry.remove(record.id);
+        navigate('entries', { customerId: record.customer });
+      } catch (err) {
+        alert(`Delete failed: ${err}`);
+      }
+    });
+    form.appendChild(deleteBtn);
+  }
 
   return form;
 }

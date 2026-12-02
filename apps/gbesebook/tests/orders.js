@@ -10,8 +10,13 @@
  *     lines, the Paid line and the goods total.
  *   - Colour restraint: only the kind word carries colour; the item
  *     detail (single card and grouped line alike) carries none.
- *   - Deleting one line of a grouped order leaves the other line and
- *     the balance correct.
+ *   - Phase 26: grouped cards carry no Delete buttons and start
+ *     collapsed (header, total and Paid summary visible; item lines
+ *     hidden until the header is tapped); a line opens its entry, and
+ *     the entry's own form carries the Delete; single cards keep their
+ *     Delete button.
+ *   - Deleting one line of a grouped order (from inside its entry)
+ *     leaves the other line and the balance correct.
  *   - A single-entry-form save is stamped as the next order (Order #2)
  *     and renders as its own order card.
  *   - The statement prints an Order column ("Order #N" per line) and
@@ -147,6 +152,7 @@ check('the kind word carries the credit colour',
 const detailEl = legacyCredit.querySelector('.sk-entry-detail');
 check('the item detail carries no colour',
   !!detailEl && detailEl.style.color === '' && detailEl.textContent === 'Rice');
+check('single cards keep their Delete button', !!legacyCredit.querySelector('.sk-row-delete'));
 
 // ---------------------------------------------------------------------------
 // B — one batch save becomes Order #1, one card
@@ -191,16 +197,37 @@ check('the three saved entries share one orderId and orderNo 1',
   orderEntries.length === 3 && new Set(orderEntries.map(e => e.orderId)).size === 1
   && orderEntries.every(e => e.orderNo === 1));
 
+check('the grouped card carries no Delete buttons at all', $$('button', card).length === 0);
+const linesEl = card.querySelector('.sk-order-lines');
+check('the order starts collapsed: its lines container is hidden',
+  !!linesEl && linesEl.style.display === 'none');
+check('the item lines live inside the hidden container',
+  !!linesEl && !!linesEl.querySelector('.sk-order-line-text'));
+check('the summary stays outside the hidden container: total and Paid visible at rest',
+  !linesEl.contains(card.querySelector('.sk-order-total'))
+  && !linesEl.contains(card.querySelector('.sk-order-paid')));
+click(card.querySelector('.sk-order-head'));
+check('tapping the header opens the card: lines visible',
+  linesEl.style.display !== 'none');
+click(card.querySelector('.sk-order-head'));
+check('tapping the header again collapses the card',
+  linesEl.style.display === 'none');
+
 // ---------------------------------------------------------------------------
 // C — deleting one line of the order leaves the rest and the balance right
 // ---------------------------------------------------------------------------
 
+// Open the card, tap the Beans line to open its entry, delete from inside.
+click(card.querySelector('.sk-order-head'));
 const beansLineEl = $$('.sk-order-line', card).find(l => l.textContent.includes('Beans'));
-click(beansLineEl.querySelector('.sk-line-delete'));
+click(beansLineEl.querySelector('.sk-order-line-text'));
+await until(() => document.querySelector('#view form') && btnByText('Delete entry'),
+  'the entry opens with a Delete entry button inside');
+click(btnByText('Delete entry'));
 await until(() => {
   const g = $$('.sk-list-row.sk-list-group')[0];
   return g && !g.textContent.includes('Beans') && g.textContent.includes('Rice');
-}, 'the Beans line is deleted, the order card remains');
+}, 'back on the list, the Beans line is gone and the order card remains');
 check('the order card keeps the Rice line and the Paid line',
   $$('.sk-list-row.sk-list-group')[0].textContent.includes('Paid — ₦200,000'));
 stored = await db.Entry.list({ customer: custId });
@@ -213,6 +240,12 @@ check('balance after the line delete is -60000 (with us)',
 // ---------------------------------------------------------------------------
 // D — the single-entry form stamps the next order (Order #2)
 // ---------------------------------------------------------------------------
+
+tab('customers');
+await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Ebunoluwa Ojo')),
+  'customers list returns');
+click($$('.sk-list-row').find(r => r.textContent.includes('Ebunoluwa Ojo')).querySelector('div'));
+await until(() => btnByText('Add entry'), 'customer detail renders');
 
 click(btnByText('Add entry'));
 await until(() => document.querySelector('#view form'), 'single entry form opens');

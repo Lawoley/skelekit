@@ -43,7 +43,7 @@ import { createReportEngine, formatDate } from '../../kit/reports.js';
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 25 · 2 Dec 2026';
+const BUILD = 'Build 26 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
