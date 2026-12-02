@@ -132,6 +132,36 @@ function change(input, value) {
 function submitForm(form) {
   form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
 }
+
+async function tab(view) {
+  // Phase 34: there is no tab bar. Home is the hub — sections are reached
+  // from its pivot rows, and every spoke returns via '← Home' (deeper
+  // views walk their '← Back' chain, which terminates at Home).
+  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
+  const backBtn = () => [...document.querySelectorAll('button')]
+    .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
+  await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
+  if (view === 'home') {
+    for (let i = 0; i < 4 && !document.querySelector('.sk-home'); i++) {
+      const back = backBtn();
+      if (!back) break;
+      back.click();
+      await until(() => document.querySelector('.sk-home'), 'home', 1500).catch(() => {});
+    }
+    return;
+  }
+  let pivot = pivotFor();
+  for (let i = 0; i < 4 && !pivot; i++) {
+    const back = backBtn();
+    if (!back) break;
+    back.click();
+    await until(() => pivotFor() || document.querySelector('.sk-home'), 'pivot for ' + view, 1500).catch(() => {});
+    pivot = pivotFor();
+  }
+  if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
+  pivot.click();
+}
+
 const today = () => new Date().toISOString().slice(0, 10);
 const viewText = () => document.getElementById('view').textContent;
 
@@ -149,7 +179,7 @@ await import('../app.js');
 
 // Phase 32: the app boots to Home now — settle there, then open the list.
 await until(() => document.querySelector('.sk-home'), 'home on boot');
-document.querySelector('.tabbar__btn[data-view="customers"]').click();
+document.querySelector('.sk-home-pivot[data-view-target="customers"]').click();
 
 // ---------------------------------------------------------------------------
 // A — batch flow: two items + empty row + part-payment
@@ -305,8 +335,7 @@ function paidInputOf(form) {
     .querySelector('input');
 }
 
-const entriesTab = document.querySelector('.tabbar__btn[data-view="entries"]');
-click(entriesTab);
+await tab('entries');
 await until(() => btnByText('Add Entries'), 'entries view renders');
 click(btnByText('Add Entries'));
 await until(() => document.querySelector('#view form'), 'global batch form opens');
@@ -359,7 +388,7 @@ check('the one entry is a payment of 1000000',
   chidiEntries[0].kind === 'payment' && chidiEntries[0].amount === 1000000);
 const chidiEnriched = await db.Customer.withComputed(await db.Customer.get(chidiId));
 check('Chidi balance is -1000000 (advance)', chidiEnriched.balance === -1000000);
-click(document.querySelector('.tabbar__btn[data-view="customers"]'));
+await tab('customers');
 await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Chidi Eze')), 'customers list shows Chidi');
 click($$('.sk-list-row').find(r => r.textContent.includes('Chidi Eze')).querySelector('div'));
 await until(() => btnByText('Add Entries'), 'Chidi detail renders');
@@ -370,7 +399,7 @@ check('Chidi page says the advance in words',
 // F — a row missing its price blocks the whole global save (Phase 24)
 // ---------------------------------------------------------------------------
 
-click(entriesTab);
+await tab('entries');
 await until(() => btnByText('Add Entries'), 'entries view again');
 click(btnByText('Add Entries'));
 await until(() => document.querySelector('#view form'), 'batch form for the refusal test');
@@ -415,7 +444,7 @@ click(btnByText('Cancel', nForm));
 // the same invoice form (Phase 32 — adding and editing are one form)
 // ---------------------------------------------------------------------------
 
-click(document.querySelector('.tabbar__btn[data-view="customers"]'));
+await tab('customers');
 await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Adaeze Obi')), 'customers list returns');
 click($$('.sk-list-row').find(r => r.textContent.includes('Adaeze Obi')).querySelector('div'));
 await until(() => btnByText('Add Entries'), 'Adaeze detail renders');
@@ -494,7 +523,7 @@ check('the second save\'s entry carries orderNo 2 and a fresh orderId',
   !!sugar && sugar.orderNo === 2 && !!sugar.orderId && sugar.orderId !== firstOrderId);
 
 // Chidi's payment-only order renders as its own card in the Entries view.
-click(entriesTab);
+await tab('entries');
 await until(() => document.querySelector('.sk-ref-picker'), 'entries view filter renders');
 const chidiFilter = document.querySelector('.sk-ref-picker');
 click(chidiFilter.querySelector('.sk-ref-picker-button'));

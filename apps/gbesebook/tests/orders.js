@@ -128,8 +128,33 @@ function change(input, value) {
 function submitForm(form) {
   form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
 }
-function tab(view) {
-  click(document.querySelector(`.tabbar__btn[data-view="${view}"]`));
+async function tab(view) {
+  // Phase 34: there is no tab bar. Home is the hub — sections are reached
+  // from its pivot rows, and every spoke returns via '← Home' (deeper
+  // views walk their '← Back' chain, which terminates at Home).
+  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
+  const backBtn = () => [...document.querySelectorAll('button')]
+    .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
+  await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
+  if (view === 'home') {
+    for (let i = 0; i < 4 && !document.querySelector('.sk-home'); i++) {
+      const back = backBtn();
+      if (!back) break;
+      back.click();
+      await until(() => document.querySelector('.sk-home'), 'home', 1500).catch(() => {});
+    }
+    return;
+  }
+  let pivot = pivotFor();
+  for (let i = 0; i < 4 && !pivot; i++) {
+    const back = backBtn();
+    if (!back) break;
+    back.click();
+    await until(() => pivotFor() || document.querySelector('.sk-home'), 'pivot for ' + view, 1500).catch(() => {});
+    pivot = pivotFor();
+  }
+  if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
+  pivot.click();
 }
 const viewText = () => document.getElementById('view').textContent;
 
@@ -148,7 +173,7 @@ await import('../app.js');
 // A — legacy entries render as single cards, and colour is restrained
 // ---------------------------------------------------------------------------
 
-tab('entries');
+await tab('entries');
 await until(() => $$('.sk-list-row').length === 2, 'legacy entries render');
 check('legacy entries render as single cards, not order groups',
   $$('.sk-list-row.sk-list-group').length === 0);
@@ -166,7 +191,7 @@ check('single cards keep their Delete button', !!legacyCredit.querySelector('.sk
 // B — one batch save becomes Order #1, one card
 // ---------------------------------------------------------------------------
 
-tab('customers');
+await tab('customers');
 await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Ebunoluwa Ojo')),
   'customers list renders');
 click($$('.sk-list-row').find(r => r.textContent.includes('Ebunoluwa Ojo')).querySelector('div'));
@@ -272,7 +297,7 @@ check('balance after the line delete is -60000 (advance)',
 // (Phase 31: the invoice form is the only create path; one row is one line)
 // ---------------------------------------------------------------------------
 
-tab('customers');
+await tab('customers');
 await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Ebunoluwa Ojo')),
   'customers list returns');
 click($$('.sk-list-row').find(r => r.textContent.includes('Ebunoluwa Ojo')).querySelector('div'));
@@ -300,7 +325,7 @@ check('the one-row entry is stamped orderNo 2 with its own orderId',
 // E — the statement prints the order reference and still walks the balance
 // ---------------------------------------------------------------------------
 
-tab('customers');
+await tab('customers');
 await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Ebunoluwa Ojo')),
   'customers list returns');
 click($$('.sk-list-row').find(r => r.textContent.includes('Ebunoluwa Ojo')).querySelector('div'));
@@ -333,7 +358,7 @@ check('the running balance ends at the computed balance, in words',
 // saving removes the payment
 // ---------------------------------------------------------------------------
 
-tab('entries');
+await tab('entries');
 await until(() => $$('.sk-list-row.sk-list-group').some(g => g.textContent.includes('Order #1')),
   'the Entries view shows the Order #1 card');
 const order1 = $$('.sk-list-row.sk-list-group').find(g => g.textContent.includes('Order #1'));
@@ -377,7 +402,7 @@ const gRiceId = await db.Entry.add({ customer: gCust, kind: 'credit', item: 'Ric
 await db.Entry.add({ customer: gCust, kind: 'credit', item: 'Beans', quantity: 5, unitPrice: 50000, amount: 250000, date: '2026-12-01', orderId: 'ord-g1', orderNo: 1 });
 const gPayId = await db.Entry.add({ customer: gCust, kind: 'payment', amount: 200000, date: '2026-12-01', orderId: 'ord-g1', orderNo: 1 });
 
-tab('entries');
+await tab('entries');
 await until(() => $$('.sk-list-row.sk-list-group').some(g => g.textContent.includes('Edit Case')),
   'the Edit Case order card renders');
 const gCard = $$('.sk-list-row.sk-list-group').find(g => g.textContent.includes('Edit Case'));
@@ -447,7 +472,7 @@ check('the balance follows the edit: 152,000 − 210,000 = −58,000',
 
 const hCust = await db.Customer.add({ fullName: 'Advance Case', phone: '08032220000' });
 const hPayId = await db.Entry.add({ customer: hCust, kind: 'payment', amount: 100000, date: '2026-12-01', orderId: 'ord-h1', orderNo: 1 });
-tab('entries');
+await tab('entries');
 await until(() => $$('.sk-list-row.sk-list-group').some(g => g.textContent.includes('Advance Case')),
   'the Advance Case card renders');
 const hCard = $$('.sk-list-row.sk-list-group').find(g => g.textContent.includes('Advance Case'));
@@ -476,7 +501,7 @@ check('the balance follows the lowered advance: −40,000', hBal.balance === -40
 
 const iCust = await db.Customer.add({ fullName: 'Legacy Case', phone: '08033330000' });
 const iId = await db.Entry.add({ customer: iCust, kind: 'credit', item: 'Garri', amount: 9000, date: '2026-11-15' });
-tab('entries');
+await tab('entries');
 await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Garri')),
   'the legacy Garri row renders');
 const iRow = $$('.sk-list-row').find(r => r.textContent.includes('Garri'));
@@ -505,7 +530,7 @@ check('its amount survived the round trip', iStored.amount === 9000);
 const jCust = await db.Customer.add({ fullName: 'Delete Case', phone: '08034440000' });
 await db.Entry.add({ customer: jCust, kind: 'credit', item: 'Yam', quantity: 1, unitPrice: 3000, amount: 3000, date: '2026-12-01', orderId: 'ord-j1', orderNo: 1 });
 await db.Entry.add({ customer: jCust, kind: 'payment', amount: 1000, date: '2026-12-01', orderId: 'ord-j1', orderNo: 1 });
-tab('entries');
+await tab('entries');
 await until(() => $$('.sk-list-row.sk-list-group').some(g => g.textContent.includes('Delete Case')),
   'the Delete Case card renders');
 const jCard = $$('.sk-list-row.sk-list-group').find(g => g.textContent.includes('Delete Case'));
@@ -527,7 +552,7 @@ check('the deleted order leaves no balance behind', jBal.balance === 0);
 // first, then deletes on save
 // ---------------------------------------------------------------------------
 
-tab('entries');
+await tab('entries');
 await until(() => $$('.sk-list-row.sk-list-group').some(g => g.textContent.includes('Edit Case')),
   'the Edit Case card renders again');
 const kCard = $$('.sk-list-row.sk-list-group').find(g => g.textContent.includes('Edit Case'));
@@ -568,7 +593,7 @@ check('saving the emptied order deleted its entries outright',
 // ---------------------------------------------------------------------------
 
 const lCust = await db.Customer.add({ fullName: 'Credit Only', phone: '08035550000' });
-tab('customers');
+await tab('customers');
 await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Credit Only')),
   'the Credit Only row renders');
 click($$('.sk-list-row').find(r => r.textContent.includes('Credit Only')).querySelector('div'));

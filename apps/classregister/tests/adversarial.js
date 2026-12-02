@@ -94,8 +94,33 @@ function click(elm) {
 function btnByText(text, root = document) {
   return $$('button', root).find(b => b.textContent.trim() === text);
 }
-function tab(viewName) {
-  click(document.querySelector(`.tabbar__btn[data-view="${viewName}"]`));
+async function tab(view) {
+  // Phase 34: there is no tab bar. Home is the hub — sections are reached
+  // from its pivot rows, and every spoke returns via '← Home' (deeper
+  // views walk their '← Back' chain, which terminates at Home).
+  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
+  const backBtn = () => [...document.querySelectorAll('button')]
+    .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
+  await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
+  if (view === 'home') {
+    for (let i = 0; i < 4 && !document.querySelector('.sk-home'); i++) {
+      const back = backBtn();
+      if (!back) break;
+      back.click();
+      await until(() => document.querySelector('.sk-home'), 'home', 1500).catch(() => {});
+    }
+    return;
+  }
+  let pivot = pivotFor();
+  for (let i = 0; i < 4 && !pivot; i++) {
+    const back = backBtn();
+    if (!back) break;
+    back.click();
+    await until(() => pivotFor() || document.querySelector('.sk-home'), 'pivot for ' + view, 1500).catch(() => {});
+    pivot = pivotFor();
+  }
+  if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
+  pivot.click();
 }
 const rowFor = name => $$('.sk-list-row').find(r => r.textContent.includes(name));
 const viewText = () => view.textContent.replace(/\s+/g, ' ');
@@ -123,21 +148,21 @@ const today = new Date().toISOString().slice(0, 10);
 // E — The empty database
 // ---------------------------------------------------------------------------
 
-tab('pupils');
+await tab('pupils');
 await until(() => viewText().includes('records yet'), 'empty pupils');
 check('empty pupils: a plain no-records line', viewText().includes('No Pupil records yet.'));
-tab('subjects');
+await tab('subjects');
 await until(() => viewText().includes('records yet'), 'empty subjects');
 check('empty subjects: a plain no-records line', viewText().includes('No Subject records yet.'));
-tab('scores');
+await tab('scores');
 await until(() => viewText().includes('records yet'), 'empty scores');
 check('empty scores: a plain no-records line', viewText().includes('No Score records yet.'));
-tab('attendance');
+await tab('attendance');
 await until(() => viewText().includes('No pupils yet'), 'empty attendance');
 check('empty attendance: tells the teacher where to add pupils',
   viewText().includes('No pupils yet. Add pupils in the Pupils tab.'));
 check('empty attendance: counts read zero', viewText().includes('Present: 0 · Absent: 0 · Unmarked: 0'));
-tab('summary');
+await tab('summary');
 await until(() => viewText().includes('No pupils yet'), 'empty summary');
 check('empty summary: the class summary explains itself',
   viewText().includes('No pupils yet — the class summary fills in as you add pupils.'));
@@ -176,7 +201,7 @@ for (const [name, scores, avg, band] of bandCases) {
 }
 
 // The 69.5 pupil's page: the average is not a debt and must not wear red.
-tab('pupils');
+await tab('pupils');
 await until(() => rowFor('Band B695'), 'band pupil row');
 click(rowFor('Band B695').querySelector('div'));
 await until(() => document.querySelector('h1.detail-name'), 'band pupil detail');
@@ -197,7 +222,7 @@ const trio = [];
 for (const n of ['Trio One', 'Trio Two', 'Trio Three']) {
   trio.push(await db.Pupil.add({ fullName: n, gender: 'male' }));
 }
-tab('attendance');
+await tab('attendance');
 await until(() => btnByText('Mark All Present'), 'mark all button');
 click(btnByText('Mark All Present'));
 await until(() => viewText().includes('Present: 15'), 'counts after first mark all');
@@ -237,7 +262,7 @@ check('a second mark for the same pupil and day is refused', dupRejected);
 // ---------------------------------------------------------------------------
 
 // A subject with scores cannot be deleted out from under them.
-tab('subjects');
+await tab('subjects');
 await until(() => rowFor('Mathematics'), 'subjects list');
 alerts.length = 0;
 click(rowFor('Mathematics').querySelector('.sk-row-delete'));
@@ -249,7 +274,7 @@ check('subject with scores: the subject survives', !!(await db.Subject.get(maths
 
 // A subject with no scores deletes cleanly.
 const emptySubject = await db.Subject.add({ name: 'Empty Subject' });
-tab('subjects');
+await tab('subjects');
 await until(() => rowFor('Empty Subject'), 'empty subject row');
 click(rowFor('Empty Subject').querySelector('.sk-row-delete'));
 for (let i = 0; i < 80 && (await db.Subject.get(emptySubject)); i++) {
@@ -258,7 +283,7 @@ for (let i = 0; i < 80 && (await db.Subject.get(emptySubject)); i++) {
 check('subject with no scores: the delete goes through', !(await db.Subject.get(emptySubject)));
 
 // Scores name their pupil and subject.
-tab('scores');
+await tab('scores');
 await until(() => rowFor('Band A70'), 'scores list');
 const scoreRow = rowFor('Band A70');
 check('a score row names its pupil and its subject',
@@ -271,7 +296,7 @@ await db.Pupil.add({ fullName: LONGPUPIL, gender: 'female' });
 for (let i = 0; i < 200; i++) {
   await db.Pupil.add({ fullName: `Roster Pupil ${String(i).padStart(3, '0')}`, gender: i % 2 ? 'male' : 'female' });
 }
-tab('attendance');
+await tab('attendance');
 await until(() => viewText().includes('Unmarked:'), 'roster counts', 60000);
 const rosterRows = $$('.sk-list-row').length;
 check('200+ pupils: the roster renders every pupil', rosterRows >= 216);

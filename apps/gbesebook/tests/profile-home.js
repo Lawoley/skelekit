@@ -77,16 +77,46 @@ await db.Entry.add({ customer: bala, kind: 'payment', amount: 2000, date: '2026-
 
 await import('../app.js');
 const view = document.getElementById('view');
-const tab = (v) => document.querySelector(`.tabbar__btn[data-view="${v}"]`).click();
+async function tab(view) {
+  // Phase 34: there is no tab bar. Home is the hub — sections are reached
+  // from its pivot rows, and every spoke returns via '← Home' (deeper
+  // views walk their '← Back' chain, which terminates at Home).
+  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
+  const backBtn = () => [...document.querySelectorAll('button')]
+    .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
+  await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
+  if (view === 'home') {
+    for (let i = 0; i < 4 && !document.querySelector('.sk-home'); i++) {
+      const back = backBtn();
+      if (!back) break;
+      back.click();
+      await until(() => document.querySelector('.sk-home'), 'home', 1500).catch(() => {});
+    }
+    return;
+  }
+  let pivot = pivotFor();
+  for (let i = 0; i < 4 && !pivot; i++) {
+    const back = backBtn();
+    if (!back) break;
+    back.click();
+    await until(() => pivotFor() || document.querySelector('.sk-home'), 'pivot for ' + view, 1500).catch(() => {});
+    pivot = pivotFor();
+  }
+  if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
+  pivot.click();
+}
 const pivot = (label) => [...view.querySelectorAll('.sk-home-pivot')]
-  .find(b => b.textContent.trim() === label);
+  .find(b => (b.querySelector('.sk-home-pivot__label') || b).textContent.trim() === label);
 
 // --- Boot: existing data is never gated; Home is the front door ---
 await until(() => view.querySelector('.sk-home'), 'home on boot');
 report('an install with records boots to Home, not the setup',
   !view.querySelector('.sk-profile-form'));
-report('Home identity is the app name before any profile is set',
-  view.querySelector('.sk-home-identity').textContent === 'GbeseBook');
+report('with no profile set, the Home heading is "Home" — the app name is never printed twice',
+  view.querySelector('.sk-home-identity').textContent === 'Home');
+report('and the setup prompt row is offered',
+  !!view.querySelector('.sk-home-setup')
+  && view.querySelector('.sk-home-setup .sk-home-pivot__label').textContent === 'Set up your shop profile');
 
 // --- Figures ---
 const stat = (label) => [...view.querySelectorAll('.sk-home-stat')]
@@ -108,7 +138,7 @@ await until(() => view.querySelector('h1') && view.querySelector('h1').textConte
   'customers pivot');
 report('the Customers pivot lands on the Customers view', true);
 
-tab('home');
+await tab('home');
 await until(() => view.querySelector('.sk-home'), 'home again');
 pivot('Who Owes Me').click();
 await until(() => view.textContent.includes('Total owed:'), 'owing view');
@@ -116,21 +146,21 @@ report('the Who Owes Me pivot lands on Who Owes Me', true);
 report('Home’s outstanding equals the Who Owes Me total',
   view.textContent.includes('Total owed: ₦4,000'));
 
-tab('home');
+await tab('home');
 await until(() => view.querySelector('.sk-home'), 'home a third time');
 pivot('Add Entries').click();
 await until(() => [...view.querySelectorAll('button')].some(b => b.textContent.trim() === 'Add Entries'),
   'entries view');
 report('the Add Entries pivot lands where entries are added', true);
 
-tab('home');
+await tab('home');
 await until(() => view.querySelector('.sk-home'), 'home a fourth time');
 pivot('Reports').click();
 await until(() => view.textContent.includes('Download Backup'), 'reports view with backup');
 report('the Reports pivot lands on Reports, with Backup reachable as before', true);
 
-// --- The Profile tab: fill it in later, it names the copy ---
-tab('profile');
+// --- The Profile view, from the header disc: fill it in later, it names the copy ---
+document.querySelector('.app-header__disc').click();
 await until(() => view.querySelector('.sk-profile-form'), 'profile form');
 const form = view.querySelector('.sk-profile-form');
 report('the Profile view shows this app’s declared labels',
@@ -144,13 +174,13 @@ await until(() => document.querySelector('.app-header__profile').textContent ===
   'header updated');
 report('saving the profile puts the shop name in the header', true);
 
-tab('home');
+await tab('home');
 await until(() => view.querySelector('.sk-home-identity'), 'home with profile');
 report('the Home identity is now the shop name',
   view.querySelector('.sk-home-identity').textContent === "Adaeze's Provisions");
 
 // --- The statement letterhead carries the shop name ---
-tab('customers');
+await tab('customers');
 await until(() => [...view.querySelectorAll('.sk-list-row')]
   .some(r => r.textContent.includes('Adaeze Obi')), 'customers list');
 [...view.querySelectorAll('.sk-list-row')]

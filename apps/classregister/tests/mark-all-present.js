@@ -78,7 +78,7 @@ const counts = () => [...view.querySelectorAll('p')].map(p => p.textContent).fin
 const rowFor = (n) => [...view.querySelectorAll('.sk-list-row')].find(r => r.textContent.includes(n));
 const rowButton = (n, t) => [...rowFor(n).querySelectorAll('button')].find(b => b.textContent.trim() === t);
 
-document.querySelector('.tabbar__btn[data-view="attendance"]').click();
+document.querySelector('.sk-home-pivot[data-view-target="attendance"]').click();
 await until(() => buttonWith('Mark All Present'), 'attendance view');
 const today = document.getElementById('attendanceDate').value;
 

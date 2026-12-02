@@ -1,0 +1,216 @@
+/**
+ * apps/gbesebook/tests/home-design.js
+ *
+ * Phase 34 — Home and navigation design repair:
+ *   - There is NO tab bar. Home is the hub; every section is a spoke
+ *     reached from its pivot rows and returns via '← Home'.
+ *   - The KPI stats live in ONE panel (figures are not buttons), and
+ *     the pivots are unmistakable navigation rows: marker, label, ›.
+ *   - Money figures render the ₦ in its own span, apart from the
+ *     digits (the Build 33 collision: U+20A6 at weight 800 with tight
+ *     letter-spacing merged into the first digit).
+ *   - The Home heading is the profile display name, or 'Home' with a
+ *     setup prompt — never the app name printed twice.
+ *   - The header profile disc owns the top right on every view:
+ *     neutral mark when no profile is set, the owner's initials when
+ *     set, aria-label the owner's name; it opens the Profile view,
+ *     which leads with a proper profile header when a profile exists.
+ *
+ * Run in Node:
+ *   node apps/gbesebook/tests/home-design.js
+ * (needs jsdom and fake-indexeddb:  npm i -D jsdom fake-indexeddb)
+ */
+
+try {
+  await import('fake-indexeddb/auto');
+} catch (_) {
+  console.error('This test needs fake-indexeddb (npm i -D fake-indexeddb).');
+  process.exit(2);
+}
+let JSDOM;
+try {
+  ({ JSDOM } = await import('jsdom'));
+} catch (_) {
+  console.error('This test needs jsdom (npm i -D jsdom).');
+  process.exit(2);
+}
+
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const appDir = join(dirname(fileURLToPath(import.meta.url)), '..');
+const html = readFileSync(join(appDir, 'index.html'), 'utf8');
+const dom = new JSDOM(html, { url: 'http://localhost/apps/gbesebook/', pretendToBeVisual: true });
+
+globalThis.window = dom.window;
+globalThis.document = dom.window.document;
+Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true });
+globalThis.Option = dom.window.Option;
+globalThis.Node = dom.window.Node;
+globalThis.HTMLElement = dom.window.HTMLElement;
+globalThis.localStorage = dom.window.localStorage;
+globalThis.confirm = () => true;
+globalThis.alert = () => {};
+dom.window.confirm = globalThis.confirm;
+dom.window.alert = globalThis.alert;
+
+let passed = 0;
+let failed = 0;
+function report(name, ok, detail = '') {
+  if (ok) passed++; else failed++;
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`);
+}
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+async function until(fn, what, timeout = 5000) {
+  const start = Date.now();
+  while (Date.now() - start < timeout) {
+    if (await fn()) return true;
+    await sleep(25);
+  }
+  throw new Error('timeout waiting for: ' + what);
+}
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+function click(elm) { elm.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true })); }
+function type(input, value) {
+  input.value = value;
+  input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  input.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+}
+function btnByText(text, root = document) {
+  return $$('button', root).find(b => b.textContent.trim() === text);
+}
+const view = document.getElementById('view');
+const today = new Date().toISOString().slice(0, 10);
+
+// Seed the screenshot's shape: ₦650,000 of goods out today, ₦100,000 paid.
+const { db } = await import('../generated/db.js');
+const custId = await db.Customer.add({ fullName: 'Ebunoluwa Ojo', phone: '0803 111 2222' });
+await db.Entry.add({ customer: custId, kind: 'credit', item: 'Rice', quantity: 1, unitPrice: 650000, amount: 650000, date: today });
+await db.Entry.add({ customer: custId, kind: 'payment', amount: 100000, date: today });
+
+await import('../app.js');
+await until(() => view.querySelector('.sk-home'), 'home on boot');
+
+// --- No tab bar, anywhere ----------------------------------------------------
+report('there is no tab bar in the document', !document.querySelector('.tabbar'));
+report('and no tab buttons', document.querySelectorAll('.tabbar__btn').length === 0);
+
+// --- Header disc, unset state --------------------------------------------------
+const disc = () => document.querySelector('.app-header__disc');
+report('the header carries a profile disc at the top right', !!disc());
+report('with no profile set it shows the neutral mark (an SVG), not initials',
+  disc().classList.contains('app-header__disc--empty') && !!disc().querySelector('svg'));
+report('and its accessible label is "Profile"', disc().getAttribute('aria-label') === 'Profile');
+
+// --- Home heading + setup prompt ------------------------------------------------
+report('the Home heading is "Home" when no profile is set',
+  view.querySelector('.sk-home-identity').textContent === 'Home');
+const setupRow = view.querySelector('.sk-home-setup');
+report('the setup prompt row is offered',
+  !!setupRow && setupRow.querySelector('.sk-home-pivot__label').textContent === 'Set up your shop profile');
+report('the app name appears only in the app bar, never twice on Home',
+  !view.textContent.includes('GbeseBook'));
+
+// --- KPI panel: one card, four stats, structured money ---------------------------
+const panels = view.querySelectorAll('.sk-home-panel');
+report('the KPIs live in exactly ONE panel', panels.length === 1);
+const stats = $$('.sk-home-stat', panels[0]);
+report('the panel holds all four stats', stats.length === 4, `${stats.length}`);
+const statByLabel = (label) => stats.find(t => t.querySelector('.sk-home-stat__label').textContent === label);
+function moneyParts(el) {
+  const sym = el.querySelector('.money__sym');
+  const dig = el.querySelector('.money__digits');
+  return { sym, dig, ok: !!sym && !!dig && sym.textContent === '₦' && !dig.contains(sym) };
+}
+const out = moneyParts(statByLabel('Total Outstanding').querySelector('.sk-home-stat__value'));
+report('₦550,000 renders with the ₦ in its own span, apart from the digits',
+  out.ok && out.dig.textContent === '550,000',
+  `sym=${out.sym && out.sym.textContent} digits=${out.dig && out.dig.textContent}`);
+const adv = moneyParts(statByLabel('Total in Advance').querySelector('.sk-home-stat__value'));
+report('₦0 renders the same way', adv.ok && adv.dig.textContent === '0');
+const goods = moneyParts(statByLabel('Goods Out Today').querySelector('.sk-home-stat__value'));
+report('₦650,000 renders the same way', goods.ok && goods.dig.textContent === '650,000');
+const paid = moneyParts(statByLabel('Paid Today').querySelector('.sk-home-stat__value'));
+report('₦100,000 renders the same way', paid.ok && paid.dig.textContent === '100,000');
+
+// --- Pivots are navigation rows, not stat boxes ----------------------------------
+const pivots = $$('.sk-home-pivot', view).filter(p => !p.classList.contains('sk-home-setup'));
+report('every pivot row carries a marker, a label and a chevron',
+  pivots.every(p => p.querySelector('.sk-home-pivot__mark')
+    && p.querySelector('.sk-home-pivot__label')
+    && p.querySelector('.sk-home-pivot__chev').textContent === '›'));
+report('the pivots are the work sections, in order',
+  JSON.stringify(pivots.map(p => p.querySelector('.sk-home-pivot__label').textContent))
+    === JSON.stringify(['Customers', 'Add Entries', 'Record Payment', 'Who Owes Me', 'Reports']),
+  JSON.stringify(pivots.map(p => p.querySelector('.sk-home-pivot__label').textContent)));
+report('there is NO Profile pivot (Profile lives in the header)',
+  !pivots.some(p => p.dataset.viewTarget === 'profile'));
+
+// --- Every spoke returns Home ------------------------------------------------------
+for (const [label, view_] of [['Customers', 'customers'], ['Who Owes Me', 'owing'], ['Reports', 'reports']]) {
+  click(pivots.find(p => p.dataset.viewTarget === view_));
+  await until(() => btnByText('← Home'), label + ' view');
+  report(`${label} exposes a '← Home' return`, true);
+  click(btnByText('← Home'));
+  await until(() => view.querySelector('.sk-home'), 'home again');
+}
+report('every section returns to Home', true);
+
+// --- The Record Payment pivot opens the payment form --------------------------------
+click(pivots.find(p => p.dataset.viewTarget === 'payment'));
+await until(() => $$('h2').some(h => h.textContent === 'Record Payment'), 'payment form from Home pivot');
+report('the Record Payment pivot lands on the payment form itself', true);
+click(btnByText('← Home'));
+await until(() => view.querySelector('.sk-home'), 'home after payment pivot');
+
+// --- Profile: unset view is the form; the disc works from a deep view ------------------
+click(view.querySelector('.sk-home-pivot[data-view-target="customers"]'));
+await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Ebunoluwa Ojo')), 'customer row');
+click($$('.sk-list-row').find(r => r.textContent.includes('Ebunoluwa Ojo')).querySelector('div'));
+await until(() => btnByText('Record Payment'), 'customer page (deep view)');
+click(disc());
+await until(() => view.querySelector('.sk-profile-form'), 'profile view from deep view');
+report('tapping the header disc on a customer page opens the Profile view', true);
+report('with nothing set, the Profile view is the setup form — no profile header',
+  !view.querySelector('.sk-profile-head'));
+
+// --- Set the profile: disc, heading, profile header ----------------------------------
+const form = view.querySelector('.sk-profile-form');
+type(form.querySelector('[data-field="ownerName"] input'), 'Adaeze Obi');
+type(form.querySelector('[data-field="shopName"] input'), "Adaeze's Provisions");
+click([...form.querySelectorAll('button')].find(b => b.textContent.trim() === 'Save Profile'));
+await until(() => disc().getAttribute('aria-label') === 'Adaeze Obi', 'disc updated');
+report('the disc now carries the owner’s initials', disc().textContent.trim() === 'AO');
+report('and its accessible label is the owner’s name', disc().getAttribute('aria-label') === 'Adaeze Obi');
+report('it wears the set style, not the neutral mark',
+  disc().classList.contains('app-header__disc--set') && !disc().querySelector('svg'));
+await until(() => view.querySelector('.sk-profile-head'), 'profile header after save');
+const head = view.querySelector('.sk-profile-head');
+report('the Profile view leads with a proper profile header: big disc, owner name, shop name',
+  head.querySelector('.sk-profile-disc').textContent.trim() === 'AO'
+  && head.querySelector('.sk-profile-person').textContent === 'Adaeze Obi'
+  && head.querySelector('.sk-profile-display').textContent === "Adaeze's Provisions");
+report('with Edit (the form) below it', !!view.querySelector('.sk-profile-form'));
+
+click(btnByText('← Home'));
+await until(() => view.querySelector('.sk-home-identity'), 'home with profile');
+report('the Home heading is now the shop name',
+  view.querySelector('.sk-home-identity').textContent === "Adaeze's Provisions");
+report('and the setup prompt is gone', !view.querySelector('.sk-home-setup'));
+
+// --- Statement totals carry the structured ₦ ------------------------------------------
+click(view.querySelector('.sk-home-pivot[data-view-target="customers"]'));
+await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Ebunoluwa Ojo')), 'customer row again');
+click($$('.sk-list-row').find(r => r.textContent.includes('Ebunoluwa Ojo')).querySelector('div'));
+await until(() => btnByText('Statement'), 'customer page again');
+click(btnByText('Statement'));
+await until(() => view.querySelector('.report-totals'), 'statement totals');
+const totalLi = $$('.report-totals li').find(li => li.textContent.includes('Outstanding'));
+report('the statement total renders the ₦ in its own span too',
+  !!totalLi && !!totalLi.querySelector('.money__sym')
+  && totalLi.querySelector('.money__digits').textContent === '550,000',
+  totalLi && totalLi.textContent);
+
+console.log(`\nhome-design (gbesebook): ${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

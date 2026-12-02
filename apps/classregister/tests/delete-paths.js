@@ -91,10 +91,37 @@ await import('../app.js');
 const view = document.getElementById('view');
 // Phase 32: the app boots to Home now — settle there, then open the list.
 await until(() => document.querySelector('.sk-home'), 'home on boot');
-document.querySelector('.tabbar__btn[data-view="pupils"]').click();
+await tab('pupils');
 await until(() => view.textContent.includes('Adaeze Obi'), 'pupils list render');
 
-const tab = (v) => document.querySelector(`.tabbar__btn[data-view="${v}"]`).click();
+async function tab(view) {
+  // Phase 34: there is no tab bar. Home is the hub — sections are reached
+  // from its pivot rows, and every spoke returns via '← Home' (deeper
+  // views walk their '← Back' chain, which terminates at Home).
+  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
+  const backBtn = () => [...document.querySelectorAll('button')]
+    .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
+  await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
+  if (view === 'home') {
+    for (let i = 0; i < 4 && !document.querySelector('.sk-home'); i++) {
+      const back = backBtn();
+      if (!back) break;
+      back.click();
+      await until(() => document.querySelector('.sk-home'), 'home', 1500).catch(() => {});
+    }
+    return;
+  }
+  let pivot = pivotFor();
+  for (let i = 0; i < 4 && !pivot; i++) {
+    const back = backBtn();
+    if (!back) break;
+    back.click();
+    await until(() => pivotFor() || document.querySelector('.sk-home'), 'pivot for ' + view, 1500).catch(() => {});
+    pivot = pivotFor();
+  }
+  if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
+  pivot.click();
+}
 function rowFor(text) {
   return [...view.querySelectorAll('.sk-list-row')].find(r => r.textContent.includes(text));
 }
@@ -104,7 +131,7 @@ function resetDialogs(answer) {
 
 // (a) A score, deleted from the Scores list
 {
-  tab('scores');
+  await tab('scores');
   await until(() => view.textContent.includes('Quiz'), 'scores list render');
   resetDialogs(true);
   rowFor('Quiz').querySelector('.sk-row-delete').click();
@@ -118,7 +145,7 @@ function resetDialogs(answer) {
 
 // (b) Subjects: scoreless deletes; one with scores refuses in plain words
 {
-  tab('subjects');
+  await tab('subjects');
   await until(() => view.textContent.includes('English'), 'subjects list render');
   resetDialogs(true);
   rowFor('English').querySelector('.sk-row-delete').click();
@@ -140,7 +167,7 @@ function resetDialogs(answer) {
 
 // (c) A pupil with records, deleted from the PUPILS LIST with cascade
 {
-  tab('pupils');
+  await tab('pupils');
   await until(() => view.textContent.includes('Adaeze Obi'), 'pupils list render again');
   resetDialogs(true);
   rowFor('Adaeze Obi').querySelector('.sk-row-delete').click();

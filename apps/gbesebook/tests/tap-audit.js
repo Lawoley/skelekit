@@ -81,7 +81,34 @@ await import('../app.js');
 const view = document.getElementById('view');
 await until(() => document.querySelector('.sk-home'), 'home on boot');
 
-const tab = (v) => document.querySelector(`.tabbar__btn[data-view="${v}"]`).click();
+async function tab(view) {
+  // Phase 34: there is no tab bar. Home is the hub — sections are reached
+  // from its pivot rows, and every spoke returns via '← Home' (deeper
+  // views walk their '← Back' chain, which terminates at Home).
+  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
+  const backBtn = () => [...document.querySelectorAll('button')]
+    .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
+  await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
+  if (view === 'home') {
+    for (let i = 0; i < 4 && !document.querySelector('.sk-home'); i++) {
+      const back = backBtn();
+      if (!back) break;
+      back.click();
+      await until(() => document.querySelector('.sk-home'), 'home', 1500).catch(() => {});
+    }
+    return;
+  }
+  let pivot = pivotFor();
+  for (let i = 0; i < 4 && !pivot; i++) {
+    const back = backBtn();
+    if (!back) break;
+    back.click();
+    await until(() => pivotFor() || document.querySelector('.sk-home'), 'pivot for ' + view, 1500).catch(() => {});
+    pivot = pivotFor();
+  }
+  if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
+  pivot.click();
+}
 function rowFor(text) {
   return [...view.querySelectorAll('.sk-list-row')].find(r => r.textContent.includes(text));
 }
@@ -94,7 +121,7 @@ async function onCustomerPage(name) {
 
 // (a) Customers row -> customer page
 {
-  tab('customers');
+  await tab('customers');
   await until(() => rowFor('Dan Debtor'), 'customers list render');
   rowFor('Dan Debtor').firstElementChild.click();
   await onCustomerPage('Dan Debtor');
@@ -103,7 +130,7 @@ async function onCustomerPage(name) {
 
 // (b) Who Owes Me card -> debtor's page
 {
-  tab('owing');
+  await tab('owing');
   await until(() => [...view.querySelectorAll('.balance-card')].some(c => c.textContent.includes('Dan Debtor')),
     'owing cards render');
   [...view.querySelectorAll('.balance-card')].find(c => c.textContent.includes('Dan Debtor')).click();
@@ -113,7 +140,7 @@ async function onCustomerPage(name) {
 
 // (c) Advance Payments card -> that customer's page
 {
-  tab('owing');
+  await tab('owing');
   await until(() => [...view.querySelectorAll('.sk-advance-card')].some(c => c.textContent.includes('James Abiola')),
     'advance cards render');
   [...view.querySelectorAll('.sk-advance-card')].find(c => c.textContent.includes('James Abiola')).click();
@@ -123,7 +150,7 @@ async function onCustomerPage(name) {
 
 // (d) Legacy single Entry row -> its Edit Entry form
 {
-  tab('entries');
+  await tab('entries');
   await until(() => rowFor('Zara Zero'), 'entries list render');
   rowFor('Zara Zero').firstElementChild.click();
   await until(() => {

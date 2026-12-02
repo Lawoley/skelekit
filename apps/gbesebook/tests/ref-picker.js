@@ -119,8 +119,33 @@ function change(sel, value) {
 function submitForm(form) {
   form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
 }
-function tab(view) {
-  click(document.querySelector(`.tabbar__btn[data-view="${view}"]`));
+async function tab(view) {
+  // Phase 34: there is no tab bar. Home is the hub — sections are reached
+  // from its pivot rows, and every spoke returns via '← Home' (deeper
+  // views walk their '← Back' chain, which terminates at Home).
+  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
+  const backBtn = () => [...document.querySelectorAll('button')]
+    .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
+  await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
+  if (view === 'home') {
+    for (let i = 0; i < 4 && !document.querySelector('.sk-home'); i++) {
+      const back = backBtn();
+      if (!back) break;
+      back.click();
+      await until(() => document.querySelector('.sk-home'), 'home', 1500).catch(() => {});
+    }
+    return;
+  }
+  let pivot = pivotFor();
+  for (let i = 0; i < 4 && !pivot; i++) {
+    const back = backBtn();
+    if (!back) break;
+    back.click();
+    await until(() => pivotFor() || document.querySelector('.sk-home'), 'pivot for ' + view, 1500).catch(() => {});
+    pivot = pivotFor();
+  }
+  if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
+  pivot.click();
 }
 async function openPicker(picker, what) {
   click(picker.querySelector('.sk-ref-picker-button'));
@@ -155,7 +180,7 @@ await until(() => document.querySelector('.sk-home'), 'home on boot');
 // A — Entries filter picker: All pinned, filter, restore
 // ---------------------------------------------------------------------------
 
-tab('entries');
+await tab('entries');
 await until(() => document.querySelector('.sk-ref-picker'), 'entries view renders with the filter picker');
 const filter = document.querySelector('.sk-ref-picker');
 await openPicker(filter, 'filter options load');
@@ -241,7 +266,7 @@ check('the edit form customer picker is locked',
 click(btnByText('Cancel', document.querySelector('form')));
 await until(() => !document.querySelector('form'), 'edit cancel closes the form');
 
-tab('customers');
+await tab('customers');
 await until(() => $$('.sk-list-row').length > 0, 'customers list renders');
 click($$('.sk-list-row').find(r => r.textContent.includes('Cust 07')).querySelector('div'));
 await until(() => btnByText('Add Entries'), 'customer page opens');
@@ -273,7 +298,7 @@ check('shell.css picker option rule sets 48px rows',
 check('shell.css report chooser rule sets body font size',
   ruleFor('.sk-report-choice').includes('font-size: 1rem'));
 
-tab('reports');
+await tab('reports');
 await until(() => document.querySelector('.sk-report-search'), 'reports view renders');
 type(document.querySelector('.sk-report-search'), 'Cust 07');
 await until(() => document.querySelector('.sk-report-choice'), 'chooser offers Cust 07');

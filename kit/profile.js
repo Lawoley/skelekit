@@ -3,7 +3,8 @@
  *
  * export: createProfile(schema) → {
  *   isDeclared, load, save, displayName, seen, markSeen,
- *   shouldOfferSetup, renderProfileForm, renderSetupView, mountHeader
+ *   shouldOfferSetup, renderProfileForm, renderSetupView, mountHeader,
+ *   renderProfileHeader
  * }
  *
  * The schema declares the fields (schema.profile.fields: [{ name, label,
@@ -151,8 +152,25 @@ export function createProfile(schema) {
     return wrap;
   }
 
-  // Show the display name in the app header, under the app title.
-  function mountHeader() {
+  const PERSON_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">'
+    + '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8z"/></svg>';
+
+  // The person's name: the first declared field that is not the display field.
+  function personFieldDecl() { return decl.find(f => !f.display) || null; }
+
+  function personName() {
+    const f = personFieldDecl();
+    return f ? (load()[f.name] || '').trim() : '';
+  }
+
+  function initialsOf(name) {
+    return name.split(/\s+/).filter(Boolean).slice(0, 2)
+      .map(w => w.charAt(0).toUpperCase()).join('');
+  }
+
+  // Show the display name in the app header, under the app title, and
+  // mount the profile button.
+  function mountHeader({ onProfile = null } = {}) {
     const header = document.querySelector('.app-header');
     if (!header) return;
     let wrap = header.querySelector('.app-header__titles');
@@ -174,10 +192,48 @@ export function createProfile(schema) {
     const name = displayName();
     line.textContent = name;
     line.style.display = name ? '' : 'none';
+
+    let btn = header.querySelector('.app-header__disc');
+    if (!btn) {
+      btn = el('button', 'app-header__disc');
+      btn.type = 'button';
+      btn.addEventListener('click', () => { if (btn._skOnProfile) btn._skOnProfile(); });
+      header.appendChild(btn);
+    }
+    if (onProfile) btn._skOnProfile = onProfile;
+    const ownerName = personName() || name;
+    if (ownerName) {
+      btn.textContent = initialsOf(ownerName);
+      btn.classList.add('app-header__disc--set');
+      btn.classList.remove('app-header__disc--empty');
+      btn.setAttribute('aria-label', ownerName);
+    } else {
+      btn.innerHTML = PERSON_SVG;
+      btn.classList.add('app-header__disc--empty');
+      btn.classList.remove('app-header__disc--set');
+      btn.setAttribute('aria-label', 'Profile');
+    }
+  }
+
+  // The designed header unit for the Profile view; null when nothing is set.
+  function renderProfileHeader() {
+    const person = personName();
+    const disp = displayName();
+    if (!person && !disp) return null;
+    const head = el('div', 'sk-profile-head');
+    const disc = el('div', 'sk-profile-disc');
+    const initials = initialsOf(person || disp);
+    if (initials) disc.textContent = initials;
+    else disc.innerHTML = PERSON_SVG;
+    head.appendChild(disc);
+    if (person) head.appendChild(el('div', 'sk-profile-person', person));
+    if (disp) head.appendChild(el('div', 'sk-profile-display', disp));
+    return head;
   }
 
   return {
     isDeclared, load, save, displayName, seen, markSeen,
     shouldOfferSetup, renderProfileForm, renderSetupView, mountHeader,
+    renderProfileHeader,
   };
 }

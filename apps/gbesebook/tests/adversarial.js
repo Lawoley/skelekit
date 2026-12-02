@@ -101,8 +101,33 @@ function type(elm, value) {
 function btnByText(text, root = document) {
   return $$('button', root).find(b => b.textContent.trim() === text);
 }
-function tab(viewName) {
-  click(document.querySelector(`.tabbar__btn[data-view="${viewName}"]`));
+async function tab(view) {
+  // Phase 34: there is no tab bar. Home is the hub — sections are reached
+  // from its pivot rows, and every spoke returns via '← Home' (deeper
+  // views walk their '← Back' chain, which terminates at Home).
+  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
+  const backBtn = () => [...document.querySelectorAll('button')]
+    .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
+  await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
+  if (view === 'home') {
+    for (let i = 0; i < 4 && !document.querySelector('.sk-home'); i++) {
+      const back = backBtn();
+      if (!back) break;
+      back.click();
+      await until(() => document.querySelector('.sk-home'), 'home', 1500).catch(() => {});
+    }
+    return;
+  }
+  let pivot = pivotFor();
+  for (let i = 0; i < 4 && !pivot; i++) {
+    const back = backBtn();
+    if (!back) break;
+    back.click();
+    await until(() => pivotFor() || document.querySelector('.sk-home'), 'pivot for ' + view, 1500).catch(() => {});
+    pivot = pivotFor();
+  }
+  if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
+  pivot.click();
 }
 const rowFor = name => $$('.sk-list-row').find(r => r.textContent.includes(name));
 const viewText = () => view.textContent.replace(/\s+/g, ' ');
@@ -129,23 +154,23 @@ if (document.querySelector('.sk-profile-form')) {
 // E — The empty database: every surface reads sensibly with nothing in it
 // ---------------------------------------------------------------------------
 
-tab('customers');
+await tab('customers');
 await until(() => viewText().includes('records yet'), 'empty customers list');
 check('empty customers: a plain no-records line', viewText().includes('No Customer records yet.'));
 checkClean('empty customers');
 
-tab('entries');
+await tab('entries');
 await until(() => viewText().includes('records yet'), 'empty entries list');
 check('empty entries: a plain no-records line', viewText().includes('No Entry records yet.'));
 checkClean('empty entries');
 
-tab('owing');
+await tab('owing');
 await until(() => viewText().includes('Nobody owes you'), 'empty owing view');
 check('empty owing: the settled message shows', viewText().includes('Nobody owes you. Every debt is settled.'));
 check('empty owing: no section totals printed', !viewText().includes('Total owed') && !viewText().includes('Total in advance'));
 checkClean('empty owing');
 
-tab('reports');
+await tab('reports');
 await until(() => viewText().includes('No customers yet'), 'empty reports chooser');
 check('empty reports: chooser says there are no customers', viewText().includes('No customers yet.'));
 click(btnByText('Daily summary'));
@@ -178,7 +203,7 @@ await db.Entry.add({ customer: pastId, kind: 'payment', amount: 5001, date: toda
 const zeroId = await db.Customer.add({ fullName: 'Zero Entries', phone: '08030005555' });
 
 // --- list surface ---
-tab('customers');
+await tab('customers');
 await until(() => rowFor('Past By One'), 'seeded customers list');
 const longRow = rowFor(LONGNAME.slice(0, 30));
 check('long name: the row carries the full name', !!longRow && longRow.textContent.includes(LONGNAME));
@@ -203,7 +228,7 @@ check('whale: the header disc carries his initials',
 checkClean('whale detail');
 
 // --- detail surface: exact settle has no Remind, advance is green ---
-tab('customers');
+await tab('customers');
 await until(() => rowFor('Settled Sue'), 'list again');
 click(rowFor('Settled Sue').querySelector('div'));
 await until(() => document.querySelector('h1.detail-name'), 'settled detail');
@@ -215,7 +240,7 @@ check('exact settle: the figure wears neither colour',
   !document.querySelector('.detail-figure').classList.contains('detail-figure--owed')
   && !document.querySelector('.detail-figure').classList.contains('detail-figure--advance'));
 
-tab('customers');
+await tab('customers');
 await until(() => rowFor('Past By One'), 'list again 2');
 click(rowFor('Past By One').querySelector('div'));
 await until(() => document.querySelector('h1.detail-name'), 'advance detail');
@@ -224,7 +249,7 @@ check('one naira past: the figure reads Advance: ₦1', !!advFig && advFig.textC
 check('one naira past: the figure wears the advance style', !!advFig && advFig.classList.contains('detail-figure--advance'));
 
 // --- zero-entry customer ---
-tab('customers');
+await tab('customers');
 await until(() => rowFor('Zero Entries'), 'list again 3');
 click(rowFor('Zero Entries').querySelector('div'));
 await until(() => document.querySelector('h1.detail-name'), 'zero detail');
@@ -239,7 +264,7 @@ check('zero statement: the figure reads Outstanding: ₦0', viewText().includes(
 checkClean('zero statement');
 
 // --- owing surface: membership and the singular "1 day" ---
-tab('owing');
+await tab('owing');
 await until(() => viewText().includes('Total owed'), 'owing totals');
 check('owing total is the sum of the debtors (₦1,000,000,000)',
   viewText().includes('Total owed: ₦1,000,000,000'));
@@ -266,7 +291,7 @@ for (let i = 0; i < 500; i++) {
   await db.Entry.add({ customer: heavyId, kind: 'credit', item: `Item ${i}`, amount: 100, date: today });
 }
 
-tab('customers');
+await tab('customers');
 await until(() => viewText().includes('Showing 50 of'), 'capped customers list', 60000);
 check('2,000 customers: the list renders 50 rows and says so',
   $$('.sk-list-row').length === 50 && viewText().includes('Showing 50 of 2005'));
@@ -277,11 +302,11 @@ check('2,000 customers: search finds the one matching row',
   $$('.sk-list-row')[0].textContent.includes('Bulk Customer 1999'));
 type(searchBox, '');
 
-tab('entries');
+await tab('entries');
 await until(() => viewText().includes('Showing 50 of'), 'entries view at scale');
 checkClean('entries at scale');
 
-tab('customers');
+await tab('customers');
 await until(() => viewText().includes('Showing 50 of') && rowFor('Bulk Customer 0000'), 'heavy customer row', 60000);
 click(rowFor('Bulk Customer 0000').querySelector('div'));
 await until(() => document.querySelector('h1.detail-name'), 'heavy detail', 60000);
@@ -298,7 +323,7 @@ checkClean('heavy detail');
 // With 2,000+ customers in the book, a name is reached by search, not by
 // scrolling — the rendered list caps at 50 rows.
 async function findCustomerRow(name) {
-  tab('customers');
+  await tab('customers');
   await until(() => document.querySelector('.sk-list-search'), 'customers search box', 60000);
   type(document.querySelector('.sk-list-search'), name);
   await until(() => rowFor(name), 'row for ' + name, 60000);

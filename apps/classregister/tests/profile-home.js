@@ -81,9 +81,36 @@ await db.Attendance.add({ pupil: p3, date: today, status: 'absent' });
 
 await import('../app.js');
 const view = document.getElementById('view');
-const tab = (v) => document.querySelector(`.tabbar__btn[data-view="${v}"]`).click();
+async function tab(view) {
+  // Phase 34: there is no tab bar. Home is the hub — sections are reached
+  // from its pivot rows, and every spoke returns via '← Home' (deeper
+  // views walk their '← Back' chain, which terminates at Home).
+  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
+  const backBtn = () => [...document.querySelectorAll('button')]
+    .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
+  await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
+  if (view === 'home') {
+    for (let i = 0; i < 4 && !document.querySelector('.sk-home'); i++) {
+      const back = backBtn();
+      if (!back) break;
+      back.click();
+      await until(() => document.querySelector('.sk-home'), 'home', 1500).catch(() => {});
+    }
+    return;
+  }
+  let pivot = pivotFor();
+  for (let i = 0; i < 4 && !pivot; i++) {
+    const back = backBtn();
+    if (!back) break;
+    back.click();
+    await until(() => pivotFor() || document.querySelector('.sk-home'), 'pivot for ' + view, 1500).catch(() => {});
+    pivot = pivotFor();
+  }
+  if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
+  pivot.click();
+}
 const pivot = (label) => [...view.querySelectorAll('.sk-home-pivot')]
-  .find(b => b.textContent.trim() === label);
+  .find(b => (b.querySelector('.sk-home-pivot__label') || b).textContent.trim() === label);
 const stat = (label) => [...view.querySelectorAll('.sk-home-stat')]
   .find(t => t.querySelector('.sk-home-stat__label').textContent === label);
 
@@ -91,8 +118,11 @@ const stat = (label) => [...view.querySelectorAll('.sk-home-stat')]
 await until(() => view.querySelector('.sk-home'), 'home on boot');
 report('an install with records boots to Home, not the setup',
   !view.querySelector('.sk-profile-form'));
-report('Home identity is the app name before any profile is set',
-  view.querySelector('.sk-home-identity').textContent === 'ClassRegister');
+report('with no profile set, the Home heading is "Home" — the app name is never printed twice',
+  view.querySelector('.sk-home-identity').textContent === 'Home');
+report('and the setup prompt row is offered',
+  !!view.querySelector('.sk-home-setup')
+  && view.querySelector('.sk-home-setup .sk-home-pivot__label').textContent === 'Set up your school profile');
 
 // --- Figures ---
 report('Pupils tile counts the roster', stat('Pupils').querySelector('.sk-home-stat__value').textContent === '4');
@@ -107,26 +137,26 @@ pivot('Attendance').click();
 await until(() => view.textContent.includes('Present: 2 · Absent: 1 · Unmarked: 1'), 'roster counts');
 report('the Attendance pivot lands on the roster, and Home agreed with it', true);
 
-tab('home');
+await tab('home');
 await until(() => view.querySelector('.sk-home'), 'home again');
 pivot('Pupils').click();
 await until(() => view.querySelector('h1') && view.querySelector('h1').textContent === 'Pupils', 'pupils pivot');
 report('the Pupils pivot lands on the Pupils view', true);
 
-tab('home');
+await tab('home');
 await until(() => view.querySelector('.sk-home'), 'home a third time');
 pivot('Scores').click();
 await until(() => [...view.querySelectorAll('button')].some(b => b.textContent.trim() === 'Add Score'), 'scores view');
 report('the Scores pivot lands on the Scores view', true);
 
-tab('home');
+await tab('home');
 await until(() => view.querySelector('.sk-home'), 'home a fourth time');
 pivot('Reports').click();
 await until(() => view.textContent.includes('Class summary'), 'summary view');
 report('the Reports pivot lands on the Summary view (where the reports live)', true);
 
-// --- The Profile tab: fill it in later, it names the copy ---
-tab('profile');
+// --- The Profile view, from the header disc: fill it in later, it names the copy ---
+document.querySelector('.app-header__disc').click();
 await until(() => view.querySelector('.sk-profile-form'), 'profile form');
 const form = view.querySelector('.sk-profile-form');
 report('the Profile view shows this app’s declared labels',
@@ -141,7 +171,7 @@ await until(() => document.querySelector('.app-header__profile').textContent ===
   'header updated');
 report('saving the profile puts the school name in the header', true);
 
-tab('home');
+await tab('home');
 await until(() => view.querySelector('.sk-home-identity'), 'home with profile');
 report('the Home identity is now the school name',
   view.querySelector('.sk-home-identity').textContent === 'Bright Future School');

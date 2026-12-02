@@ -6,6 +6,7 @@
  *   formatMoney(value)
  *   formatBalance(value)
  *   formatRunningBalance(value)
+ *   fillMoney(el, text)
  *   formatDate(value)
  *
  * The kit is app-agnostic: every behaviour is driven by the schema object
@@ -47,6 +48,29 @@ export function formatRunningBalance(value) {
   if (Number.isNaN(n)) return String(value);
   if (n < 0) return `${formatMoney(-n)} advance`;
   return formatMoney(n);
+}
+
+export function fillMoney(el, text) {
+  text = String(text);
+  const i = text.indexOf('₦');
+  if (i === -1) { el.textContent = text; return; }
+  el.textContent = '';
+  const m = /^[0-9,.]*/.exec(text.slice(i + 1));
+  const digits = m[0];
+  if (i > 0) el.appendChild(document.createTextNode(text.slice(0, i)));
+  const money = document.createElement('span');
+  money.className = 'money';
+  const sym = document.createElement('span');
+  sym.className = 'money__sym';
+  sym.textContent = '₦';
+  const dig = document.createElement('span');
+  dig.className = 'money__digits';
+  dig.textContent = digits;
+  money.appendChild(sym);
+  money.appendChild(dig);
+  el.appendChild(money);
+  const rest = text.slice(i + 1 + digits.length);
+  if (rest) el.appendChild(document.createTextNode(rest));
 }
 
 export function formatDate(value) {
@@ -542,7 +566,10 @@ export function createReportEngine(db) {
       ul.style.cssText = 'list-style:none;padding:0;margin:0;';
       for (const { label, value } of totals) {
         const li = document.createElement('li');
-        li.textContent = `${label}: ${value}`;
+        li.appendChild(document.createTextNode(`${label}: `));
+        const valSpan = document.createElement('span');
+        fillMoney(valSpan, value);
+        li.appendChild(valSpan);
         ul.appendChild(li);
       }
       footer.appendChild(ul);

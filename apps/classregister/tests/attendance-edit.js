@@ -83,10 +83,37 @@ await import('../app.js');
 const view = document.getElementById('view');
 // Phase 32: the app boots to Home now — settle there, then open the list.
 await until(() => document.querySelector('.sk-home'), 'home on boot');
-document.querySelector('.tabbar__btn[data-view="pupils"]').click();
+await tab('pupils');
 await until(() => view.textContent.includes('Funmi Ade'), 'pupils render');
 
-const tab = (v) => document.querySelector(`.tabbar__btn[data-view="${v}"]`).click();
+async function tab(view) {
+  // Phase 34: there is no tab bar. Home is the hub — sections are reached
+  // from its pivot rows, and every spoke returns via '← Home' (deeper
+  // views walk their '← Back' chain, which terminates at Home).
+  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
+  const backBtn = () => [...document.querySelectorAll('button')]
+    .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
+  await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
+  if (view === 'home') {
+    for (let i = 0; i < 4 && !document.querySelector('.sk-home'); i++) {
+      const back = backBtn();
+      if (!back) break;
+      back.click();
+      await until(() => document.querySelector('.sk-home'), 'home', 1500).catch(() => {});
+    }
+    return;
+  }
+  let pivot = pivotFor();
+  for (let i = 0; i < 4 && !pivot; i++) {
+    const back = backBtn();
+    if (!back) break;
+    back.click();
+    await until(() => pivotFor() || document.querySelector('.sk-home'), 'pivot for ' + view, 1500).catch(() => {});
+    pivot = pivotFor();
+  }
+  if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
+  pivot.click();
+}
 const today = new Date().toISOString().slice(0, 10);
 function rosterRow(name) {
   return [...view.querySelectorAll('.sk-list-row')].find(r => r.textContent.includes(name));
@@ -95,7 +122,7 @@ function btnIn(row, text) {
   return [...row.querySelectorAll('button')].find(b => b.textContent.trim() === text);
 }
 async function openAttendance(date) {
-  tab('attendance');
+  await tab('attendance');
   await until(() => view.querySelector('#attendanceDate'), 'attendance view');
   const input = view.querySelector('#attendanceDate');
   if (input.value !== date) {
@@ -122,7 +149,7 @@ async function openAttendance(date) {
   }, 'saved line shows');
   report('(a) The view says the marks are saved', true);
 
-  tab('pupils');
+  await tab('pupils');
   await until(() => view.textContent.includes('Funmi Ade'), 'pupils again');
   await openAttendance(today);
   report('(a) After leaving and returning, the mark is still painted',
@@ -165,7 +192,7 @@ async function openAttendance(date) {
 
 // (d) The pupil page: open one mark, edit it, delete it; row Delete too
 {
-  tab('pupils');
+  await tab('pupils');
   await until(() => view.textContent.includes('Tunde Bakare'), 'pupils render for detail');
   [...view.querySelectorAll('.sk-list-row')]
     .find(r => r.textContent.includes('Tunde Bakare')).firstElementChild.click();
@@ -218,7 +245,7 @@ async function openAttendance(date) {
 
   // Row Delete path on a fresh mark
   const extra = await db.Attendance.add({ pupil: tunde, date: '2026-01-06', status: 'present' });
-  tab('pupils');
+  await tab('pupils');
   await until(() => view.textContent.includes('Tunde Bakare'), 'pupils render again');
   [...view.querySelectorAll('.sk-list-row')]
     .find(r => r.textContent.includes('Tunde Bakare')).firstElementChild.click();

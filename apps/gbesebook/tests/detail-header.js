@@ -106,13 +106,38 @@ function click(elm) {
 function btnByText(text, root = document) {
   return $$('button', root).find(b => b.textContent.trim() === text);
 }
-function tab(viewName) {
-  click(document.querySelector(`.tabbar__btn[data-view="${viewName}"]`));
+async function tab(view) {
+  // Phase 34: there is no tab bar. Home is the hub — sections are reached
+  // from its pivot rows, and every spoke returns via '← Home' (deeper
+  // views walk their '← Back' chain, which terminates at Home).
+  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
+  const backBtn = () => [...document.querySelectorAll('button')]
+    .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
+  await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
+  if (view === 'home') {
+    for (let i = 0; i < 4 && !document.querySelector('.sk-home'); i++) {
+      const back = backBtn();
+      if (!back) break;
+      back.click();
+      await until(() => document.querySelector('.sk-home'), 'home', 1500).catch(() => {});
+    }
+    return;
+  }
+  let pivot = pivotFor();
+  for (let i = 0; i < 4 && !pivot; i++) {
+    const back = backBtn();
+    if (!back) break;
+    back.click();
+    await until(() => pivotFor() || document.querySelector('.sk-home'), 'pivot for ' + view, 1500).catch(() => {});
+    pivot = pivotFor();
+  }
+  if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
+  pivot.click();
 }
 const rowFor = name => $$('.sk-list-row').find(r => r.textContent.includes(name));
 
 async function openDetail(name) {
-  tab('customers');
+  await tab('customers');
   await until(() => rowFor(name), 'row for ' + name);
   click(rowFor(name).querySelector('div'));
   await until(() => document.querySelector('h1.detail-name'), 'detail for ' + name);
@@ -179,8 +204,8 @@ check('Add Entries sits in the actions row at standard size — filled, not a ba
   && !addEntries.classList.contains('btn-block')
   && !!actionsRow && actionsRow.contains(addEntries));
 const actionTexts = actionsRow ? [...actionsRow.children].map(c => c.textContent.trim()) : [];
-check('one even row: Add Entries · Statement · Remind on WhatsApp',
-  JSON.stringify(actionTexts) === JSON.stringify(['Add Entries', 'Statement', 'Remind on WhatsApp']));
+check('one even row: Add Entries · Record Payment · Statement · Remind on WhatsApp',
+  JSON.stringify(actionTexts) === JSON.stringify(['Add Entries', 'Record Payment', 'Statement', 'Remind on WhatsApp']));
 check('there is NO single-entry Add entry button anywhere on the page',
   !btnByText('Add entry'));
 check('Remind is the WhatsApp anchor, as before',
@@ -242,7 +267,7 @@ check('a plus from them wears the advance style on this page',
   !!jamesFig && jamesFig.classList.contains('detail-figure--advance'));
 check('no Remind on an advance page, and the row shares evenly without it',
   !document.querySelector('.sk-whatsapp-remind')
-  && document.querySelector('.detail-actions').children.length === 2);
+  && document.querySelector('.detail-actions').children.length === 3);
 
 // ---------------------------------------------------------------------------
 // E — A settled page: no Remind either

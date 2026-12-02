@@ -117,8 +117,33 @@ function type(input, value) {
   input.value = value;
   input.dispatchEvent(new window.Event('input', { bubbles: true }));
 }
-function tab(view) {
-  click(document.querySelector(`.tabbar__btn[data-view="${view}"]`));
+async function tab(view) {
+  // Phase 34: there is no tab bar. Home is the hub — sections are reached
+  // from its pivot rows, and every spoke returns via '← Home' (deeper
+  // views walk their '← Back' chain, which terminates at Home).
+  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
+  const backBtn = () => [...document.querySelectorAll('button')]
+    .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
+  await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
+  if (view === 'home') {
+    for (let i = 0; i < 4 && !document.querySelector('.sk-home'); i++) {
+      const back = backBtn();
+      if (!back) break;
+      back.click();
+      await until(() => document.querySelector('.sk-home'), 'home', 1500).catch(() => {});
+    }
+    return;
+  }
+  let pivot = pivotFor();
+  for (let i = 0; i < 4 && !pivot; i++) {
+    const back = backBtn();
+    if (!back) break;
+    back.click();
+    await until(() => pivotFor() || document.querySelector('.sk-home'), 'pivot for ' + view, 1500).catch(() => {});
+    pivot = pivotFor();
+  }
+  if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
+  pivot.click();
 }
 
 // ---------------------------------------------------------------------------
@@ -139,7 +164,7 @@ await import('../app.js');
 // ---------------------------------------------------------------------------
 
 async function openStatement(name) {
-  tab('reports');
+  await tab('reports');
   await until(() => document.querySelector('.sk-report-search'), 'report chooser renders');
   const search = document.querySelector('.sk-report-search');
   const t0 = Date.now();

@@ -130,8 +130,33 @@ function type(input, value) {
   input.value = value;
   input.dispatchEvent(new window.Event('input', { bubbles: true }));
 }
-function tab(view) {
-  click(document.querySelector(`.tabbar__btn[data-view="${view}"]`));
+async function tab(view) {
+  // Phase 34: there is no tab bar. Home is the hub — sections are reached
+  // from its pivot rows, and every spoke returns via '← Home' (deeper
+  // views walk their '← Back' chain, which terminates at Home).
+  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
+  const backBtn = () => [...document.querySelectorAll('button')]
+    .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
+  await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
+  if (view === 'home') {
+    for (let i = 0; i < 4 && !document.querySelector('.sk-home'); i++) {
+      const back = backBtn();
+      if (!back) break;
+      back.click();
+      await until(() => document.querySelector('.sk-home'), 'home', 1500).catch(() => {});
+    }
+    return;
+  }
+  let pivot = pivotFor();
+  for (let i = 0; i < 4 && !pivot; i++) {
+    const back = backBtn();
+    if (!back) break;
+    back.click();
+    await until(() => pivotFor() || document.querySelector('.sk-home'), 'pivot for ' + view, 1500).catch(() => {});
+    pivot = pivotFor();
+  }
+  if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
+  pivot.click();
 }
 const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
 const rowTitles = () => $$('.sk-list-row .sk-row-title').map(t => t.textContent.trim());
@@ -155,7 +180,7 @@ await import('../app.js');
 
 // Phase 32: the app boots to Home now — settle there, then open the list.
 await until(() => document.querySelector('.sk-home'), 'home on boot');
-tab('customers');
+await tab('customers');
 
 // ---------------------------------------------------------------------------
 // A — Customers: default alphabetical, sort switch, search
@@ -204,7 +229,7 @@ check('clearing search restores all customers', rowTitles().length === 3);
 // B — Entries: newest first by default, Oldest switch, form picker sorted
 // ---------------------------------------------------------------------------
 
-tab('entries');
+await tab('entries');
 await until(() => rowTitles().length === 4, 'entries list renders');
 check('entries default order is newest date first, each row naming its customer',
   JSON.stringify(rowTitles()) === JSON.stringify(['adaeze Obi', 'adaeze Obi', 'Bola Ahmed', 'Zainab Bello']));
@@ -227,7 +252,7 @@ check('batch form customer picker is alphabetical',
 // C — Customer detail: her entries newest first, Biggest Amount switch
 // ---------------------------------------------------------------------------
 
-tab('customers');
+await tab('customers');
 await until(() => rowTitles().length === 3, 'customers list renders again');
 const adaRow = $$('.sk-list-row').find(r => r.textContent.includes('adaeze Obi'));
 click(adaRow.querySelector('div'));
@@ -246,7 +271,7 @@ check('Biggest Amount puts the ₦9,000 credit first',
 // D — Who Owes Me: default Biggest, Oldest Debt order, search within order
 // ---------------------------------------------------------------------------
 
-tab('owing');
+await tab('owing');
 const cardNames = () => $$('.balance-card__name').map(t => t.textContent.trim());
 await until(() => cardNames().length === 3, 'owing cards render');
 check('owing sort button rests as "Sort by: Biggest ▾"', sortButtonText() === 'Sort by: Biggest ▾');
@@ -282,7 +307,7 @@ check('owing full list returns in the same (Oldest Debt) order',
 // E — Reports chooser: search-first, capped, tap runs the statement, recents row
 // ---------------------------------------------------------------------------
 
-tab('reports');
+await tab('reports');
 await until(() => document.querySelector('.sk-report-search'), 'reports view renders');
 check('report chooser shows no names before typing', $$('.sk-report-choice').length === 0);
 check('report chooser shows the search prompt',
@@ -303,9 +328,9 @@ for (let i = 1; i <= 35; i++) {
   const n = String(i).padStart(2, '0');
   await db.Customer.add({ fullName: 'Testperson ' + n, phone: '0700 000 00' + n });
 }
-tab('customers');
+await tab('customers');
 await new Promise(r => setTimeout(r, 100));
-tab('reports');
+await tab('reports');
 await until(() => document.querySelector('.sk-report-search'), 'reports view re-renders');
 const reportSearch2 = document.querySelector('.sk-report-search');
 type(reportSearch2, 'testperson');
@@ -320,9 +345,9 @@ await until(() => document.getElementById('view').textContent.includes('Customer
   'statement renders for the chosen customer');
 check('choosing a name produces that customer\'s statement', true);
 
-tab('customers');
+await tab('customers');
 await new Promise(r => setTimeout(r, 100));
-tab('reports');
+await tab('reports');
 await until(() => document.querySelector('.sk-report-search'), 'reports view re-renders for recents');
 await until(() => document.querySelector('.sk-report-recents-label'), 'recents label shows with empty search');
 check('recents label is present with empty search', !!document.querySelector('.sk-report-recents-label'));
@@ -336,15 +361,15 @@ check('typing a query hides the recents', $$('.sk-report-recent').length === 0);
 // F — Scale: render cap + Show More
 // ---------------------------------------------------------------------------
 
-tab('customers');
+await tab('customers');
 await new Promise(r => setTimeout(r, 100));
 for (let i = 1; i <= 82; i++) {
   const n = String(i).padStart(2, '0');
   await db.Customer.add({ fullName: 'Scale Person ' + n, phone: '0800 000 00' + n });
 }
-tab('reports');
+await tab('reports');
 await new Promise(r => setTimeout(r, 100));
-tab('customers');
+await tab('customers');
 await until(() => $$('.sk-list-row').length === 50, 'customers list renders 50 rows');
 const countText = () => document.querySelector('.sk-list-count')?.textContent.trim();
 check('exactly 50 rows rendered of 120', $$('.sk-list-row').length === 50);

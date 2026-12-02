@@ -68,8 +68,9 @@ await until(() => view.querySelector('.sk-profile-form'), 'setup form on fresh b
 
 await until(() => view.querySelector('.sk-home'), 'home after skip');
 report('skipping the setup lands on Home', true);
-report('the Home identity falls back to the app name',
-  view.querySelector('.sk-home-identity').textContent === 'GbeseBook');
+report('with no profile set, the Home heading is "Home" and the setup prompt is offered',
+  view.querySelector('.sk-home-identity').textContent === 'Home'
+  && !!view.querySelector('.sk-home-setup'));
 const values = [...view.querySelectorAll('.sk-home-stat__value')].map(v => v.textContent);
 report('a fresh Home shows zero figures, cleanly',
   values.length === 4 && values.every(v => v === '₦0'), JSON.stringify(values));

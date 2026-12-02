@@ -10,7 +10,7 @@ import { db } from './generated/db.js';
 import { formFor, listFor, forms } from './generated/forms.js';
 import { schema } from './generated/schema.js';
 import { createBackup, checkBackupPayload } from '../../kit/backup.js';
-import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFormatDate, formatBalance, formatRunningBalance } from '../../kit/reports.js';
+import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFormatDate, formatBalance, formatRunningBalance, fillMoney } from '../../kit/reports.js';
 import { createProfile } from '../../kit/profile.js';
 import { renderHome } from '../../kit/home.js';
 
@@ -44,7 +44,7 @@ import { renderHome } from '../../kit/home.js';
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 33 · 2 Dec 2026';
+const BUILD = 'Build 34 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -110,10 +110,10 @@ function el(tag, className, text) {
 }
 
 /** A quiet Back text button on its own line, then the title alone, full width. */
-function viewHeader(title, onBack) {
+function viewHeader(title, onBack, backLabel = '← Back') {
   const box = el('div');
   if (onBack) {
-    const back = el('button', 'btn-text back-btn', '← Back');
+    const back = el('button', 'btn-text back-btn', backLabel);
     back.addEventListener('click', onBack);
     box.appendChild(back);
   }
@@ -170,15 +170,8 @@ function showRegenerationShimmer() {
 
 let currentView = 'home';
 
-function setTab(viewName) {
-  document.querySelectorAll('.tabbar__btn').forEach(btn => {
-    btn.classList.toggle('is-active', btn.dataset.view === viewName);
-  });
-}
-
 async function navigate(viewName, params = {}) {
   currentView = viewName;
-  setTab(viewName);
   clearView();
 
   switch (viewName) {
@@ -193,10 +186,6 @@ async function navigate(viewName, params = {}) {
     default:            return renderHomeView();
   }
 }
-
-document.querySelectorAll('.tabbar__btn').forEach(btn => {
-  btn.addEventListener('click', () => navigate(btn.dataset.view));
-});
 
 // ---------------------------------------------------------------------------
 // Customers view
@@ -224,31 +213,35 @@ async function renderHomeView() {
     if (e.kind === 'credit') goodsOut += Number(e.amount) || 0;
     if (e.kind === 'payment') paidToday += Number(e.amount) || 0;
   }
+  const moneyNode = (x) => { const v = document.createElement('span'); fillMoney(v, formatMoney(x)); return v; };
   const stats = [
-    { label: 'Total Outstanding', value: formatMoney(outstanding),
+    { label: 'Total Outstanding', value: moneyNode(outstanding),
       sub: owingCount ? `${owingCount} customer${owingCount === 1 ? '' : 's'} owing` : 'Nobody owes you' },
-    { label: 'Total in Advance', value: formatMoney(advanceTotal),
+    { label: 'Total in Advance', value: moneyNode(advanceTotal),
       sub: advanceCount ? `${advanceCount} customer${advanceCount === 1 ? '' : 's'} in advance` : 'No advances' },
-    { label: 'Goods Out Today', value: formatMoney(goodsOut) },
-    { label: 'Paid Today', value: formatMoney(paidToday) },
+    { label: 'Goods Out Today', value: moneyNode(goodsOut) },
+    { label: 'Paid Today', value: moneyNode(paidToday) },
   ];
   const pivots = [
     { label: 'Customers', view: 'customers' },
     { label: 'Add Entries', view: 'entries' },
+    { label: 'Record Payment', view: 'payment' },
     { label: 'Who Owes Me', view: 'owing' },
     { label: 'Reports', view: 'reports' },
   ];
   viewEl.appendChild(renderHome({
     identity: profile.displayName(),
-    appTitle: 'GbeseBook',
     stats,
     pivots,
-    onNavigate: (v) => navigate(v),
+    setupPrompt: profile.displayName() ? null : { label: 'Set up your shop profile', view: 'profile' },
+    onNavigate: (v) => { if (v === 'payment') return navigate('entries', { openPayment: true }); navigate(v); },
   }));
 }
 
 function renderProfileView() {
-  viewEl.appendChild(viewHeader('Profile'));
+  viewEl.appendChild(viewHeader('Profile', () => navigate('home'), '← Home'));
+  const profileHead = profile.renderProfileHeader();
+  if (profileHead) viewEl.appendChild(profileHead);
   viewEl.appendChild(profile.renderProfileForm({
     onSaved: () => { profile.mountHeader(); navigate('profile'); },
   }));
@@ -261,7 +254,7 @@ function renderSetupView() {
 }
 
 async function renderCustomersView() {
-  viewEl.appendChild(viewHeader('Customers'));
+  viewEl.appendChild(viewHeader('Customers', () => navigate('home'), '← Home'));
 
   // --- Add customer form (toggle) ---
   let formEl = null;
@@ -361,15 +354,16 @@ async function renderCustomerDetailView(customerId) {
       `Last activity: ${kitFormatDate(enriched.lastActivity)}`));
   }
   const figClass = 'detail-figure' + (balN > 0 ? ' detail-figure--owed' : balN < 0 ? ' detail-figure--advance' : '');
-  head.appendChild(el('div', figClass, formatBalance(enriched.balance)));
+  const fig = el('div', figClass); fillMoney(fig, formatBalance(enriched.balance)); head.appendChild(fig);
   viewEl.appendChild(head);
 
   // --- Actions: one primary, one even row, one quiet management row ---
   const addEntriesBtn = el('button', 'btn btn-primary', 'Add Entries');
+  const recordPaymentBtn = el('button', 'btn', 'Record Payment');
 
   const actionsRow = el('div', 'detail-actions');
   const statementBtn = el('button', 'btn', 'Statement');
-  actionsRow.append(addEntriesBtn, statementBtn);
+  actionsRow.append(addEntriesBtn, recordPaymentBtn, statementBtn);
   if (balN > 0) {
     let digits = String(customer.phone || '').replace(/\D/g, '');
     if (digits.startsWith('0')) digits = '234' + digits.slice(1);
@@ -406,7 +400,9 @@ async function renderCustomerDetailView(customerId) {
 
   // --- Edit customer form ---
   let editForm = null;
+  let paymentForm = null;
   editCustomerBtn.addEventListener('click', () => {
+    if (paymentForm) { paymentForm.remove(); paymentForm = null; }
     if (batchForm) { batchForm.remove(); batchForm = null; }
     if (editForm) { editForm.remove(); editForm = null; return; }
     editForm = formFor('Customer', {
@@ -422,6 +418,7 @@ async function renderCustomerDetailView(customerId) {
   addEntriesBtn.addEventListener('click', () => {
     if (batchForm) { batchForm.remove(); batchForm = null; return; }
     if (editForm) { editForm.remove(); editForm = null; }
+    if (paymentForm) { paymentForm.remove(); paymentForm = null; }
     batchForm = makeBatchEntryForm({
       customerId,
       customerName: customer.fullName,
@@ -429,6 +426,21 @@ async function renderCustomerDetailView(customerId) {
     });
     formAnchor.after(batchForm);
     if (batchForm.scrollIntoView) batchForm.scrollIntoView({ block: 'nearest' });
+  });
+
+  // --- Record Payment form (a standalone payment, no goods) ---
+  recordPaymentBtn.addEventListener('click', () => {
+    if (paymentForm) { paymentForm.remove(); paymentForm = null; return; }
+    if (batchForm) { batchForm.remove(); batchForm = null; }
+    if (editForm) { editForm.remove(); editForm = null; }
+    paymentForm = makePaymentForm({
+      customerId,
+      customerName: customer.fullName,
+      onCancel: () => { if (paymentForm) { paymentForm.remove(); paymentForm = null; } },
+      onSaved: () => navigate('customer', { customerId }),
+    });
+    formAnchor.after(paymentForm);
+    if (paymentForm.scrollIntoView) paymentForm.scrollIntoView({ block: 'nearest' });
   });
 
   // --- Delete customer ---
@@ -590,7 +602,7 @@ async function renderStatementDocument(customerId, customerName) {
 // ---------------------------------------------------------------------------
 
 async function renderEntriesView(params = {}) {
-  viewEl.appendChild(viewHeader('Entries'));
+  viewEl.appendChild(viewHeader('Entries', () => navigate('home'), '← Home'));
 
   // --- Customer filter select ---
   const selectRow = el('div');
@@ -670,8 +682,16 @@ async function renderEntriesView(params = {}) {
     if (entryForm) { entryForm.remove(); entryForm = null; }
     addBtn.textContent = 'Add Entries';
   };
+  let payForm = null;
+  const payBtn = el('button', 'btn btn-block', 'Record Payment');
+  payBtn.style.marginTop = '10px';
+  const closePayForm = () => {
+    if (payForm) { payForm.remove(); payForm = null; }
+    payBtn.textContent = 'Record Payment';
+  };
   addBtn.addEventListener('click', () => {
     if (entryForm) { closeEntryForm(); return; }
+    if (payForm) closePayForm();
     addBtn.textContent = 'Close Form';
     entryForm = makeBatchEntryForm({
       onCancel: closeEntryForm,
@@ -681,6 +701,19 @@ async function renderEntriesView(params = {}) {
     if (entryForm.scrollIntoView) entryForm.scrollIntoView({ block: 'nearest' });
   });
   viewEl.appendChild(addBtn);
+  payBtn.addEventListener('click', () => {
+    if (payForm) { closePayForm(); return; }
+    closeEntryForm();
+    payBtn.textContent = 'Close Form';
+    payForm = makePaymentForm({
+      onCancel: closePayForm,
+      onSaved: (savedCustomerId) => navigate('entries', { customerId: savedCustomerId }),
+    });
+    payBtn.after(payForm);
+    if (payForm.scrollIntoView) payForm.scrollIntoView({ block: 'nearest' });
+  });
+  viewEl.appendChild(payBtn);
+  if (params && params.openPayment) payBtn.click();
 }
 
 /** Display text for an entry's item: '3 × Bags of Rice @ ₦50,000' when quantity and unit price are stored, else the plain item text (or the fallback). */
@@ -820,6 +853,104 @@ function entryGroupRepresentative(records, comparator) {
   }
   const goods = records.filter(r => r.kind === 'credit').reduce((s, r) => s + (Number(r.amount) || 0), 0);
   return { ...rep, amount: goods };
+}
+
+function makePaymentForm({ customerId = null, customerName = null, onCancel, onSaved = null }) {
+  const wrap = el('div');
+  const heading = el('h2', null, 'Record Payment');
+  heading.style.cssText = 'font-size:1.05em;margin:6px 0 12px 0;';
+  wrap.appendChild(heading);
+
+  const form = document.createElement('form');
+  form.className = 'sk-form';
+  form.noValidate = true;
+  form.style.cssText = 'display:flex;flex-direction:column;gap:14px;padding:16px 10px;';
+  wrap.appendChild(form);
+
+  const errorBox = el('div', 'sk-error-summary');
+  errorBox.setAttribute('role', 'alert');
+  errorBox.style.cssText = 'background:#fdecea;border:1px solid #c0392b;border-radius:4px;padding:8px 12px;color:#c0392b;font-size:0.9em;display:none;';
+  form.appendChild(errorBox);
+
+  const COMPACT = 'height:36px;padding:6px 8px;border:1px solid #bbb;border-radius:4px;font-size:0.95em;background:#fff;color:#222;box-sizing:border-box;';
+
+  let customerPicker = null;
+  const pickerWrap = el('div');
+  pickerWrap.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
+  const pickerTitle = el('span', null, 'Customer');
+  pickerTitle.style.cssText = 'font-weight:600;font-size:0.95em;';
+  if (customerId) {
+    pickerWrap.appendChild(pickerTitle);
+    if (customerName) pickerWrap.appendChild(document.createTextNode(customerName));
+  } else {
+    customerPicker = forms.createRefPicker({ schema, target: 'Customer' });
+    pickerWrap.append(pickerTitle, customerPicker);
+  }
+  form.appendChild(pickerWrap);
+
+  function labelledInput(labelText, input) {
+    const label = document.createElement('label');
+    label.style.cssText = 'display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:0.95em;';
+    label.appendChild(document.createTextNode(labelText));
+    label.appendChild(input);
+    return label;
+  }
+
+  const amountInput = document.createElement('input');
+  amountInput.type = 'text';
+  amountInput.setAttribute('inputmode', 'decimal');
+  amountInput.style.cssText = COMPACT;
+  form.appendChild(labelledInput('Amount', amountInput));
+
+  const dateInput = document.createElement('input');
+  dateInput.type = 'date';
+  dateInput.value = todayISO();
+  dateInput.style.cssText = 'height:36px;padding:6px 8px;border:1px solid #bbb;border-radius:4px;font-size:0.95em;background:#fff;color:#222;width:160px;box-sizing:border-box;';
+  const dateLabel = document.createElement('label');
+  dateLabel.style.cssText = 'display:flex;align-items:center;gap:10px;font-weight:600;font-size:0.95em;';
+  dateLabel.appendChild(document.createTextNode('Date'));
+  dateLabel.appendChild(dateInput);
+  form.appendChild(dateLabel);
+
+  const btns = el('div');
+  btns.style.cssText = 'display:flex;gap:10px;margin-top:4px;';
+  const saveBtn = el('button', 'btn btn-primary', 'Save Payment');
+  saveBtn.type = 'submit';
+  const cancelBtn = el('button', 'btn', 'Cancel');
+  cancelBtn.type = 'button';
+  cancelBtn.addEventListener('click', () => onCancel());
+  btns.append(saveBtn, cancelBtn);
+  form.appendChild(btns);
+
+  function showErrors(problems) {
+    errorBox.innerHTML = '';
+    problems.forEach((p) => errorBox.appendChild(el('div', null, p)));
+    errorBox.style.display = problems.length ? '' : 'none';
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    showErrors([]);
+    const targetCustomerId = customerId || (customerPicker && customerPicker.value ? Number(customerPicker.value) : null);
+    const problems = [];
+    if (!targetCustomerId) problems.push('Choose the customer first.');
+    const amount = looseNum(amountInput.value.trim());
+    if (Number.isNaN(amount) || amount <= 0) problems.push('Amount must be a number above 0.');
+    if (problems.length) { showErrors(problems); return; }
+    saveBtn.disabled = true;
+    try {
+      const stamp = await nextOrderStamp(targetCustomerId);
+      await db.Entry.add({ customer: targetCustomerId, kind: 'payment', amount, date: dateInput.value || todayISO(), orderId: stamp.orderId, orderNo: stamp.orderNo });
+    } catch (err) {
+      saveBtn.disabled = false;
+      showErrors([String(err && err.message ? err.message : err)]);
+      return;
+    }
+    if (onSaved) onSaved(targetCustomerId);
+    else navigate('customer', { customerId: targetCustomerId });
+  });
+
+  return wrap;
 }
 
 function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, onSaved = null, editOrder = null, onDeleted = null }) {
@@ -1227,7 +1358,7 @@ function ageingBadge(daysOwing) {
 
 
 async function renderOwingView() {
-  viewEl.appendChild(viewHeader('Who Owes Me'));
+  viewEl.appendChild(viewHeader('Who Owes Me', () => navigate('home'), '← Home'));
 
   // --- Skeleton shimmer while data loads ---
   for (let i = 0; i < 2; i++) {
@@ -1383,7 +1514,7 @@ async function renderOwingView() {
       const card = el('div', 'balance-card balance-card--advance sk-advance-card');
       card.style.cursor = 'pointer';
       card.appendChild(el('div', 'balance-card__name', row.fullName));
-      card.appendChild(el('div', 'balance-card__amount', formatMoney(-row.balance)));
+      const amt = el('div', 'balance-card__amount'); fillMoney(amt, formatMoney(-row.balance)); card.appendChild(amt);
       card.appendChild(el('div', 'balance-card__sub', row.aheadSince ? `Advance since ${row.aheadSince}` : ''));
       card.addEventListener('click', () => navigate('customer', { customerId: row.id }));
       advanceHolder.appendChild(card);
@@ -1412,7 +1543,7 @@ async function renderOwingView() {
       card.appendChild(nameRow);
 
       // Very large balance
-      card.appendChild(el('div', 'balance-card__amount', formatMoney(row.balance)));
+      const amt = el('div', 'balance-card__amount'); fillMoney(amt, formatMoney(row.balance)); card.appendChild(amt);
 
       // Sub-line: owing since + days
       const since = [
@@ -1468,7 +1599,7 @@ async function renderOwingView() {
 // ---------------------------------------------------------------------------
 
 async function renderReportsView() {
-  viewEl.appendChild(viewHeader('Reports'));
+  viewEl.appendChild(viewHeader('Reports', () => navigate('home'), '← Home'));
 
   const printBtn = el('button', 'btn', 'Print');
   printBtn.style.margin = '0 0 16px 0';
@@ -1663,10 +1794,10 @@ async function boot() {
 
   const footer = document.createElement('footer');
   footer.textContent = BUILD;
-  footer.style.cssText = 'text-align:center;font-size:0.78rem;color:#585350;padding:12px 8px calc(var(--tabbar-height, 56px) + 12px);';
+  footer.style.cssText = 'text-align:center;font-size:0.78rem;color:#585350;padding:12px 8px 28px;';
   document.body.appendChild(footer);
 
-  profile.mountHeader();
+  profile.mountHeader({ onProfile: () => navigate('profile') });
   const hasRecords = (await db.Customer.list()).length > 0 || (await db.Entry.list()).length > 0;
   if (profile.shouldOfferSetup(hasRecords)) navigate('setup');
   else navigate('home');

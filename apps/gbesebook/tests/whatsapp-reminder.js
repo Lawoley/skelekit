@@ -97,8 +97,33 @@ function type(input, value) {
   input.value = value;
   input.dispatchEvent(new window.Event('input', { bubbles: true }));
 }
-function tab(view) {
-  click(document.querySelector(`.tabbar__btn[data-view="${view}"]`));
+async function tab(view) {
+  // Phase 34: there is no tab bar. Home is the hub — sections are reached
+  // from its pivot rows, and every spoke returns via '← Home' (deeper
+  // views walk their '← Back' chain, which terminates at Home).
+  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
+  const backBtn = () => [...document.querySelectorAll('button')]
+    .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
+  await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
+  if (view === 'home') {
+    for (let i = 0; i < 4 && !document.querySelector('.sk-home'); i++) {
+      const back = backBtn();
+      if (!back) break;
+      back.click();
+      await until(() => document.querySelector('.sk-home'), 'home', 1500).catch(() => {});
+    }
+    return;
+  }
+  let pivot = pivotFor();
+  for (let i = 0; i < 4 && !pivot; i++) {
+    const back = backBtn();
+    if (!back) break;
+    back.click();
+    await until(() => pivotFor() || document.querySelector('.sk-home'), 'pivot for ' + view, 1500).catch(() => {});
+    pivot = pivotFor();
+  }
+  if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
+  pivot.click();
 }
 const rowTitles = () => $$('.sk-list-row .sk-row-title').map(t => t.textContent.trim());
 
@@ -115,11 +140,11 @@ await seed('Dana Zero', '0805 000 0000', 0);
 await import('../app.js');
 // Phase 32: the app boots to Home now — settle there, then open the list.
 await until(() => document.querySelector('.sk-home'), 'home on boot');
-tab('customers');
+await tab('customers');
 await until(() => rowTitles().length === 4, 'customers list renders');
 
 async function openDetail(name) {
-  tab('customers');
+  await tab('customers');
   await until(() => $$('.sk-list-row').some(r => r.textContent.includes(name)), 'row ' + name);
   click($$('.sk-list-row').find(r => r.textContent.includes(name)).querySelector('div'));
   await until(() => btnByText('Add Entries'), 'detail for ' + name);

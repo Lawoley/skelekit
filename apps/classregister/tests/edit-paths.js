@@ -94,7 +94,34 @@ await import('../app.js');
 const view = document.getElementById('view');
 await until(() => document.querySelector('.sk-home'), 'home on boot');
 
-const tab = (v) => document.querySelector(`.tabbar__btn[data-view="${v}"]`).click();
+async function tab(view) {
+  // Phase 34: there is no tab bar. Home is the hub — sections are reached
+  // from its pivot rows, and every spoke returns via '← Home' (deeper
+  // views walk their '← Back' chain, which terminates at Home).
+  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
+  const backBtn = () => [...document.querySelectorAll('button')]
+    .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
+  await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
+  if (view === 'home') {
+    for (let i = 0; i < 4 && !document.querySelector('.sk-home'); i++) {
+      const back = backBtn();
+      if (!back) break;
+      back.click();
+      await until(() => document.querySelector('.sk-home'), 'home', 1500).catch(() => {});
+    }
+    return;
+  }
+  let pivot = pivotFor();
+  for (let i = 0; i < 4 && !pivot; i++) {
+    const back = backBtn();
+    if (!back) break;
+    back.click();
+    await until(() => pivotFor() || document.querySelector('.sk-home'), 'pivot for ' + view, 1500).catch(() => {});
+    pivot = pivotFor();
+  }
+  if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
+  pivot.click();
+}
 function rowFor(text) {
   return [...view.querySelectorAll('.sk-list-row')].find(r => r.textContent.includes(text));
 }
@@ -106,7 +133,7 @@ function resetDialogs(answer) {
   confirmMessages.length = 0; alerts.length = 0; confirmAnswer = answer;
 }
 async function openPupil(name) {
-  tab('pupils');
+  await tab('pupils');
   await until(() => rowFor(name), 'pupils list render');
   tapRow(rowFor(name));
   await until(() => {
@@ -117,7 +144,7 @@ async function openPupil(name) {
 
 // (a) Global Score edit: 70 -> 60, average and band follow
 {
-  tab('scores');
+  await tab('scores');
   await until(() => rowFor('Test 1'), 'scores list render');
   tapRow(rowFor('Test 1'));
   await until(() => view.querySelector('form [data-field="score"] input'), 'score edit form opens');
@@ -151,7 +178,7 @@ async function openPupil(name) {
   report('(a) The grade band followed the edit: A -> B',
     !!chip && chip.textContent.trim() === 'B', chip && chip.textContent);
 
-  tab('summary');
+  await tab('summary');
   await until(() => [...view.querySelectorAll('tr')].some(tr => tr.textContent.includes('Adaeze Obi')),
     'class summary renders');
   const tr = [...view.querySelectorAll('tr')].find(r => r.textContent.includes('Adaeze Obi'));
@@ -180,7 +207,7 @@ async function openPupil(name) {
 
 // (c) Score deleted from inside its edit form
 {
-  tab('scores');
+  await tab('scores');
   await until(() => rowFor('Quiz'), 'scores list render');
   tapRow(rowFor('Quiz'));
   await until(() => view.querySelector('form [data-field="score"] input'), 'quiz edit form opens');
@@ -195,7 +222,7 @@ async function openPupil(name) {
 
 // (d) Subject rename; scores still resolve to it
 {
-  tab('subjects');
+  await tab('subjects');
   await until(() => rowFor('Maths'), 'subjects list render');
   tapRow(rowFor('Maths'));
   await until(() => view.querySelector('form [data-field="name"] input'), 'subject edit form opens');
@@ -211,7 +238,7 @@ async function openPupil(name) {
   await until(async () => (await db.Subject.get(maths)).name === 'Mathematics', 'subject renamed');
   report('(d) The rename saves in place under the same id', true);
 
-  tab('scores');
+  await tab('scores');
   await until(() => rowFor('Test 1 Corrected'), 'scores list after rename');
   report('(d) Her score still resolves to the renamed subject',
     rowFor('Test 1 Corrected').textContent.includes('Mathematics'),
@@ -232,7 +259,7 @@ async function openPupil(name) {
 
 // (f) Subject with scores: in-form delete refused in plain words
 {
-  tab('subjects');
+  await tab('subjects');
   await until(() => rowFor('Mathematics'), 'subjects list render');
   tapRow(rowFor('Mathematics'));
   await until(() => view.querySelector('form [data-field="name"] input'), 'subject form reopens');
@@ -249,7 +276,7 @@ async function openPupil(name) {
 
 // (g) Scoreless subject deletes from inside its edit form
 {
-  tab('subjects');
+  await tab('subjects');
   await until(() => rowFor('Art'), 'subjects list render');
   tapRow(rowFor('Art'));
   await until(() => view.querySelector('form [data-field="name"] input'), 'art edit form opens');

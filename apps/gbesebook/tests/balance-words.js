@@ -110,8 +110,33 @@ function type(input, value) {
   input.value = value;
   input.dispatchEvent(new window.Event('input', { bubbles: true }));
 }
-function tab(view) {
-  click(document.querySelector(`.tabbar__btn[data-view="${view}"]`));
+async function tab(view) {
+  // Phase 34: there is no tab bar. Home is the hub — sections are reached
+  // from its pivot rows, and every spoke returns via '← Home' (deeper
+  // views walk their '← Back' chain, which terminates at Home).
+  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
+  const backBtn = () => [...document.querySelectorAll('button')]
+    .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
+  await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
+  if (view === 'home') {
+    for (let i = 0; i < 4 && !document.querySelector('.sk-home'); i++) {
+      const back = backBtn();
+      if (!back) break;
+      back.click();
+      await until(() => document.querySelector('.sk-home'), 'home', 1500).catch(() => {});
+    }
+    return;
+  }
+  let pivot = pivotFor();
+  for (let i = 0; i < 4 && !pivot; i++) {
+    const back = backBtn();
+    if (!back) break;
+    back.click();
+    await until(() => pivotFor() || document.querySelector('.sk-home'), 'pivot for ' + view, 1500).catch(() => {});
+    pivot = pivotFor();
+  }
+  if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
+  pivot.click();
 }
 const viewText = () => document.querySelector('#view').textContent;
 const rowFor = name => $$('.sk-list-row').find(r => r.textContent.includes(name));
@@ -138,7 +163,7 @@ await import('../app.js');
 
 // Phase 32: the app boots to Home now — settle there, then open the list.
 await until(() => document.querySelector('.sk-home'), 'home on boot');
-tab('customers');
+await tab('customers');
 
 await until(() => rowFor('James Abiola'), 'customers list renders');
 check('payment-only row reads "Advance: ₦1,000,000"',
@@ -170,7 +195,7 @@ const headerAdvance = document.querySelector('#view .detail-figure');
 check('the header advance wears the advance style (green pill, Phase 31)',
   !!headerAdvance && headerAdvance.textContent.trim() === 'Advance: ₦1,000,000'
   && headerAdvance.classList.contains('detail-figure--advance'));
-tab('customers');
+await tab('customers');
 await until(() => rowFor('Dan Debtor'), 'back to the list');
 click(rowFor('Dan Debtor').querySelector('div'));
 await until(() => viewText().includes('Outstanding: ₦20,000'), 'Dan page renders');
@@ -181,7 +206,7 @@ check('debtor header is the plain outstanding figure, no advance wording', !view
 // ---------------------------------------------------------------------------
 
 async function openStatement(name) {
-  tab('reports');
+  await tab('reports');
   await until(() => document.querySelector('.sk-report-search'), 'report chooser renders');
   const search = document.querySelector('.sk-report-search');
   // The chooser loads its list async; re-typing is idempotent and covers a
@@ -231,7 +256,7 @@ check('the overpayment footer is label-only too',
 
 const owingCards = () => $$('.balance-card').filter(c => !c.closest('.sk-advance-cards'));
 const advanceCards = () => $$('.sk-advance-cards .balance-card');
-tab('owing');
+await tab('owing');
 await until(() => owingCards().some(c => c.textContent.includes('Dan Debtor')), 'owing view renders');
 check('the debtor is under Who Owes Me', true);
 check('James is NOT under Who Owes Me', !owingCards().some(c => c.textContent.includes('James Abiola')));
@@ -270,9 +295,9 @@ await until(() => advanceCards().length === 2, 'clearing the search restores Adv
 
 // Dan pays past zero: he moves sections, and both totals follow.
 await db.Entry.add({ customer: dan, kind: 'payment', item: 'Payment', amount: 25000, date: '2026-12-02' });
-tab('customers');
+await tab('customers');
 await until(() => rowFor('Dan Debtor'), 'list again');
-tab('owing');
+await tab('owing');
 await until(() => advanceCards().some(c => c.textContent.includes('Dan Debtor')), 'Dan moves to Advance Payments');
 check('paying past zero moves the debtor to Advance Payments',
   (advanceCards().find(c => c.textContent.includes('Dan Debtor')) || { textContent: '' }).textContent.includes('₦5,000')

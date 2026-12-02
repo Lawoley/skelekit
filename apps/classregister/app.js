@@ -45,7 +45,7 @@ import { renderHome } from '../../kit/home.js';
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 33 · 2 Dec 2026';
+const BUILD = 'Build 34 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -90,10 +90,10 @@ function el(tag, className, text) {
   return e;
 }
 
-function viewHeader(title, onBack) {
+function viewHeader(title, onBack, backLabel = '← Back') {
   const box = el('div');
   if (onBack) {
-    const back = el('button', 'btn-text back-btn', '← Back');
+    const back = el('button', 'btn-text back-btn', backLabel);
     back.addEventListener('click', onBack);
     box.appendChild(back);
   }
@@ -171,14 +171,7 @@ function showRegenerationShimmer() {
 // Tab bar / view router
 // ---------------------------------------------------------------------------
 
-function setTab(viewName) {
-  document.querySelectorAll('.tabbar__btn').forEach(btn => {
-    btn.classList.toggle('is-active', btn.dataset.view === viewName);
-  });
-}
-
 async function navigate(viewName, params = {}) {
-  setTab(viewName);
   clearView();
   switch (viewName) {
     case 'home':        return renderHomeView();
@@ -193,10 +186,6 @@ async function navigate(viewName, params = {}) {
     default:            return renderPupilsView();
   }
 }
-
-document.querySelectorAll('.tabbar__btn').forEach(btn => {
-  btn.addEventListener('click', () => navigate(btn.dataset.view));
-});
 
 // ---------------------------------------------------------------------------
 // Pupils view — the roster
@@ -217,21 +206,24 @@ async function renderHomeView() {
   ];
   const pivots = [
     { label: 'Pupils', view: 'pupils' },
+    { label: 'Subjects', view: 'subjects' },
     { label: 'Attendance', view: 'attendance' },
     { label: 'Scores', view: 'scores' },
     { label: 'Reports', view: 'summary' },
   ];
   viewEl.appendChild(renderHome({
     identity: profile.displayName(),
-    appTitle: 'ClassRegister',
     stats,
     pivots,
+    setupPrompt: profile.displayName() ? null : { label: 'Set up your school profile', view: 'profile' },
     onNavigate: (v) => navigate(v),
   }));
 }
 
 function renderProfileView() {
-  viewEl.appendChild(viewHeader('Profile'));
+  viewEl.appendChild(viewHeader('Profile', () => navigate('home'), '← Home'));
+  const profileHead = profile.renderProfileHeader();
+  if (profileHead) viewEl.appendChild(profileHead);
   viewEl.appendChild(profile.renderProfileForm({
     onSaved: () => { profile.mountHeader(); navigate('profile'); },
   }));
@@ -244,7 +236,7 @@ function renderSetupView() {
 }
 
 async function renderPupilsView() {
-  viewEl.appendChild(viewHeader('Pupils'));
+  viewEl.appendChild(viewHeader('Pupils', () => navigate('home'), '← Home'));
 
   let formEl = null;
   const addBtn = el('button', 'btn btn-primary btn-block', 'Add Pupil');
@@ -523,7 +515,7 @@ async function renderPupilDetailView(pupilId) {
 // ---------------------------------------------------------------------------
 
 async function renderSubjectsView() {
-  viewEl.appendChild(viewHeader('Subjects'));
+  viewEl.appendChild(viewHeader('Subjects', () => navigate('home'), '← Home'));
 
   let formEl = null;
   const addBtn = el('button', 'btn btn-primary btn-block', 'Add Subject');
@@ -571,7 +563,7 @@ async function renderSubjectsView() {
 // ---------------------------------------------------------------------------
 
 async function renderAttendanceView() {
-  viewEl.appendChild(viewHeader('Attendance'));
+  viewEl.appendChild(viewHeader('Attendance', () => navigate('home'), '← Home'));
 
   // --- Date picker, defaults to today ---
   const dateRow = el('div');
@@ -763,7 +755,7 @@ async function renderAttendanceView() {
 // ---------------------------------------------------------------------------
 
 async function renderScoresView() {
-  viewEl.appendChild(viewHeader('Scores'));
+  viewEl.appendChild(viewHeader('Scores', () => navigate('home'), '← Home'));
 
   // --- Add score form (toggle) ---
   let formEl = null;
@@ -852,7 +844,7 @@ async function renderScoresView() {
 // ---------------------------------------------------------------------------
 
 async function renderSummaryView() {
-  viewEl.appendChild(viewHeader('Summary'));
+  viewEl.appendChild(viewHeader('Summary', () => navigate('home'), '← Home'));
 
   // ---- (a) Class summary — hero surface from report data ----
   const h1 = el('h2', null, 'Class summary — best average first');
@@ -1030,10 +1022,10 @@ async function boot() {
 
   const footer = document.createElement('footer');
   footer.textContent = BUILD;
-  footer.style.cssText = 'text-align:center;font-size:0.78rem;color:#585350;padding:12px 8px calc(var(--tabbar-height, 56px) + 12px);';
+  footer.style.cssText = 'text-align:center;font-size:0.78rem;color:#585350;padding:12px 8px 28px;';
   document.body.appendChild(footer);
 
-  profile.mountHeader();
+  profile.mountHeader({ onProfile: () => navigate('profile') });
   const hasRecords = (await db.Pupil.list()).length > 0 || (await db.Subject.list()).length > 0
     || (await db.Attendance.list()).length > 0 || (await db.Score.list()).length > 0;
   if (profile.shouldOfferSetup(hasRecords)) navigate('setup');

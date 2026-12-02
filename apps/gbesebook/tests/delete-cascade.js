@@ -94,7 +94,7 @@ await import('../app.js');
 const view = document.getElementById('view');
 // Phase 32: the app boots to Home now — settle there, then open the list.
 await until(() => document.querySelector('.sk-home'), 'home on boot');
-document.querySelector('.tabbar__btn[data-view="customers"]').click();
+document.querySelector('.sk-home-pivot[data-view-target="customers"]').click();
 await until(() => view.textContent.includes('Adaeze'), 'customers list render');
 
 function rowFor(name) {

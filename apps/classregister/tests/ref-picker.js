@@ -108,8 +108,33 @@ function type(input, value) {
 function submitForm(form) {
   form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
 }
-function tab(view) {
-  click(document.querySelector(`.tabbar__btn[data-view="${view}"]`));
+async function tab(view) {
+  // Phase 34: there is no tab bar. Home is the hub — sections are reached
+  // from its pivot rows, and every spoke returns via '← Home' (deeper
+  // views walk their '← Back' chain, which terminates at Home).
+  const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
+  const backBtn = () => [...document.querySelectorAll('button')]
+    .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
+  await until(() => pivotFor() || document.querySelector('.sk-home') || backBtn(), 'app settled', 5000).catch(() => {});
+  if (view === 'home') {
+    for (let i = 0; i < 4 && !document.querySelector('.sk-home'); i++) {
+      const back = backBtn();
+      if (!back) break;
+      back.click();
+      await until(() => document.querySelector('.sk-home'), 'home', 1500).catch(() => {});
+    }
+    return;
+  }
+  let pivot = pivotFor();
+  for (let i = 0; i < 4 && !pivot; i++) {
+    const back = backBtn();
+    if (!back) break;
+    back.click();
+    await until(() => pivotFor() || document.querySelector('.sk-home'), 'pivot for ' + view, 1500).catch(() => {});
+    pivot = pivotFor();
+  }
+  if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
+  pivot.click();
 }
 async function openPicker(picker, what) {
   click(picker.querySelector('.sk-ref-picker-button'));
@@ -141,7 +166,7 @@ await until(() => document.querySelector('.sk-home'), 'home on boot');
 // A — Score form pickers: type, tap, save persists
 // ---------------------------------------------------------------------------
 
-tab('scores');
+await tab('scores');
 await until(() => btnByText('Add Score'), 'scores view renders');
 click(btnByText('Add Score'));
 await until(() => document.querySelector('form'), 'score form opens');
@@ -217,7 +242,7 @@ check('shell.css picker option rule sets body font size',
 check('shell.css picker option rule sets ink colour',
   ruleFor('.sk-ref-picker-option').includes('color: var(--color-text)'));
 
-tab('pupils');
+await tab('pupils');
 await until(() => btnByText('Add Pupil'), 'pupils view renders');
 click(btnByText('Add Pupil'));
 await until(() => document.querySelector('form'), 'pupil form opens');

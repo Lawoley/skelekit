@@ -68,8 +68,9 @@ await until(() => view.querySelector('.sk-profile-form'), 'setup form on fresh b
 
 await until(() => view.querySelector('.sk-home'), 'home after skip');
 report('skipping the setup lands on Home', true);
-report('the Home identity falls back to the app name',
-  view.querySelector('.sk-home-identity').textContent === 'ClassRegister');
+report('with no profile set, the Home heading is "Home" and the setup prompt is offered',
+  view.querySelector('.sk-home-identity').textContent === 'Home'
+  && !!view.querySelector('.sk-home-setup'));
 const stat = (label) => [...view.querySelectorAll('.sk-home-stat')]
   .find(t => t.querySelector('.sk-home-stat__label').textContent === label)
   .querySelector('.sk-home-stat__value').textContent;
