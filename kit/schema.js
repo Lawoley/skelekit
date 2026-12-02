@@ -337,7 +337,7 @@ const VALID_TYPES = new Set([
 const FIELD_KEYS = new Set(['name', 'type', 'required', 'values', 'target', 'min', 'max', 'default']);
 
 /** Allowed keys on an entity object. */
-const ENTITY_KEYS = new Set(['name', 'title', 'fields', 'computed', 'validation']);
+const ENTITY_KEYS = new Set(['name', 'title', 'fields', 'computed', 'validation', 'unique']);
 
 /**
  * Validate a parsed schema object.
@@ -399,10 +399,10 @@ export function validateSchema(schema) {
     }
 
     // --- entity must have at least one field ---
+    const seenFieldNames = new Set();
     if (!Array.isArray(entity.fields) || entity.fields.length === 0) {
       problems.push(`entity "${eName}" must have at least one field`);
     } else {
-      const seenFieldNames = new Set();
       for (const field of entity.fields) {
         if (!field || typeof field !== 'object') {
           problems.push(`entity "${eName}": a field entry is not an object`);
@@ -461,6 +461,29 @@ export function validateSchema(schema) {
             problems.push(
               `entity "${eName}", field "${fName}": ref target "${field.target}" is not a declared entity`
             );
+          }
+        }
+      }
+    }
+
+    // --- unique: list of field-name lists over this entity's fields ---
+    if (entity.unique !== undefined) {
+      if (!Array.isArray(entity.unique)) {
+        problems.push(`entity "${eName}": "unique" must be a list of field-name lists`);
+      } else {
+        const hasFields = Array.isArray(entity.fields) && entity.fields.length > 0;
+        for (const entry of entity.unique) {
+          if (!Array.isArray(entry) || entry.length === 0) {
+            problems.push(
+              `entity "${eName}": unique entry ${JSON.stringify(entry)} must be a non-empty list of field names`
+            );
+            continue;
+          }
+          if (!hasFields) continue;
+          for (const fieldName of entry) {
+            if (typeof fieldName !== 'string' || !seenFieldNames.has(fieldName)) {
+              problems.push(`entity "${eName}": unique entry names undeclared field "${fieldName}"`);
+            }
           }
         }
       }

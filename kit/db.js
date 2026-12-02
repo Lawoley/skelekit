@@ -209,6 +209,29 @@ async function checkRefsExist(fields, record, tables) {
   return failures;
 }
 
+/**
+ * Uniqueness: each set in the entity's `unique` list is a list of field names
+ * whose combined values must not repeat across rows. Sets with a missing,
+ * null or '' value in the candidate are skipped. Returns failure strings.
+ */
+async function checkUnique(uniqueSets, entityName, candidate, table, excludeId) {
+  const failures = [];
+  if (!Array.isArray(uniqueSets) || uniqueSets.length === 0) return failures;
+  const rows = await table.toArray();
+  for (const set of uniqueSets) {
+    if (!Array.isArray(set) || set.length === 0) continue;
+    const missing = set.some(f => candidate[f] === undefined || candidate[f] === null || candidate[f] === '');
+    if (missing) continue;
+    const clash = rows.some(row =>
+      row.id !== excludeId && set.every(f => String(row[f]) === String(candidate[f])));
+    if (clash) {
+      const pairs = set.map(f => `${f} = ${candidate[f]}`).join(', ');
+      failures.push(`"${entityName}" must be unique on (${set.join(', ')}): a record with ${pairs} already exists`);
+    }
+  }
+  return failures;
+}
+
 // ---------------------------------------------------------------------------
 // Computed-field evaluator
 // ---------------------------------------------------------------------------
@@ -454,6 +477,7 @@ export function createDb(schema) {
     const fields = entity.fields || [];
     const validationRules = entity.validation || [];
     const computedDefs = entity.computed || [];
+    const uniqueSets = entity.unique || [];
     const table = db[entityName];
 
     // ---- withComputed -------------------------------------------------------
@@ -470,10 +494,11 @@ export function createDb(schema) {
     }
 
     // ---- add ----------------------------------------------------------------
-    async function add(record, _entityName = entityName, _fields = fields, _table = table, _validationRules = validationRules) {
+    async function add(record, _entityName = entityName, _fields = fields, _table = table, _validationRules = validationRules, _uniqueSets = uniqueSets) {
       const failures = validateRecord(_fields, record, false, _validationRules, null, computedDefs.map(c => c.name));
       // Ref existence (async stage), combined with the sync failures
       failures.push(...await checkRefsExist(_fields, record, tables));
+      failures.push(...await checkUnique(_uniqueSets, _entityName, record, _table, null));
       if (failures.length > 0) {
         return Promise.reject(failures);
       }
@@ -486,7 +511,7 @@ export function createDb(schema) {
     }
 
     // ---- update -------------------------------------------------------------
-    async function update(id, patch, _entityName = entityName, _fields = fields, _table = table, _validationRules = validationRules) {
+    async function update(id, patch, _entityName = entityName, _fields = fields, _table = table, _validationRules = validationRules, _uniqueSets = uniqueSets) {
       // Fetch the existing record so entity-level conditional rules can merge fields
       const existing = await _table.get(id) ?? null;
       // Updating a record that does not exist is rejected outright
@@ -496,6 +521,7 @@ export function createDb(schema) {
       const failures = validateRecord(_fields, patch, true, _validationRules, existing, computedDefs.map(c => c.name));
       // Ref existence (async stage), combined with the sync failures
       failures.push(...await checkRefsExist(_fields, patch, tables));
+      failures.push(...await checkUnique(_uniqueSets, _entityName, { ...existing, ...patch }, _table, id));
       if (failures.length > 0) {
         return Promise.reject(failures);
       }
@@ -550,8 +576,8 @@ export function createDb(schema) {
 
     // Bind the entity-specific closures
     accessor[entityName] = {
-      add:          (record)        => add(record, entityName, fields, table, validationRules),
-      update:       (id, patch)     => update(id, patch, entityName, fields, table, validationRules),
+      add:          (record)        => add(record, entityName, fields, table, validationRules, uniqueSets),
+      update:       (id, patch)     => update(id, patch, entityName, fields, table, validationRules, uniqueSets),
       remove:       (id)            => remove(id, table, entityName),
       get:          (id)            => get(id, table),
       list:         (filter)        => list(filter, table),

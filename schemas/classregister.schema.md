@@ -43,6 +43,8 @@ entities:
       - { name: pupil, type: ref, target: Pupil, required: true }
       - { name: date, type: date, required: true, default: today }
       - { name: status, type: enum, values: [present, absent], required: true }
+    unique:
+      - [pupil, date]
 
   - name: Score
     title: Score

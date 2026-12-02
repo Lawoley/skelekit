@@ -238,6 +238,62 @@ await section('Case 26', async () => {
     `subjectAverage=${enriched.subjectAverage}`);
 });
 
+// 11. Phase 9 — uniqueness
+await section('Phase 9', async () => {
+  const uma = await cr.Pupil.add({ fullName: 'Unique Uma' });
+  const uche = await cr.Pupil.add({ fullName: 'Unique Uche' });
+  const d3 = daysAgo(3), d2 = daysAgo(2), d1 = daysAgo(1);
+
+  let id3 = null;
+  let r = await rejection((async () => { id3 = await cr.Attendance.add({ pupil: uma, date: d3, status: 'present' }); })());
+  report('Phase 9 first Attendance (Uma, d-3) resolves', r === null, JSON.stringify(r));
+
+  r = await rejection(cr.Attendance.add({ pupil: uma, date: d3, status: 'absent' }));
+  report('Phase 9 duplicate (pupil, date) rejected naming Attendance, pupil, date', isMessages(r, 'Attendance', 'pupil', 'date'), JSON.stringify(r));
+
+  const rows = (await cr.Attendance.list()).filter(a => a.pupil === uma && a.date === d3);
+  report('Phase 9 exactly one Attendance row for Uma on d-3', rows.length === 1, `rows=${rows.length}`);
+
+  let id2 = null;
+  r = await rejection((async () => { id2 = await cr.Attendance.add({ pupil: uma, date: d2, status: 'present' }); })());
+  report('Phase 9 same pupil, different date resolves', r === null, JSON.stringify(r));
+
+  r = await rejection(cr.Attendance.add({ pupil: uche, date: d3, status: 'absent' }));
+  report('Phase 9 different pupil, same date resolves', r === null, JSON.stringify(r));
+
+  r = await rejection(cr.Attendance.update(id2, { date: d3 }));
+  report('Phase 9 update colliding with another row rejected', r !== null, 'resolved');
+
+  r = await rejection(cr.Attendance.update(id3, { status: 'absent' }));
+  const got = await cr.Attendance.get(id3);
+  report('Phase 9 row updating itself is not a collision', r === null && got && got.status === 'absent',
+    `rejection=${JSON.stringify(r)} status=${got && got.status}`);
+
+  const petra = await cr.Pupil.add({ fullName: 'Percent Petra' });
+  await cr.Attendance.add({ pupil: petra, date: d1, status: 'present' });
+  r = await rejection(cr.Attendance.add({ pupil: petra, date: d1, status: 'absent' }));
+  report('Phase 9 Petra duplicate day rejected', r !== null, 'resolved');
+  const pe = await cr.Pupil.withComputed(await cr.Pupil.get(petra));
+  report('Phase 9 Petra attendancePercent === 100', pe.attendancePercent === 100, `attendancePercent=${pe.attendancePercent}`);
+
+  const wrap = body => '# t\n\n```yaml\n' + body + '```\n';
+  const strs = p => Array.isArray(p) ? p.map(x => typeof x === 'string' ? x : JSON.stringify(x)) : [];
+  const attempt = md => { try { return validateSchema(parseSchema(md)); } catch (e) { return [`THROWN: ${e && e.message}`]; } };
+  const base = 'app: x\nentities:\n  - name: E1\n    fields:\n      - { name: f, type: text }\n      - { name: g, type: text }\n';
+
+  let p = strs(attempt(wrap(base + '    unique:\n      - [f, g]\n')));
+  report('Phase 9 schema: valid unique declaration has zero problems', p.length === 0, JSON.stringify(p));
+
+  p = strs(attempt(wrap(base + '    unique: [[f, nope]]\n')));
+  report("Phase 9 schema: unknown field 'nope' in unique reported", p.some(s => s.includes('nope')), JSON.stringify(p));
+
+  for (const [label, line] of [['[f]', '    unique: [f]\n'], ['[[]]', '    unique: [[]]\n'], ['pupil', '    unique: pupil\n']]) {
+    p = strs(attempt(wrap(base + line)));
+    report(`Phase 9 schema: malformed unique ${label} reported as unique problem, not unknown key`,
+      p.some(s => s.includes('unique')) && !p.some(s => s.includes('unknown key')), JSON.stringify(p));
+  }
+});
+
 console.log(`\n${failed === 0 ? 'PASS' : 'FAIL'}: ${passed} passed, ${failed} failed`);
 // eslint-disable-next-line no-undef
 process.exit(failed === 0 ? 0 : 1);

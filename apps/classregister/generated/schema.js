@@ -86,6 +86,12 @@ export const schema = {
           ],
           "required": true
         }
+      ],
+      "unique": [
+        [
+          "pupil",
+          "date"
+        ]
       ]
     },
     {
