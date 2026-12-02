@@ -9,9 +9,40 @@
 import { db } from './generated/db.js';
 import { formFor, listFor } from './generated/forms.js';
 import { schema } from './generated/schema.js';
+import { createBackup, checkBackupPayload } from '../../kit/backup.js';
 import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFormatDate } from '../../kit/reports.js';
 
-const BUILD = 'Build 21 · 2 Dec 2026';
+
+// Ask the browser to keep this phone's data after the first successful save.
+(function requestPersistOnFirstSave() {
+  try {
+    let asked = false;
+    const askOnce = () => {
+      if (asked) return;
+      asked = true;
+      try {
+        if (navigator.storage && navigator.storage.persist) {
+          Promise.resolve(navigator.storage.persist()).catch(() => {});
+        }
+      } catch (e) { /* never break the app */ }
+    };
+    for (const entity of schema.entities) {
+      const accessor = db[entity.name];
+      if (!accessor) continue;
+      for (const method of ['add', 'update']) {
+        const original = accessor[method];
+        if (typeof original !== 'function') continue;
+        accessor[method] = async (...args) => {
+          const result = await original.apply(accessor, args);
+          askOnce();
+          return result;
+        };
+      }
+    }
+  } catch (e) { /* never break the app */ }
+})();
+
+const BUILD = 'Build 22 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -26,6 +57,8 @@ function formatMoney(value) {
   if (value === undefined || value === null) return '—';
   return '₦' + Number(value).toLocaleString('en-NG');
 }
+
+const looseNum = (s) => { const c = String(s ?? '').replace(/[,\s]/g, ''); return c === '' ? NaN : Number(c); };
 
 function todayISO() {
   return new Date().toISOString().slice(0, 10);
@@ -244,6 +277,17 @@ async function renderCustomerDetailView(customerId) {
   const editCustomerBtn = el('button', 'btn', 'Edit customer');
   const deleteCustomerBtn = el('button', 'btn btn-danger', 'Delete customer');
   btnRow.append(addEntriesBtn, addEntryBtn, statementBtn, editCustomerBtn, deleteCustomerBtn);
+  if ((Number(enriched.balance) || 0) > 0) {
+    let digits = String(customer.phone || '').replace(/\D/g, '');
+    if (digits.startsWith('0')) digits = '234' + digits.slice(1);
+    const firstName = String(customer.fullName || '').trim().split(/\s+/)[0] || '';
+    const message = `Good day ${firstName}, this is a reminder that your balance is ${formatMoney(enriched.balance)} for goods taken on credit. Thank you.`;
+    const remind = el('a', 'btn sk-whatsapp-remind', 'Remind on WhatsApp');
+    remind.target = '_blank';
+    remind.rel = 'noopener';
+    remind.href = `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+    btnRow.appendChild(remind);
+  }
   viewEl.appendChild(btnRow);
 
   // --- Entry form (pre-set to this customer) ---
@@ -251,7 +295,7 @@ async function renderCustomerDetailView(customerId) {
   addEntryBtn.addEventListener('click', () => {
     if (batchForm) { batchForm.remove(); batchForm = null; }
     if (entryForm) { entryForm.remove(); entryForm = null; return; }
-    entryForm = makeEntryForm({ customer: customerId });
+    entryForm = makeEntryForm({ customerId });
     btnRow.after(entryForm);
     if (entryForm.scrollIntoView) entryForm.scrollIntoView({ block: 'nearest' });
   });
@@ -512,7 +556,7 @@ function makeEntryForm({ record = null, customerId = null } = {}) {
   }
 
   const form = formFor('Entry', {
-    record: record || preset,
+    ...(record ? { record } : { defaults: preset }),
     onSaved: () => navigate('entries', { customerId: record ? record.customer : customerId }),
     onCancel: () => form.remove(),
   });
@@ -544,8 +588,8 @@ function makeEntryForm({ record = null, customerId = null } = {}) {
     const q = qtyInput.value.trim();
     const p = priceInput.value.trim();
     if (q === '' || p === '') return;
-    const qn = Number(q);
-    const pn = Number(p);
+    const qn = looseNum(q);
+    const pn = looseNum(p);
     if (Number.isNaN(qn) || Number.isNaN(pn)) return;
     amountInput.value = String(Math.round(qn * pn * 100) / 100);
   }
@@ -637,9 +681,28 @@ function makeBatchEntryForm({ customerId, customerName, onCancel }) {
 
     root.append(itemInput, qtyInput, priceInput, totalEl, removeBtn);
 
-    const row = { root, itemInput, qtyInput, priceInput, totalEl };
+    const errorEl = el('div', 'sk-batch-row-error');
+    errorEl.style.cssText = 'color:#c0392b;font-size:0.8em;padding:2px 2px 0;display:none;';
+
+    const row = { root, itemInput, qtyInput, priceInput, totalEl, errorEl };
     rows.push(row);
-    rowsHolder.appendChild(root);
+    const rowWrap = el('div');
+    rowWrap.style.cssText = 'border-bottom:1px solid #eee;';
+    root.style.borderBottom = 'none';
+    rowWrap.append(root, errorEl);
+    row.wrap = rowWrap;
+    rowsHolder.appendChild(rowWrap);
+
+    const setRowError = (msg) => {
+      errorEl.textContent = msg || '';
+      errorEl.style.display = msg ? '' : 'none';
+    };
+    const onBlur = () => setRowError(checkRow(row));
+    const onInput = () => { if (errorEl.textContent && !checkRow(row)) setRowError(null); };
+    for (const inp of [itemInput, qtyInput, priceInput]) {
+      inp.addEventListener('blur', onBlur);
+      inp.addEventListener('input', onInput);
+    }
 
     itemInput.addEventListener('input', updateSummary);
     qtyInput.addEventListener('input', updateSummary);
@@ -647,7 +710,7 @@ function makeBatchEntryForm({ customerId, customerName, onCancel }) {
     removeBtn.addEventListener('click', () => {
       const i = rows.indexOf(row);
       if (i !== -1) rows.splice(i, 1);
-      root.remove();
+      rowWrap.remove();
       updateSummary();
     });
     return row;
@@ -698,18 +761,41 @@ function makeBatchEntryForm({ customerId, customerName, onCancel }) {
     rows.forEach((row) => {
       const q = row.qtyInput.value.trim();
       const p = row.priceInput.value.trim();
-      const line = (q !== '' && p !== '' && !Number.isNaN(Number(q)) && !Number.isNaN(Number(p))) ? Number(q) * Number(p) : 0;
+      const line = (q !== '' && p !== '' && !Number.isNaN(looseNum(q)) && !Number.isNaN(looseNum(p))) ? looseNum(q) * looseNum(p) : 0;
       row.totalEl.textContent = formatMoney(line);
       goods += line;
     });
     const paidRaw = paidInput.value.trim();
-    const paid = paidRaw === '' ? 0 : Number(paidRaw);
+    const paid = paidRaw === '' ? 0 : looseNum(paidRaw);
     const paidShown = Number.isNaN(paid) ? 0 : paid;
     goodsEl.textContent = formatMoney(goods);
     paidEl.textContent = formatMoney(paidShown);
     addedEl.textContent = formatMoney(goods - paidShown);
   }
   updateSummary();
+
+  /** All problem messages for one row (empty array when it passes). */
+  function rowProblemsFor(row, n) {
+    const out = [];
+    const item = row.itemInput.value.trim();
+    const qtyRaw = row.qtyInput.value.trim();
+    const priceRaw = row.priceInput.value.trim();
+    const qty = looseNum(qtyRaw);
+    const price = looseNum(priceRaw);
+    let ok = true;
+    if (!item) { out.push('Row ' + n + ': give the item a name.'); ok = false; }
+    if (qtyRaw === '' || !Number.isInteger(qty) || qty <= 0) { out.push('Row ' + n + ': Quantity must be a whole number above 0.'); ok = false; }
+    if (priceRaw === '' || Number.isNaN(price) || price < 0) { out.push('Row ' + n + ': Unit Price must be a number, 0 or more.'); ok = false; }
+    if (ok && qty * price < 1) out.push('Row ' + n + ': the total for this row must be at least ₦1.');
+    return out;
+  }
+
+  /** One row's check: its first message, or null. Empty rows pass. */
+  function checkRow(row) {
+    if (!row.itemInput.value.trim() && !row.qtyInput.value.trim() && !row.priceInput.value.trim()) return null;
+    const list = rowProblemsFor(row, rows.indexOf(row) + 1);
+    return list.length ? list.join(' ') : null;
+  }
 
   function showErrors(problems) {
     errorBox.innerHTML = '';
@@ -728,20 +814,14 @@ function makeBatchEntryForm({ customerId, customerName, onCancel }) {
       const qtyRaw = row.qtyInput.value.trim();
       const priceRaw = row.priceInput.value.trim();
       if (!item && !qtyRaw && !priceRaw) return; // completely empty row: ignored
-      const qty = Number(qtyRaw);
-      const price = Number(priceRaw);
-      let ok = true;
-      if (!item) { problems.push('Row ' + n + ': give the item a name.'); ok = false; }
-      if (qtyRaw === '' || !Number.isInteger(qty) || qty <= 0) { problems.push('Row ' + n + ': Quantity must be a whole number above 0.'); ok = false; }
-      if (priceRaw === '' || Number.isNaN(price) || price < 0) { problems.push('Row ' + n + ': Unit Price must be a number, 0 or more.'); ok = false; }
-      if (ok) {
-        const amount = qty * price;
-        if (amount < 1) { problems.push('Row ' + n + ': the total for this row must be at least ₦1.'); return; }
-        completed.push({ item, quantity: qty, unitPrice: price, amount });
-      }
+      const rowProblems = rowProblemsFor(row, n);
+      if (rowProblems.length) { problems.push(...rowProblems); return; }
+      const qty = looseNum(qtyRaw);
+      const price = looseNum(priceRaw);
+      completed.push({ item, quantity: qty, unitPrice: price, amount: qty * price });
     });
     const paidRaw = paidInput.value.trim();
-    const paid = paidRaw === '' ? 0 : Number(paidRaw);
+    const paid = paidRaw === '' ? 0 : looseNum(paidRaw);
     if (Number.isNaN(paid) || paid < 0) problems.push('Paid Now must be a number, 0 or more.');
     if (problems.length === 0 && completed.length === 0 && !(paid > 0)) problems.push('Add at least one item, or a payment, before saving.');
     if (problems.length) { showErrors(problems); return; }
@@ -1040,6 +1120,72 @@ async function renderReportsView() {
   viewEl.appendChild(dailyBtn);
   viewEl.appendChild(pickerRow);
   viewEl.appendChild(holder);
+  appendBackupSection(viewEl);
+}
+
+const backup = createBackup(db, schema, 'gbesebook');
+
+function appendBackupSection(parent) {
+  const section = el('div', 'sk-backup');
+  section.style.cssText = 'margin-top:28px;';
+  const h = el('h2', null, 'Backup');
+  const p = el('p', null, 'Your records live on this phone. Download a backup file to keep them safe.');
+  const dl = el('button', 'btn sk-backup-download', 'Download Backup');
+  dl.type = 'button';
+  const label = el('label', null, 'Restore Backup');
+  label.style.cssText = 'display:block;margin-top:16px;font-weight:600;';
+  const file = el('input', 'sk-backup-file');
+  file.type = 'file';
+  file.accept = 'application/json,.json';
+  file.style.cssText = 'display:block;margin-top:6px;';
+  label.appendChild(file);
+  section.append(h, p, dl, label);
+  parent.appendChild(section);
+
+  dl.addEventListener('click', async () => {
+    const payload = await backup.exportData();
+    try {
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'gbesebook-backup.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ } }, 1000);
+    } catch (e) { /* download unsupported here */ }
+  });
+
+  file.addEventListener('change', async () => {
+    const chosen = file.files && file.files[0];
+    if (!chosen) return;
+    let payload;
+    try {
+      payload = JSON.parse(await chosen.text());
+    } catch (e) {
+      window.alert('That file could not be read as a backup.');
+      return;
+    }
+    try {
+      checkBackupPayload(payload);
+    } catch (e) {
+      window.alert('That backup could not be restored. Your records were not changed.');
+      file.value = '';
+      return;
+    }
+    if (!window.confirm('Restoring a backup will replace all the records currently in this app. Continue?')) {
+      file.value = '';
+      return;
+    }
+    try {
+      await backup.importData(payload);
+    } catch (e) {
+      window.alert('That backup could not be restored. Your records may be incomplete; try restoring again.');
+      return;
+    }
+    navigate('customers');
+  });
 }
 
 // ---------------------------------------------------------------------------

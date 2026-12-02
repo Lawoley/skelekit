@@ -580,3 +580,11 @@ Joseph, using the apps himself: "Customer entry should be sorted in some order. 
 - The teacher then corrects the few absent pupils with the per-pupil buttons, unchanged.
 - Basis: the register research (every register tool opens with mark-all-present, then the teacher corrects the exceptions; pupil-by-pupil marking is about 10x slower).
 - Tested in `apps/classregister/tests/mark-all-present.js`.
+
+## Phase 22 addendum
+
+- **WhatsApp reminder (GbeseBook customer page).** A "Remind on WhatsApp" link opens a `wa.me` URL. Nigerian numbers are normalised (a leading 0 becomes 234, spaces, plus signs and punctuation are removed, numbers already starting 234 are kept). The message is pre-filled with the customer's first name and the computed balance: "Good day Adaeze, this is a reminder that your balance is ₦5,000 for goods taken on credit. Thank you." The link is hidden when the balance is zero. Tested in `apps/gbesebook/tests/whatsapp-reminder.js`.
+- **Backup in both apps.** `kit/backup.js` exports all records as one JSON file and restores from it. A restore replaces the current records after a plain confirm. Ids and computed values (GbeseBook balance, ClassRegister attendance percent) survive a round trip. A restore refreshes `createdAt` and `updatedAt` timestamps, so those two fields are not preserved. Controls: Reports tab in GbeseBook, Summary tab in ClassRegister. Tested in `apps/gbesebook/tests/backup-roundtrip.js` and `apps/classregister/tests/backup-roundtrip.js`.
+- **Persistent storage.** `navigator.storage.persist()` is requested once, after the first successful save in each app.
+- **Forgiving number parsing in forms.** Commas and spaces are stripped, so "5,000" is read as 5000. The data layer is unchanged and still strict.
+- **On-blur inline validation** in kit forms and in the batch form, tested in `apps/gbesebook/tests/form-polish.js`. Reasoning: the owner has ruled there will be no asterisk and no "(optional)" markers. The form research objects that a rule taught only by a post-submit refusal is a rule taught too late. So the rule is now taught at the field, the moment the user leaves it, in the same plain words as the submit-time message, and it clears as they fix it.

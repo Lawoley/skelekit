@@ -1,0 +1,175 @@
+/**
+ * apps/gbesebook/tests/form-polish.js
+ *
+ * On-blur inline validation (kit form + batch form) and forgiving number
+ * entry (commas stripped) in both forms.
+ *
+ * Run: node apps/gbesebook/tests/form-polish.js
+ */
+
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+let JSDOM;
+try {
+  ({ JSDOM } = await import('jsdom'));
+} catch (_) {
+  console.error('This test needs jsdom: npm i -D jsdom');
+  process.exit(2);
+}
+try {
+  await import('fake-indexeddb/auto');
+} catch (_) {
+  console.error('This test needs fake-indexeddb: npm i -D fake-indexeddb');
+  process.exit(2);
+}
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const appDir = path.join(here, '..');
+let html = readFileSync(path.join(appDir, 'index.html'), 'utf8');
+html = html.replace(/<script[^>]*src="app\.js"[^>]*><\/script>/, '');
+
+const dom = new JSDOM(html, { url: 'https://localhost/apps/gbesebook/' });
+const { window } = dom;
+
+function setGlobal(name, value) {
+  try {
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+  } catch (_) {
+    globalThis[name] = value;
+  }
+}
+setGlobal('window', window);
+setGlobal('document', window.document);
+setGlobal('navigator', window.navigator);
+setGlobal('localStorage', window.localStorage);
+setGlobal('Option', window.Option);
+setGlobal('Node', window.Node);
+setGlobal('HTMLElement', window.HTMLElement);
+setGlobal('Event', window.Event);
+setGlobal('MouseEvent', window.MouseEvent);
+for (const k of ['indexedDB', 'IDBDatabase', 'IDBKeyRange', 'IDBObjectStore',
+  'IDBTransaction', 'IDBCursor', 'IDBIndex', 'IDBFactory', 'IDBRequest']) {
+  if (globalThis[k] !== undefined && window[k] === undefined) {
+    try { window[k] = globalThis[k]; } catch (_) { /* read-only is fine */ }
+  }
+}
+window.HTMLElement.prototype.scrollIntoView = () => {};
+window.print = () => {};
+window.confirm = () => true;
+window.alert = () => {};
+setGlobal('confirm', window.confirm);
+setGlobal('alert', window.alert);
+
+const document = window.document;
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+let assertions = 0;
+let failures = 0;
+function check(name, cond) {
+  assertions++;
+  if (!cond) { failures++; console.log('  FAIL:', name); }
+}
+
+async function until(fn, what, timeout = 8000) {
+  const t0 = Date.now();
+  for (;;) {
+    let ok = false;
+    try { ok = fn(); } catch (_) { ok = false; }
+    if (ok) return;
+    if (Date.now() - t0 > timeout) throw new Error('timeout waiting for: ' + what);
+    await new Promise(r => setTimeout(r, 25));
+  }
+}
+
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+function btnByText(text, root = document) {
+  return $$('button', root).find(b => b.textContent.trim() === text);
+}
+function click(elm) {
+  elm.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
+}
+function type(input, value) {
+  input.value = value;
+  input.dispatchEvent(new window.Event('input', { bubbles: true }));
+}
+function tab(view) {
+  click(document.querySelector(`.tabbar__btn[data-view="${view}"]`));
+}
+const rowTitles = () => $$('.sk-list-row .sk-row-title').map(t => t.textContent.trim());
+
+const { db } = await import('../generated/db.js');
+const custId = await db.Customer.add({ fullName: 'Form Tester', phone: '0803 000 1111' });
+await import('../app.js');
+await until(() => rowTitles().length === 1, 'customers list renders');
+
+// --- Blur validation (kit form)
+click(btnByText('Add customer'));
+await until(() => document.querySelector('#view form'), 'add customer form');
+{
+  const form = document.querySelector('#view form');
+  type(form.querySelector('[data-field="fullName"] input'), 'Test Person');
+  const wrap = form.querySelector('[data-field="phone"]');
+  const phone = wrap.querySelector('input');
+  phone.dispatchEvent(new window.Event('blur'));
+  const err = wrap.querySelector('.sk-field-error');
+  check('blur on empty phone shows an error before submit', !!err);
+  check('error text is "Phone" is required', !!err && err.textContent.trim() === '"Phone" is required');
+  type(phone, '0803 111 2222');
+  check('typing a valid phone clears the error', !wrap.querySelector('.sk-field-error'));
+}
+
+// --- Forgiving numbers (kit entry form)
+async function openDetail() {
+  tab('customers');
+  await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Form Tester')), 'row');
+  click($$('.sk-list-row').find(r => r.textContent.includes('Form Tester')).querySelector('div'));
+  await until(() => btnByText('Add Entries'), 'detail');
+}
+await openDetail();
+click(btnByText('Add entry'));
+await until(() => document.querySelector('#view form [data-field="amount"]'), 'entry form');
+{
+  const form = document.querySelector('#view form');
+  await until(() => form.querySelector('[data-field="customer"] select').options.length > 1, 'customer options');
+  const custSel = form.querySelector('[data-field="customer"] select');
+  check('Customer select is preset to the customer from their page', String(custSel.value) === String(custId));
+  const kind = form.querySelector('[data-field="kind"] select');
+  kind.value = 'credit';
+  kind.dispatchEvent(new window.Event('change', { bubbles: true }));
+  const item = form.querySelector('[data-field="item"] input');
+  if (item) type(item, 'Rice');
+  type(form.querySelector('[data-field="amount"] input'), '5,000');
+  form.querySelector('button[type="submit"]').click();
+  for (let i = 0; i < 200 && (await db.Entry.list()).length < 1; i++) await new Promise(r => setTimeout(r, 25));
+  const rows = await db.Entry.list();
+  check('stored amount is the number 5000', rows[0].amount === 5000 && typeof rows[0].amount === 'number');
+}
+
+// --- Batch form
+await openDetail();
+click(btnByText('Add Entries'));
+await until(() => document.querySelector('.sk-batch-row-error'), 'batch form');
+{
+  const row = document.querySelector('.sk-batch-rows > div');
+  const [item, qty, price] = $$('input', row);
+  type(item, 'Rice');
+  type(qty, '2');
+  type(price, '2,500');
+  check('line total shows 5,000', row.textContent.includes('5,000'));
+  type(qty, '0');
+  qty.dispatchEvent(new window.Event('blur'));
+  const errEl = row.querySelector('.sk-batch-row-error');
+  check('blur with quantity 0 shows the row error',
+    errEl.textContent.includes('Quantity must be a whole number above 0'));
+  type(qty, '2');
+  check('typing a valid quantity clears the row error', errEl.textContent === '');
+}
+
+console.log(`form-polish (gbesebook): ${assertions} assertions, ${failures} failed`);
+if (failures === 0) console.log('PASS');
+process.exit(failures === 0 ? 0 : 1);

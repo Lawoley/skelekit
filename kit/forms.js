@@ -94,6 +94,16 @@ function setFieldError(form, fieldName, message) {
   errEl.textContent = message;
 }
 
+/** Clear the error on a single field */
+function clearOneFieldError(form, fieldName) {
+  const wrapper = form.querySelector(`[data-field="${fieldName}"]`);
+  const el = wrapper && wrapper.querySelector('.sk-field-error');
+  if (el) el.remove();
+}
+
+/** Parse a number typed by a person: "5,000" and "5 000" read as 5000 */
+function parseLooseNumber(raw) { if (raw === null || raw === undefined) return NaN; const cleaned = String(raw).replace(/[,\s]/g, ''); if (cleaned === '') return NaN; return Number(cleaned); }
+
 /** Clear all field errors on a form */
 function clearFieldErrors(form) {
   form.querySelectorAll('.sk-field-error').forEach(el => el.remove());
@@ -145,12 +155,14 @@ export function createFormEngine(db) {
    * @param {string} entityName  — which entity to build the form for
    * @param {object} [options]
    * @param {object} [options.record]   — existing record to edit (omit for create)
+   * @param {object} [options.defaults] — initial field values for a create form
    * @param {function} [options.onSaved]   — called with the saved id after success
    * @param {function} [options.onCancel]  — called if the user cancels
    */
   function renderForm(schema, entityName, options = {}) {
-    const { record = null, onSaved = null, onCancel = null } = options;
+    const { record = null, defaults = null, onSaved = null, onCancel = null } = options;
     const isEdit = record != null;
+    const initialValues = record || defaults || null;
 
     // Build entity lookup
     const entityMap = {};
@@ -210,7 +222,7 @@ export function createFormEngine(db) {
           opt.textContent = v;
           control.appendChild(opt);
         }
-        if (isEdit && record[name] !== undefined) control.value = record[name];
+        if (initialValues && initialValues[name] !== undefined) control.value = initialValues[name];
       }
 
       // --- ref → <select> populated async ----------------------------------
@@ -241,8 +253,8 @@ export function createFormEngine(db) {
             opt.textContent = row[labelFieldName] || `#${row.id}`;
             control.appendChild(opt);
           }
-          if (isEdit && record[name] !== undefined) {
-            control.value = String(record[name]);
+          if (initialValues && initialValues[name] !== undefined) {
+            control.value = String(initialValues[name]);
           }
         }).catch(() => {
           control.innerHTML = '';
@@ -260,7 +272,7 @@ export function createFormEngine(db) {
         control = document.createElement('input');
         control.type = 'checkbox';
         control.style.cssText = 'width:20px;height:20px;cursor:pointer;';
-        if (isEdit && record[name]) control.checked = Boolean(record[name]);
+        if (initialValues && initialValues[name]) control.checked = Boolean(initialValues[name]);
         checkWrap.appendChild(control);
         // label is already created; for boolean, attach the control differently
         label.style.cursor = 'pointer';
@@ -276,8 +288,8 @@ export function createFormEngine(db) {
         control = document.createElement('input');
         control.type = 'date';
         styleControl(control);
-        if (isEdit && record[name]) {
-          control.value = formatDate(record[name]);
+        if (initialValues && initialValues[name]) {
+          control.value = formatDate(initialValues[name]);
         } else if (!isEdit && field.default === 'today') {
           control.value = todayISO();
         }
@@ -291,7 +303,7 @@ export function createFormEngine(db) {
         styleControl(control);
         if (min !== undefined) control.dataset.min = min;
         if (max !== undefined) control.dataset.max = max;
-        if (isEdit && record[name] !== undefined) control.value = record[name];
+        if (initialValues && initialValues[name] !== undefined) control.value = initialValues[name];
       }
 
       // --- text / phone / fallback → text input ----------------------------
@@ -299,7 +311,7 @@ export function createFormEngine(db) {
         control = document.createElement('input');
         control.type = type === 'phone' ? 'tel' : 'text';
         styleControl(control);
-        if (isEdit && record[name] !== undefined) control.value = record[name];
+        if (initialValues && initialValues[name] !== undefined) control.value = initialValues[name];
       }
 
       label.htmlFor = `sk-${entityName}-${name}`;
@@ -334,6 +346,61 @@ export function createFormEngine(db) {
 
     form.appendChild(btnRow);
 
+    // ---- per-field value collection and validation -------------------------
+    function collectFieldValue(field) {
+      const { name, type } = field;
+      const control = controlMap[name];
+      if (!control) return undefined;
+      const raw = type === 'boolean' ? control.checked : control.value;
+      if (type === 'number' || type === 'money') {
+        if (raw === null || raw === undefined) return undefined;
+        if (String(raw).replace(/[,\s]/g, '') === '') return undefined;
+        return parseLooseNumber(raw);
+      }
+      if (type === 'ref') {
+        if (raw === '' || raw === null || raw === undefined) return undefined;
+        return Number(raw);
+      }
+      if (type === 'boolean') return raw;
+      if (raw === '') return undefined;
+      return raw;
+    }
+
+    function checkField(field, values) {
+      const { name, type, required, values: enumValues, min, max } = field;
+      const v = values[name];
+      const isEmpty = v === undefined || v === null || v === '';
+      if (required && isEmpty) return { field: name, message: `"${name}" is required` };
+      if (isEmpty) return null;
+      if (type === 'number' || type === 'money') {
+        const num = Number(v);
+        if (Number.isNaN(num)) return { field: name, message: `"${name}" must be a number` };
+        if (min !== undefined && num < Number(min)) return { field: name, message: `"${name}" must be at least ${min}` };
+        if (max !== undefined && num > Number(max)) return { field: name, message: `"${name}" must be at most ${max}` };
+      }
+      if (type === 'enum' && Array.isArray(enumValues) && !enumValues.includes(v)) {
+        return { field: name, message: `"${name}" must be one of: ${enumValues.join(', ')}` };
+      }
+      return null;
+    }
+
+    for (const field of fields) {
+      if (field.type === 'boolean') continue;
+      const control = controlMap[field.name];
+      if (!control) continue;
+      const run = () => checkField(field, { [field.name]: collectFieldValue(field) });
+      control.addEventListener('blur', () => {
+        const failure = run();
+        if (failure) setFieldError(form, field.name, displayMsg(failure.message));
+        else clearOneFieldError(form, field.name);
+      });
+      control.addEventListener('input', () => {
+        const wrapper = form.querySelector(`[data-field="${field.name}"]`);
+        if (!wrapper || !wrapper.querySelector('.sk-field-error')) return;
+        if (!run()) clearOneFieldError(form, field.name);
+      });
+    }
+
     // ---- submit handler ----------------------------------------------------
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -342,64 +409,15 @@ export function createFormEngine(db) {
       // Collect values
       const values = {};
       for (const field of fields) {
-        const { name, type } = field;
-        const control = controlMap[name];
-        if (!control) continue;
-
-        let raw;
-        if (type === 'boolean') {
-          raw = control.checked;
-        } else {
-          raw = control.value;
-        }
-
-        // Convert types
-        if (type === 'number' || type === 'money') {
-          if (raw === '' || raw === null || raw === undefined) {
-            // omit empty optional numeric fields
-            continue;
-          }
-          values[name] = Number(raw);
-        } else if (type === 'ref') {
-          if (raw === '' || raw === null || raw === undefined) continue;
-          values[name] = Number(raw);
-        } else if (type === 'boolean') {
-          values[name] = raw;
-        } else {
-          if (raw === '') continue; // omit empty optional fields
-          values[name] = raw;
-        }
+        const v = collectFieldValue(field);
+        if (v !== undefined) values[field.name] = v;
       }
 
       // Client-side field validation (mirrors data-layer rules for instant feedback)
       const fieldFailures = [];
       for (const field of fields) {
-        const { name, type, required, values: enumValues, min, max } = field;
-        const v = values[name];
-        const isEmpty = v === undefined || v === null || v === '';
-
-        if (required && isEmpty) {
-          fieldFailures.push({ field: name, message: `"${name}" is required` });
-          continue;
-        }
-        if (isEmpty) continue;
-
-        if ((type === 'number' || type === 'money')) {
-          const num = Number(v);
-          if (Number.isNaN(num)) {
-            fieldFailures.push({ field: name, message: `"${name}" must be a number` });
-          } else {
-            if (min !== undefined && num < Number(min)) {
-              fieldFailures.push({ field: name, message: `"${name}" must be at least ${min}` });
-            }
-            if (max !== undefined && num > Number(max)) {
-              fieldFailures.push({ field: name, message: `"${name}" must be at most ${max}` });
-            }
-          }
-        }
-        if (type === 'enum' && Array.isArray(enumValues) && !enumValues.includes(v)) {
-          fieldFailures.push({ field: name, message: `"${name}" must be one of: ${enumValues.join(', ')}` });
-        }
+        const failure = checkField(field, values);
+        if (failure) fieldFailures.push(failure);
       }
 
       // Entity-level conditional rules

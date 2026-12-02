@@ -1,0 +1,47 @@
+/**
+ * kit/backup.js — whole-database export and restore.
+ *
+ * export: createBackup(db, schema, appName) → { exportData, importData }
+ *         checkBackupPayload(payload) → throws if the shape is wrong
+ */
+
+const SHAPE_ERROR = 'That file is not a backup from this app.';
+
+function isPlainObject(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+export function checkBackupPayload(payload) {
+  if (!isPlainObject(payload) || !isPlainObject(payload.data)) {
+    throw new Error(SHAPE_ERROR);
+  }
+}
+
+export function createBackup(db, schema, appName) {
+  const names = schema.entities.map((e) => e.name);
+
+  async function exportData() {
+    const data = {};
+    for (const name of names) {
+      data[name] = await db[name].list();
+    }
+    return { app: appName, version: 1, exportedAt: new Date().toISOString(), data };
+  }
+
+  async function importData(payload) {
+    checkBackupPayload(payload);
+
+    // Wipe children before parents so referential-integrity guards allow removal.
+    for (const name of [...names].reverse()) {
+      const rows = await db[name].list();
+      for (const row of rows) await db[name].remove(row.id);
+    }
+    // Re-add in schema order so referenced records exist first.
+    for (const name of names) {
+      const rows = Array.isArray(payload.data[name]) ? payload.data[name] : [];
+      for (const row of rows) await db[name].add(row);
+    }
+  }
+
+  return { exportData, importData };
+}

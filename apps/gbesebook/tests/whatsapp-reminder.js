@@ -1,0 +1,144 @@
+/**
+ * apps/gbesebook/tests/whatsapp-reminder.js
+ *
+ * WhatsApp reminder link on the customer page: wa.me URL, Nigerian number
+ * normalisation, pre-filled message, hidden at zero balance.
+ *
+ * Run: node apps/gbesebook/tests/whatsapp-reminder.js
+ */
+
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+let JSDOM;
+try {
+  ({ JSDOM } = await import('jsdom'));
+} catch (_) {
+  console.error('This test needs jsdom: npm i -D jsdom');
+  process.exit(2);
+}
+try {
+  await import('fake-indexeddb/auto');
+} catch (_) {
+  console.error('This test needs fake-indexeddb: npm i -D fake-indexeddb');
+  process.exit(2);
+}
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const appDir = path.join(here, '..');
+let html = readFileSync(path.join(appDir, 'index.html'), 'utf8');
+html = html.replace(/<script[^>]*src="app\.js"[^>]*><\/script>/, '');
+
+const dom = new JSDOM(html, { url: 'https://localhost/apps/gbesebook/' });
+const { window } = dom;
+
+function setGlobal(name, value) {
+  try {
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+  } catch (_) {
+    globalThis[name] = value;
+  }
+}
+setGlobal('window', window);
+setGlobal('document', window.document);
+setGlobal('navigator', window.navigator);
+setGlobal('localStorage', window.localStorage);
+setGlobal('Option', window.Option);
+setGlobal('Node', window.Node);
+setGlobal('HTMLElement', window.HTMLElement);
+setGlobal('Event', window.Event);
+setGlobal('MouseEvent', window.MouseEvent);
+for (const k of ['indexedDB', 'IDBDatabase', 'IDBKeyRange', 'IDBObjectStore',
+  'IDBTransaction', 'IDBCursor', 'IDBIndex', 'IDBFactory', 'IDBRequest']) {
+  if (globalThis[k] !== undefined && window[k] === undefined) {
+    try { window[k] = globalThis[k]; } catch (_) { /* read-only is fine */ }
+  }
+}
+window.HTMLElement.prototype.scrollIntoView = () => {};
+window.print = () => {};
+window.confirm = () => true;
+window.alert = () => {};
+setGlobal('confirm', window.confirm);
+setGlobal('alert', window.alert);
+
+const document = window.document;
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+let assertions = 0;
+let failures = 0;
+function check(name, cond) {
+  assertions++;
+  if (!cond) { failures++; console.log('  FAIL:', name); }
+}
+
+async function until(fn, what, timeout = 8000) {
+  const t0 = Date.now();
+  for (;;) {
+    let ok = false;
+    try { ok = fn(); } catch (_) { ok = false; }
+    if (ok) return;
+    if (Date.now() - t0 > timeout) throw new Error('timeout waiting for: ' + what);
+    await new Promise(r => setTimeout(r, 25));
+  }
+}
+
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+function btnByText(text, root = document) {
+  return $$('button', root).find(b => b.textContent.trim() === text);
+}
+function click(elm) {
+  elm.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
+}
+function type(input, value) {
+  input.value = value;
+  input.dispatchEvent(new window.Event('input', { bubbles: true }));
+}
+function tab(view) {
+  click(document.querySelector(`.tabbar__btn[data-view="${view}"]`));
+}
+const rowTitles = () => $$('.sk-list-row .sk-row-title').map(t => t.textContent.trim());
+
+const { db } = await import('../generated/db.js');
+const seed = async (fullName, phone, amount) => {
+  const id = await db.Customer.add({ fullName, phone });
+  if (amount) await db.Entry.add({ customer: id, kind: 'credit', item: 'Goods', amount, date: '2026-12-01' });
+  return id;
+};
+await seed('Adaeze Obi', '0803 123 4567', 5000);
+await seed('Bola Ahmed', '+234 803 999 8888', 2000);
+await seed('Chidi Eze', '2347011112222', 3000);
+await seed('Dana Zero', '0805 000 0000', 0);
+await import('../app.js');
+await until(() => rowTitles().length === 4, 'customers list renders');
+
+async function openDetail(name) {
+  tab('customers');
+  await until(() => $$('.sk-list-row').some(r => r.textContent.includes(name)), 'row ' + name);
+  click($$('.sk-list-row').find(r => r.textContent.includes(name)).querySelector('div'));
+  await until(() => btnByText('Add Entries'), 'detail for ' + name);
+}
+
+await openDetail('Adaeze Obi');
+{
+  const a = document.querySelector('.sk-whatsapp-remind');
+  check('Adaeze has a WhatsApp reminder link', !!a && a.tagName === 'A');
+  const href = a ? a.getAttribute('href') : '';
+  check('href starts with wa.me/2348031234567?text=', href.startsWith('https://wa.me/2348031234567?text='));
+  check('message is the exact reminder with computed balance',
+    decodeURIComponent(href.split('?text=')[1] || '') ===
+    'Good day Adaeze, this is a reminder that your balance is ₦5,000 for goods taken on credit. Thank you.');
+}
+await openDetail('Bola Ahmed');
+check('+234 number normalised', (document.querySelector('.sk-whatsapp-remind')?.getAttribute('href') || '').includes('https://wa.me/2348039998888'));
+await openDetail('Chidi Eze');
+check('234-prefixed number kept', (document.querySelector('.sk-whatsapp-remind')?.getAttribute('href') || '').includes('https://wa.me/2347011112222'));
+await openDetail('Dana Zero');
+check('no reminder at zero balance', !document.querySelector('.sk-whatsapp-remind'));
+
+console.log(`whatsapp-reminder (gbesebook): ${assertions} assertions, ${failures} failed`);
+if (failures === 0) console.log('PASS');
+process.exit(failures === 0 ? 0 : 1);

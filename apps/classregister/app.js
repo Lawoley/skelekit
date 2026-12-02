@@ -10,9 +10,40 @@
 import { db } from './generated/db.js';
 import { formFor, listFor } from './generated/forms.js';
 import { schema } from './generated/schema.js';
+import { createBackup, checkBackupPayload } from '../../kit/backup.js';
 import { createReportEngine, formatDate } from '../../kit/reports.js';
 
-const BUILD = 'Build 21 · 2 Dec 2026';
+
+// Ask the browser to keep this phone's data after the first successful save.
+(function requestPersistOnFirstSave() {
+  try {
+    let asked = false;
+    const askOnce = () => {
+      if (asked) return;
+      asked = true;
+      try {
+        if (navigator.storage && navigator.storage.persist) {
+          Promise.resolve(navigator.storage.persist()).catch(() => {});
+        }
+      } catch (e) { /* never break the app */ }
+    };
+    for (const entity of schema.entities) {
+      const accessor = db[entity.name];
+      if (!accessor) continue;
+      for (const method of ['add', 'update']) {
+        const original = accessor[method];
+        if (typeof original !== 'function') continue;
+        accessor[method] = async (...args) => {
+          const result = await original.apply(accessor, args);
+          askOnce();
+          return result;
+        };
+      }
+    }
+  } catch (e) { /* never break the app */ }
+})();
+
+const BUILD = 'Build 22 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -706,6 +737,72 @@ async function renderSummaryView() {
 
   dateInput.addEventListener('change', loadAttendanceReport);
   await loadAttendanceReport();
+  appendBackupSection(viewEl);
+}
+
+const backup = createBackup(db, schema, 'classregister');
+
+function appendBackupSection(parent) {
+  const section = el('div', 'sk-backup');
+  section.style.cssText = 'margin-top:28px;';
+  const h = el('h2', null, 'Backup');
+  const p = el('p', null, 'Your records live on this phone. Download a backup file to keep them safe.');
+  const dl = el('button', 'btn sk-backup-download', 'Download Backup');
+  dl.type = 'button';
+  const label = el('label', null, 'Restore Backup');
+  label.style.cssText = 'display:block;margin-top:16px;font-weight:600;';
+  const file = el('input', 'sk-backup-file');
+  file.type = 'file';
+  file.accept = 'application/json,.json';
+  file.style.cssText = 'display:block;margin-top:6px;';
+  label.appendChild(file);
+  section.append(h, p, dl, label);
+  parent.appendChild(section);
+
+  dl.addEventListener('click', async () => {
+    const payload = await backup.exportData();
+    try {
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'classregister-backup.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ } }, 1000);
+    } catch (e) { /* download unsupported here */ }
+  });
+
+  file.addEventListener('change', async () => {
+    const chosen = file.files && file.files[0];
+    if (!chosen) return;
+    let payload;
+    try {
+      payload = JSON.parse(await chosen.text());
+    } catch (e) {
+      window.alert('That file could not be read as a backup.');
+      return;
+    }
+    try {
+      checkBackupPayload(payload);
+    } catch (e) {
+      window.alert('That backup could not be restored. Your records were not changed.');
+      file.value = '';
+      return;
+    }
+    if (!window.confirm('Restoring a backup will replace all the records currently in this app. Continue?')) {
+      file.value = '';
+      return;
+    }
+    try {
+      await backup.importData(payload);
+    } catch (e) {
+      window.alert('That backup could not be restored. Your records may be incomplete; try restoring again.');
+      return;
+    }
+    navigate('pupils');
+  });
 }
 
 // ---------------------------------------------------------------------------

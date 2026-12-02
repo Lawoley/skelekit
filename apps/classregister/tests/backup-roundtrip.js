@@ -1,0 +1,151 @@
+/**
+ * apps/classregister/tests/backup-roundtrip.js
+ *
+ * Backup export -> wipe -> restore keeps every record and computed value;
+ * the Summary tab offers download and restore controls.
+ *
+ * Run: node apps/classregister/tests/backup-roundtrip.js
+ */
+
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+let JSDOM;
+try {
+  ({ JSDOM } = await import('jsdom'));
+} catch (_) {
+  console.error('This test needs jsdom: npm i -D jsdom');
+  process.exit(2);
+}
+try {
+  await import('fake-indexeddb/auto');
+} catch (_) {
+  console.error('This test needs fake-indexeddb: npm i -D fake-indexeddb');
+  process.exit(2);
+}
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const appDir = path.join(here, '..');
+let html = readFileSync(path.join(appDir, 'index.html'), 'utf8');
+html = html.replace(/<script[^>]*src="app\.js"[^>]*><\/script>/, '');
+
+const dom = new JSDOM(html, { url: 'https://localhost/apps/classregister/' });
+const { window } = dom;
+
+function setGlobal(name, value) {
+  try {
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+  } catch (_) {
+    globalThis[name] = value;
+  }
+}
+setGlobal('window', window);
+setGlobal('document', window.document);
+setGlobal('navigator', window.navigator);
+setGlobal('localStorage', window.localStorage);
+setGlobal('Option', window.Option);
+setGlobal('Node', window.Node);
+setGlobal('HTMLElement', window.HTMLElement);
+setGlobal('Event', window.Event);
+setGlobal('MouseEvent', window.MouseEvent);
+for (const k of ['indexedDB', 'IDBDatabase', 'IDBKeyRange', 'IDBObjectStore',
+  'IDBTransaction', 'IDBCursor', 'IDBIndex', 'IDBFactory', 'IDBRequest']) {
+  if (globalThis[k] !== undefined && window[k] === undefined) {
+    try { window[k] = globalThis[k]; } catch (_) { /* read-only is fine */ }
+  }
+}
+window.HTMLElement.prototype.scrollIntoView = () => {};
+window.print = () => {};
+window.confirm = () => true;
+window.alert = () => {};
+setGlobal('confirm', window.confirm);
+setGlobal('alert', window.alert);
+
+const document = window.document;
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+let assertions = 0;
+let failures = 0;
+function check(name, cond) {
+  assertions++;
+  if (!cond) { failures++; console.log('  FAIL:', name); }
+}
+
+async function until(fn, what, timeout = 8000) {
+  const t0 = Date.now();
+  for (;;) {
+    let ok = false;
+    try { ok = fn(); } catch (_) { ok = false; }
+    if (ok) return;
+    if (Date.now() - t0 > timeout) throw new Error('timeout waiting for: ' + what);
+    await new Promise(r => setTimeout(r, 25));
+  }
+}
+
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+function btnByText(text, root = document) {
+  return $$('button', root).find(b => b.textContent.trim() === text);
+}
+function click(elm) {
+  elm.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
+}
+function type(input, value) {
+  input.value = value;
+  input.dispatchEvent(new window.Event('input', { bubbles: true }));
+}
+function tab(view) {
+  click(document.querySelector(`.tabbar__btn[data-view="${view}"]`));
+}
+const rowTitles = () => $$('.sk-list-row .sk-row-title').map(t => t.textContent.trim());
+
+const { db } = await import('../generated/db.js');
+const { createBackup } = await import('../../../kit/backup.js');
+const { schema } = await import('../generated/schema.js');
+const strip = (rows) => [...rows].sort((x, y) => x.id - y.id).map(({ createdAt, updatedAt, ...rest }) => rest);
+const snapshot = async () => {
+  const out = {};
+  for (const e of schema.entities) out[e.name] = strip(await db[e.name].list());
+  return out;
+};
+const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+const backup = createBackup(db, schema, 'classregister');
+
+const p1 = await db.Pupil.add({ fullName: 'Amina Yusuf', gender: 'female' });
+const p2 = await db.Pupil.add({ fullName: 'Biodun Ade', gender: 'male' });
+const s1 = await db.Subject.add({ name: 'Mathematics' });
+await db.Attendance.add({ pupil: p1, date: '2026-11-01', status: 'present' });
+await db.Attendance.add({ pupil: p1, date: '2026-11-02', status: 'absent' });
+await db.Score.add({ pupil: p1, subject: s1, assessment: 'Test 1', score: 80 });
+
+const before = await snapshot();
+const payload = await backup.exportData();
+check('export has all four entities', schema.entities.every(e => Array.isArray(payload.data[e.name])));
+check('export counts 2 pupils, 1 subject, 2 attendance, 1 score',
+  payload.data.Pupil.length === 2 && payload.data.Subject.length === 1
+  && payload.data.Attendance.length === 2 && payload.data.Score.length === 1);
+
+await backup.importData({ app: 'classregister', version: 1, data: { Pupil: [], Subject: [], Attendance: [], Score: [] } });
+let empty = true;
+for (const e of schema.entities) if ((await db[e.name].list()).length !== 0) empty = false;
+check('wipe empties every list', empty);
+
+await backup.importData(payload);
+check('restored snapshot deep-equals the original', same(before, await snapshot()));
+const pupil = (await db.Pupil.list()).find(p => p.id === p1);
+const enriched = await db.Pupil.withComputed(pupil);
+check('attendancePercent survives the round trip (50)', Number(enriched.attendancePercent) === 50);
+
+await import('../app.js');
+await until(() => rowTitles().length === 2, 'pupils list renders');
+tab('summary');
+await until(() => document.querySelector('.sk-backup-download'), 'backup section');
+check('Summary tab has a download button', !!document.querySelector('button.sk-backup-download'));
+check('Summary tab has a restore file input', !!document.querySelector('input.sk-backup-file'));
+
+console.log(`backup-roundtrip (classregister): ${assertions} assertions, ${failures} failed`);
+if (failures === 0) console.log('PASS');
+process.exit(failures === 0 ? 0 : 1);
