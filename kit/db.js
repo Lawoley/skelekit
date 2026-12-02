@@ -449,7 +449,23 @@ export function createDb(schema) {
     }
 
     // ---- remove -------------------------------------------------------------
-    async function remove(id, _table = table) {
+    async function remove(id, _table = table, _entityName = entityName) {
+      // Referential-integrity guard, driven entirely by the schema.
+      const failures = [];
+      for (const other of schema.entities) {
+        for (const f of other.fields || []) {
+          if (f.type !== 'ref' || f.target !== _entityName) continue;
+          const count = await db[other.name].where(f.name).equals(id).count();
+          if (count > 0) {
+            failures.push(
+              `Cannot delete ${_entityName} ${id}: it is referenced by ${count} ${other.name} record(s) via the field '${f.name}'. Delete those records first.`
+            );
+          }
+        }
+      }
+      if (failures.length > 0) {
+        return Promise.reject(failures);
+      }
       await _table.delete(id);
     }
 
@@ -477,7 +493,7 @@ export function createDb(schema) {
     accessor[entityName] = {
       add:          (record)        => add(record, entityName, fields, table, validationRules),
       update:       (id, patch)     => update(id, patch, entityName, fields, table, validationRules),
-      remove:       (id)            => remove(id, table),
+      remove:       (id)            => remove(id, table, entityName),
       get:          (id)            => get(id, table),
       list:         (filter)        => list(filter, table),
       withComputed: (record)        => withComputed(record, entityName, computedDefs),
