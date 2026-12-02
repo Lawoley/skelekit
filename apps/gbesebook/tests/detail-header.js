@@ -230,7 +230,7 @@ await until(() => $$('.sk-list-row').length > 0, 'entries list paints');
 click($$('.sk-list-row')[0].querySelector('div'));
 await until(() => document.querySelector('#view form'), 'entry edit form opens');
 check('opening an entry opens its edit form', true);
-const orderDangerBtn = btnByText('Delete Order') || btnByText('Delete Entry');
+const orderDangerBtn = btnByText('Delete Order') || btnByText('Delete Entry') || btnByText('Delete payment');
 check('the edit form’s Delete action is quiet red text, not a block',
   !!orderDangerBtn && orderDangerBtn.classList.contains('btn-text')
   && orderDangerBtn.classList.contains('btn-text-danger'));

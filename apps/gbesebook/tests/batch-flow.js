@@ -4,22 +4,27 @@
  * Phase 15 — batch entry flow.
  * Boots the REAL GbeseBook UI (apps/gbesebook/app.js) in jsdom over
  * fake-indexeddb and drives it with clicks and typing:
- *   - "Add Entries" on a customer: two item rows + an empty extra row +
- *     a part-payment save as 2 credit entries (amount = quantity ×
- *     unitPrice) + 1 payment entry, and the balance nets correctly.
+ *   - "Add Entries" on a customer: two item rows + an empty extra row
+ *     save as 2 credit entries (amount = quantity × unitPrice). Phase 36:
+ *     the invoice form writes goods only — the part-payment is then made
+ *     through Record Payment on the customer page, and the balance nets
+ *     correctly.
  *   - An incomplete row is refused with a row-named message and
  *     creates nothing; an empty save is refused too.
  *   - Phase 32: opening one of the saved lines opens the whole order in
- *     the same invoice form — every line and the part-payment
- *     pre-filled, the customer shown in a locked picker.
+ *     the same invoice form — every line pre-filled, the customer shown
+ *     in a locked picker. Phase 36: the part-payment is NOT in this
+ *     form — it edits through the payment form.
  *   - Phase 24: the Entries tab's add flow is the SAME batch form with the
- *     customer picked at the top — three items + part-payment, a
- *     payment-only advance, a row missing its price, and no-customer
+ *     customer picked at the top — three items (the payment made
+ *     separately through Record Payment), a payment-only advance
+ *     through Record Payment, a row missing its price, and no-customer
  *     refusal are all driven there.
- *   - Phase 25: one save is one order — the batch's entries share an
- *     orderId with orderNo 1, render as ONE grouped card headed
- *     "Order #1" with a Paid line and a goods total; a second save is
- *     Order #2 and is not merged; a payment-only save is its own order.
+ *   - Phase 25: one save is one order — the batch's credits share an
+ *     orderId with orderNo 1 and render as ONE grouped card headed
+ *     "Order #1" with a goods total; the payment from Record Payment
+ *     carries its own stamp (Order #2) and renders as its own card with
+ *     a Paid line; a payment-only save is its own order.
  *
  * Run in Node (from the repo root):
  *   node apps/gbesebook/tests/batch-flow.js
@@ -237,21 +242,34 @@ check('summary goods total is ₦210,000', summaryValue('Total for goods: ') ===
 click(btnByText('+ Add Item', batchForm));
 check('third (empty) row added', rowsHolder.children.length === 3);
 
-// Paid Now: 60,000
-const paidInput = $$('label', batchForm)
-  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now')
-  .querySelector('input');
-type(paidInput, '60000');
-check('summary paid now is ₦60,000', summaryValue('Paid Now: ') === '₦60,000');
-check('summary added to owed is ₦150,000', summaryValue("Added to What's Owed: ") === '₦150,000');
+// Phase 36: the invoice form holds no payment field — goods only.
+check('the batch form renders no payment field', !batchForm.textContent.includes('Paid Now'));
+check('the summary is the goods line alone',
+  summaryValue('Paid Now: ') === null && summaryValue("Added to What's Owed: ") === null);
 
 submitForm(batchForm);
-await until(() => !document.querySelector('#view form') && viewText().includes('Outstanding: ₦150,000')
+await until(() => !document.querySelector('#view form') && viewText().includes('Outstanding: ₦210,000')
   && viewText().includes('3 × Bags of Rice @ ₦50,000'),
-  'save returns to the detail view with the net balance');
-check('balance after batch save is ₦150,000', viewText().includes('Outstanding: ₦150,000'));
+  'save returns to the detail view with the goods balance');
+check('balance after batch save is ₦210,000 (goods only)', viewText().includes('Outstanding: ₦210,000'));
 check('detail list shows the quantity format',
   viewText().includes('3 × Bags of Rice @ ₦50,000'));
+const aEntries = await db.Entry.list({ customer: custId });
+check('the batch save wrote exactly 2 entries, both credit, no payment',
+  aEntries.length === 2 && aEntries.every(e => e.kind === 'credit'));
+
+// The ₦60,000 part-payment goes through its own door (Phase 36).
+click(btnByText('Record Payment'));
+await until(() => document.querySelector('#view form'), 'payment form opens');
+const aPayForm = document.querySelector('#view form');
+check('the payment form holds no item rows', !aPayForm.querySelector('.sk-batch-rows'));
+type($$('label', aPayForm)
+  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Amount')
+  .querySelector('input'), '60000');
+submitForm(aPayForm);
+await until(() => !document.querySelector('#view form') && viewText().includes('Outstanding: ₦150,000'),
+  'the part-payment lands on the detail view');
+check('balance after the part-payment is ₦150,000', viewText().includes('Outstanding: ₦150,000'));
 
 let entries = await db.Entry.list({ customer: custId });
 check('batch created exactly 3 entries', entries.length === 3);
@@ -329,11 +347,7 @@ async function pickCustomer(form, name) {
     .find(o => o.textContent.includes(name)));
   return picker;
 }
-function paidInputOf(form) {
-  return $$('label', form)
-    .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now')
-    .querySelector('input');
-}
+
 
 await tab('entries');
 await until(() => btnByText('Add Entries'), 'entries view renders');
@@ -354,32 +368,47 @@ type(gi[0], 'Beans'); type(gi[1], '3'); type(gi[2], '5000');
 click(btnByText('+ Add Item', gForm));
 gi = gRows.children[2].querySelectorAll('input');
 type(gi[0], 'Yam'); type(gi[1], '1'); type(gi[2], '8000');
-type(paidInputOf(gForm), '13000');
 check('global summary goods is ₦43,000', summaryValueIn(gForm, 'Total for goods: ') === '₦43,000');
-check('global summary added is ₦30,000', summaryValueIn(gForm, "Added to What's Owed: ") === '₦30,000');
+check('the global form renders no payment field or Added line (Phase 36)',
+  summaryValueIn(gForm, "Added to What's Owed: ") === null && !gForm.textContent.includes('Paid Now'));
 submitForm(gForm);
 await until(() => !document.querySelector('#view form') && viewText().includes('Bala Musa'),
   'save returns to the entries view showing Bala');
-const balaEntries = await db.Entry.list({ customer: balaId });
-check('global batch created exactly 4 entries for Bala', balaEntries.length === 4);
+const balaGoods = await db.Entry.list({ customer: balaId });
+check('the global save wrote exactly 3 entries for Bala, all credit, no payment',
+  balaGoods.length === 3 && balaGoods.every(e => e.kind === 'credit'));
 check('three credit entries carry the row amounts (20000, 15000, 8000)',
-  [20000, 15000, 8000].every(a => balaEntries.some(e => e.kind === 'credit' && e.amount === a)));
+  [20000, 15000, 8000].every(a => balaGoods.some(e => e.kind === 'credit' && e.amount === a)));
+// Bala's ₦13,000 payment goes through Record Payment (Phase 36).
+click(btnByText('Record Payment'));
+await until(() => document.querySelector('#view form'), 'global payment form opens');
+const bPayForm = document.querySelector('#view form');
+await pickCustomer(bPayForm, 'Bala Musa');
+type($$('label', bPayForm)
+  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Amount')
+  .querySelector('input'), '13000');
+submitForm(bPayForm);
+await until(() => !document.querySelector('#view form'), 'Bala payment form closes');
+const balaEntries = await db.Entry.list({ customer: balaId });
+check('Bala now holds 3 credits + 1 payment', balaEntries.length === 4);
 const balaPay = balaEntries.find(e => e.kind === 'payment');
 check('one payment entry of 13000', !!balaPay && balaPay.amount === 13000);
 const balaEnriched = await db.Customer.withComputed(await db.Customer.get(balaId));
 check('Bala balance nets to 30000', balaEnriched.balance === 30000);
 
 // ---------------------------------------------------------------------------
-// E — payment-only from the Entries tab: money paid ahead (Phase 24)
+// E — payment-only from the Entries tab: money paid ahead. Phase 36:
+// it goes through Record Payment — the invoice form cannot hold it
 // ---------------------------------------------------------------------------
 
-click(btnByText('Add Entries'));
-await until(() => document.querySelector('#view form'), 'global batch form reopens');
+click(btnByText('Record Payment'));
+await until(() => document.querySelector('#view form'), 'global payment form opens');
 const pForm = document.querySelector('#view form');
 await pickCustomer(pForm, 'Chidi Eze');
-type(paidInputOf(pForm), '1000000');
-check('payment-only summary third line reads Advance, not negative money',
-  summaryValueIn(pForm, 'Advance: ') === '₦1,000,000');
+check('the payment form holds no item rows', !pForm.querySelector('.sk-batch-rows'));
+type($$('label', pForm)
+  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Amount')
+  .querySelector('input'), '1000000');
 submitForm(pForm);
 await until(() => !document.querySelector('#view form'), 'payment-only save completes');
 const chidiEntries = await db.Entry.list({ customer: chidiId });
@@ -466,11 +495,8 @@ const oilRowInputs = $$('input', editRows.find(r => $$('input', r)[0].value === 
 check('the Oil row pre-fills name, quantity and price',
   oilRowInputs[0].value === 'Cartons of Oil' && oilRowInputs[1].value === '2'
   && oilRowInputs[2].value === '30000');
-const editPaid = $$('label', editForm)
-  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now')
-  .querySelector('input');
-check('Paid Now is pre-filled with the ₦60,000 part-payment',
-  editPaid.value === '60000');
+check('the edit form renders no payment field (Phase 36)',
+  !$$('label', editForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now'));
 const editPicker = editForm.querySelector('.sk-ref-picker');
 check('the customer picker shows Adaeze and is locked',
   !!editPicker && editPicker.value === String(custId)
@@ -482,45 +508,57 @@ await until(() => btnByText('Add Entries'), 'cancel returns to Adaeze detail');
 // I — Phase 25: one save is one order (grouped card, shared stamp)
 // ---------------------------------------------------------------------------
 
-check('one save, one orderId on all three of Adaeze\'s entries',
-  entries.length === 3 && entries.every(e => !!e.orderId)
-  && new Set(entries.map(e => e.orderId)).size === 1);
-check('Adaeze\'s first save is Order #1 in the data',
-  entries.every(e => e.orderNo === 1));
+const adaCreditsI = entries.filter(e => e.kind === 'credit');
+const adaPaymentI = entries.find(e => e.kind === 'payment');
+check('the batch save\'s two credits share one orderId (Order #1)',
+  entries.length === 3 && adaCreditsI.length === 2
+  && adaCreditsI.every(e => !!e.orderId && e.orderNo === 1)
+  && new Set(adaCreditsI.map(e => e.orderId)).size === 1);
+check('the Record Payment entry carries its own stamp (Order #2), not the order\'s',
+  !!adaPaymentI && adaPaymentI.orderNo === 2 && adaPaymentI.orderId !== adaCreditsI[0].orderId);
 const adaGroups = () => $$('.sk-list-row.sk-list-group');
-await until(() => adaGroups().length === 1, 'Adaeze entries render as one order card');
-const adaCard = adaGroups()[0].textContent;
-check('the order card is headed Order #1', adaCard.includes('Order #1'));
-check('the order card lists both items with their line totals',
-  adaCard.includes('3 × Bags of Rice @ ₦50,000 — ₦150,000')
+await until(() => adaGroups().length === 2, 'Adaeze entries render as two order cards (goods, then the payment)');
+const adaCard = adaGroups().map(g => g.textContent).find(t => t.includes('Order #1'));
+const adaPayCard = adaGroups().map(g => g.textContent).find(t => t.includes('Order #2'));
+check('the goods card is headed Order #1', !!adaCard);
+check('the goods card lists both items with their line totals',
+  !!adaCard && adaCard.includes('3 × Bags of Rice @ ₦50,000 — ₦150,000')
   && adaCard.includes('2 × Cartons of Oil @ ₦30,000 — ₦60,000'));
-check('the order card shows the part-payment as a Paid line', adaCard.includes('Paid — ₦60,000'));
-check('the order card totals the goods', adaCard.includes('Total for goods: ₦210,000'));
-check('the two saves\' stamps differ for Bala (his own Order #1)',
-  balaEntries.length === 4 && balaEntries.every(e => !!e.orderId && e.orderNo === 1)
-  && new Set(balaEntries.map(e => e.orderId)).size === 1
-  && balaEntries[0].orderId !== entries[0].orderId);
+check('the goods card shows no Paid line', !!adaCard && !adaCard.includes('Paid'));
+check('the goods card totals the goods', !!adaCard && adaCard.includes('Total for goods: ₦210,000'));
+check('the payment card shows the part-payment as a Paid line',
+  !!adaPayCard && adaPayCard.includes('Paid — ₦60,000'));
+const balaCreditsI = balaEntries.filter(e => e.kind === 'credit');
+const balaPaymentI = balaEntries.find(e => e.kind === 'payment');
+check('Bala\'s credits share his own Order #1 stamp; his payment carries its own (Order #2)',
+  balaEntries.length === 4 && balaCreditsI.length === 3
+  && balaCreditsI.every(e => !!e.orderId && e.orderNo === 1)
+  && new Set(balaCreditsI.map(e => e.orderId)).size === 1
+  && !!balaPaymentI && balaPaymentI.orderNo === 2
+  && balaPaymentI.orderId !== balaCreditsI[0].orderId
+  && balaCreditsI[0].orderId !== adaCreditsI[0].orderId);
 check('payment-only save stamped Chidi\'s advance as his Order #1',
   chidiEntries.length === 1 && !!chidiEntries[0].orderId && chidiEntries[0].orderNo === 1);
 
-// A second save for Adaeze is Order #2, never merged into Order #1.
+// A second goods save for Adaeze is Order #3 (the payment took #2),
+// never merged into Order #1.
 click(btnByText('Add Entries'));
 await until(() => document.querySelector('#view form'), 'batch form for the second order');
 const oForm = document.querySelector('#view form');
 const oi = oForm.querySelector('.sk-batch-rows').children[0].querySelectorAll('input');
 type(oi[0], 'Sugar'); type(oi[1], '1'); type(oi[2], '2000');
 submitForm(oForm);
-await until(() => !document.querySelector('#view form') && adaGroups().length === 2,
+await until(() => !document.querySelector('#view form') && adaGroups().length === 3,
   'second save renders as its own order card');
 const groupTexts = adaGroups().map(g => g.textContent);
-check('the second save is headed Order #2', groupTexts.some(t => t.includes('Order #2')));
+check('the second goods save is headed Order #3', groupTexts.some(t => t.includes('Order #3')));
 check('Order #1 was not merged or renumbered',
   groupTexts.some(t => t.includes('Order #1') && t.includes('Bags of Rice')));
 entries = await db.Entry.list({ customer: custId });
 const sugar = entries.find(e => e.item === 'Sugar');
 const firstOrderId = entries.find(e => e.item === 'Bags of Rice').orderId;
-check('the second save\'s entry carries orderNo 2 and a fresh orderId',
-  !!sugar && sugar.orderNo === 2 && !!sugar.orderId && sugar.orderId !== firstOrderId);
+check('the second save\'s entry carries orderNo 3 and a fresh orderId',
+  !!sugar && sugar.orderNo === 3 && !!sugar.orderId && sugar.orderId !== firstOrderId);
 
 // Chidi's payment-only order renders as its own card in the Entries view.
 await tab('entries');

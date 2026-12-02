@@ -5,9 +5,11 @@
  * Boots the REAL GbeseBook UI in jsdom over fake-indexeddb:
  *   - Entries saved before orders existed (no orderId) render as single
  *     cards, exactly as before — no "Order #" anywhere.
- *   - One batch save (Rice 5 × ₦25,000 + Beans 5 × ₦50,000 + Paid Now
- *     ₦200,000) renders as ONE card headed "Order #1" with both item
- *     lines, the Paid line and the goods total.
+ *   - One batch save (Rice 5 × ₦25,000 + Beans 5 × ₦50,000) renders as
+ *     ONE card headed "Order #1" with both item lines and the goods
+ *     total. Phase 36: the invoice form writes goods only — a payment
+ *     stamped on the order (the Builds 25–34 legacy shape, seeded here
+ *     directly) still displays its Paid line on the card.
  *   - Colour restraint: only the kind word carries colour; the item
  *     detail (single card and grouped line alike) carries none.
  *   - Phase 26: grouped cards carry no Delete buttons and start
@@ -19,14 +21,18 @@
  *   - A one-row invoice save is stamped as the next order (Order #2)
  *     and renders as its own order card.
  *   - Phase 32: adding and editing are the same form. Opening any entry
- *     — a line in an order card, the card's Edit action, a single row,
- *     or the Paid line — opens its whole ORDER in the invoice form:
- *     every line pre-filled and fully editable (name, quantity, price),
- *     Paid Now pre-filled with the payment, the customer locked. Saving
- *     updates the order in place under the same stamp; a legacy entry
- *     gains the next stamp on save; Delete Order and the warned
- *     clear-everything save remove an order outright. Paid Now starts
- *     empty on a fresh form, and a credit-only save writes no payment.
+ *     — a line in an order card, the card's Edit action, a single row —
+ *     opens its whole ORDER in the invoice form: every line pre-filled
+ *     and fully editable (name, quantity, price), the customer locked.
+ *     Saving updates the order in place under the same stamp; a legacy
+ *     entry gains the next stamp on save.
+ *   - Phase 36 (strict separation): the invoice form renders NO payment
+ *     field and never writes, updates or deletes a payment — an order
+ *     edit leaves a stamped payment exactly as it was, and Delete Order
+ *     / the warned clear-everything save remove the order's GOODS only.
+ *     Opening a payment (the Paid line, a payment row) opens the
+ *     payment form instead: amount pre-filled, Save updates in place,
+ *     Delete payment removes it. A credit-only save writes no payment.
  *   - The statement prints an Order column ("Order #N" per line) and
  *     its running balance still ends at the computed balance.
  *
@@ -206,22 +212,37 @@ type(inputs[0], 'Rice'); type(inputs[1], '5'); type(inputs[2], '25000');
 click(btnByText('+ Add Item', batchForm));
 inputs = rowsHolder.children[1].querySelectorAll('input');
 type(inputs[0], 'Beans'); type(inputs[1], '5'); type(inputs[2], '50000');
-const paidInput = $$('label', batchForm)
-  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now')
-  .querySelector('input');
-type(paidInput, '200000');
+check('the invoice form renders no payment field (Phase 36: goods only)',
+  !$$('label', batchForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now')
+  && !batchForm.textContent.includes('Paid Now'));
 submitForm(batchForm);
 await until(() => !document.querySelector('#view form')
   && $$('.sk-list-row.sk-list-group').length === 1, 'the save renders as one order card');
-const card = $$('.sk-list-row.sk-list-group')[0];
+let card = $$('.sk-list-row.sk-list-group')[0];
 const cardText = card.textContent;
 check('the batch save is headed Order #1 (legacy entries do not count)', cardText.includes('Order #1'));
 check('the card lists the Rice line with its total', cardText.includes('5 × Rice @ ₦25,000 — ₦125,000'));
 check('the card lists the Beans line with its total', cardText.includes('5 × Beans @ ₦50,000 — ₦250,000'));
-check('the card shows the Paid line', cardText.includes('Paid — ₦200,000'));
+check('the card shows no Paid line — the save wrote goods only', !cardText.includes('Paid'));
 check('the card totals the goods at ₦375,000', cardText.includes('Total for goods: ₦375,000'));
 check('the legacy singles are still listed beside the order card',
   $$('.sk-list-row').length === 3);
+// Phase 36 legacy shape: Builds 25–34 could stamp a payment onto the order.
+// Seed one directly, as those builds wrote it; the card must still display
+// it, and the order's edits must never touch it (sections C, F, G).
+const storedB = await db.Entry.list({ customer: custId });
+const bOrder = storedB.find(e => e.orderId);
+check('the batch save wrote exactly two entries, both credit, no payment',
+  storedB.filter(e => e.orderId).length === 2
+  && storedB.filter(e => e.orderId).every(e => e.kind === 'credit'));
+await db.Entry.add({ customer: custId, kind: 'payment', amount: 200000, date: bOrder.date, orderId: bOrder.orderId, orderNo: bOrder.orderNo });
+await tab('customers');
+await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Ebunoluwa Ojo')),
+  'customers list returns');
+click($$('.sk-list-row').find(r => r.textContent.includes('Ebunoluwa Ojo')).querySelector('div'));
+await until(() => $$('.sk-list-row.sk-list-group').length === 1, 'the order card renders with its legacy payment');
+card = $$('.sk-list-row.sk-list-group')[0];
+check('the card shows the legacy Paid line', card.textContent.includes('Paid — ₦200,000'));
 const beansLine = $$('.sk-order-line-text', card).find(t => t.textContent.includes('Beans'));
 check('a grouped item line carries no colour', !!beansLine && beansLine.style.color === '');
 let stored = await db.Entry.list({ customer: custId });
@@ -271,11 +292,10 @@ check('the edit form is the invoice form (batch rows present)',
   !!cForm.querySelector('.sk-batch-rows'));
 const cRows = $$('.sk-batch-rows > div', cForm);
 check('both item lines are pre-filled as rows', cRows.length === 2);
-const cPaid = $$('label', cForm)
-  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now')
-  .querySelector('input');
-check('Paid Now is pre-filled with the order’s ₦200,000 payment',
-  cPaid.value === '200000');
+check('the edit form renders no payment field (Phase 36)',
+  !$$('label', cForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now'));
+const cPayBefore = (await db.Entry.list({ customer: custId }))
+  .find(e => e.kind === 'payment' && e.orderId);
 const cBeansRow = cRows.find(r => $$('input', r)[0].value === 'Beans');
 click($$('button', cBeansRow).find(b => b.textContent.trim() === '✕'));
 click(btnByText('Save Changes', cForm));
@@ -286,8 +306,14 @@ await until(() => {
 check('the order card keeps the Rice line and the Paid line',
   $$('.sk-list-row.sk-list-group')[0].textContent.includes('Paid — ₦200,000'));
 stored = await db.Entry.list({ customer: custId });
-check('two entries remain in the order after the line delete',
-  stored.filter(e => e.orderId).length === 2);
+check('two entries remain in the order after the line delete (the credit and the payment)',
+  stored.filter(e => e.orderId).length === 2
+  && stored.filter(e => e.orderId).some(e => e.kind === 'credit')
+  && stored.filter(e => e.orderId).some(e => e.kind === 'payment'));
+const cPayAfter = stored.find(e => e.id === cPayBefore.id);
+check('the order edit left the stamped payment exactly as it was',
+  !!cPayAfter && cPayAfter.amount === 200000 && cPayAfter.date === cPayBefore.date
+  && cPayAfter.orderId === cPayBefore.orderId && cPayAfter.orderNo === cPayBefore.orderNo);
 const afterDelete = await db.Customer.withComputed(await db.Customer.get(custId));
 check('balance after the line delete is -60000 (advance)',
   afterDelete.balance === -60000);
@@ -354,8 +380,9 @@ check('the running balance ends at the computed balance, in words',
   finalRunning === '₦58,000 advance');
 
 // ---------------------------------------------------------------------------
-// F — the summary Paid line opens the order form; clearing Paid Now and
-// saving removes the payment
+// F — the summary Paid line opens the PAYMENT form (Phase 36); deleting
+// the payment there removes it — the behaviour that used to live in
+// clearing Paid Now, re-pointed to its new home
 // ---------------------------------------------------------------------------
 
 await tab('entries');
@@ -364,18 +391,18 @@ await until(() => $$('.sk-list-row.sk-list-group').some(g => g.textContent.inclu
 const order1 = $$('.sk-list-row.sk-list-group').find(g => g.textContent.includes('Order #1'));
 click(order1.querySelector('.sk-order-paid'));
 await until(() => document.querySelector('#view form')
-  && document.querySelector('#view h1').textContent === 'Edit Order #1',
-  'tapping the Paid line opens the order edit form');
-check('the tap opened the order form, not just toggled the card',
+  && document.querySelector('#view h1').textContent === 'Edit Payment',
+  'tapping the Paid line opens the payment form');
+check('the tap opened the payment form, not just toggled the card',
   !!document.querySelector('#view form'));
 const fForm = document.querySelector('#view form');
-const fPaid = $$('label', fForm)
-  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now')
+check('the payment form holds no item fields', !fForm.querySelector('.sk-batch-rows'));
+const fAmount = $$('label', fForm)
+  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Amount')
   .querySelector('input');
-check('the form opens on the order, Paid Now pre-filled with ₦200,000',
-  fPaid.value === '200000');
-type(fPaid, '');
-click(btnByText('Save Changes', fForm));
+check('the payment form opens pre-filled with the ₦200,000 payment',
+  fAmount.value === '200000');
+click(btnByText('Delete payment'));
 await until(() => !document.querySelector('#view form')
   && $$('.sk-list-row.sk-list-group').some(g => g.textContent.includes('Order #1')),
   'back on the list, the Order #1 card renders');
@@ -388,12 +415,14 @@ const afterPaidDelete = await db.Customer.withComputed(await db.Customer.get(cus
 check('balance after deleting the payment is 142000', afterPaidDelete.balance === 142000);
 
 // ---------------------------------------------------------------------------
-// G — Phase 32: the full edit — rename, re-quantity, remove, add, re-pay,
-// re-date — all in the one invoice form, all under the same stamp
+// G — Phase 32: the full edit — rename, re-quantity, remove, add,
+// re-date — in the one invoice form, under the same stamp. Phase 36:
+// the payment is NOT part of it — the goods edit leaves it untouched,
+// and the re-pay goes through the payment form
 // ---------------------------------------------------------------------------
 
-const paidInputOf = (form) => $$('label', form)
-  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now')
+const amountInputOf = (form) => $$('label', form)
+  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Amount')
   .querySelector('input');
 const rowsOf = (form) => $$('.sk-batch-rows > div', form);
 
@@ -436,7 +465,8 @@ click(btnByText('+ Add Item', gForm));
 gRows = rowsOf(gForm);
 const [gSItem, gSQty, gSPrice] = $$('input', gRows[gRows.length - 1]);
 type(gSItem, 'Sugar'); type(gSQty, '2'); type(gSPrice, '1000');
-type(paidInputOf(gForm), '210000');
+check('the full-edit form renders no payment field (Phase 36)',
+  !$$('label', gForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now'));
 const gDate = gForm.querySelector('input[type="date"]');
 check('the order date sits in an editable date field', !!gDate && !gDate.disabled);
 gDate.value = '2026-12-02';
@@ -457,17 +487,36 @@ check('the removed Beans line is gone from the store',
 const gSugarStored = gOrder.find(e => e.item === 'Sugar');
 check('the added Sugar line was created under the same stamp',
   !!gSugarStored && gSugarStored.amount === 2000);
-const gPays = gOrder.filter(e => e.kind === 'payment');
+const gPayUntouched = gOrder.find(e => e.kind === 'payment');
+check('the goods edit left the payment exactly as it was (₦200,000, same id, same date)',
+  !!gPayUntouched && gPayUntouched.id === gPayId && gPayUntouched.amount === 200000
+  && gPayUntouched.date === '2026-12-01');
+check('the credit lines carry the edited date; the payment keeps its own',
+  gOrder.filter(e => e.kind === 'credit').every(e => e.date === '2026-12-02'));
+// The re-pay goes through the payment door (Phase 36).
+await tab('entries');
+await until(() => $$('.sk-list-row.sk-list-group').some(g => g.textContent.includes('Edit Case')),
+  'the Edit Case card renders for the re-pay');
+const gCard2 = $$('.sk-list-row.sk-list-group').find(g => g.textContent.includes('Edit Case'));
+click(gCard2.querySelector('.sk-order-paid'));
+await until(() => document.querySelector('#view h1').textContent === 'Edit Payment',
+  'the payment form opens from the Paid line');
+const gPayForm = document.querySelector('#view form');
+check('the payment form pre-fills the ₦200,000 payment',
+  amountInputOf(gPayForm).value === '200000');
+type(amountInputOf(gPayForm), '210000');
+click(btnByText('Save Payment', gPayForm));
+await until(() => !document.querySelector('#view form'), 'the payment edit saves');
+const gPays = (await db.Entry.list({ customer: gCust })).filter(e => e.kind === 'payment');
 check('one payment entry, raised to ₦210,000, same id',
   gPays.length === 1 && gPays[0].amount === 210000 && gPays[0].id === gPayId);
-check('every entry carries the edited date',
-  gOrder.every(e => e.date === '2026-12-02'));
 const gBal = await db.Customer.withComputed(await db.Customer.get(gCust));
 check('the balance follows the edit: 152,000 − 210,000 = −58,000',
   gBal.balance === -58000);
 
 // ---------------------------------------------------------------------------
-// H — Phase 32: a payment-only order edits through Paid Now alone
+// H — Phase 36: a payment-only order edits through the payment form
+// alone (it used to edit through Paid Now in the invoice form)
 // ---------------------------------------------------------------------------
 
 const hCust = await db.Customer.add({ fullName: 'Advance Case', phone: '08032220000' });
@@ -478,15 +527,15 @@ await until(() => $$('.sk-list-row.sk-list-group').some(g => g.textContent.inclu
 const hCard = $$('.sk-list-row.sk-list-group').find(g => g.textContent.includes('Advance Case'));
 click(hCard.querySelector('.sk-order-paid'));
 await until(() => document.querySelector('#view form')
-  && document.querySelector('#view h1').textContent === 'Edit Order #1',
-  'the payment-only order opens for editing');
+  && document.querySelector('#view h1').textContent === 'Edit Payment',
+  'the payment-only order opens in the payment form');
 const hForm = document.querySelector('#view form');
-check('Paid Now is pre-filled with the ₦100,000 advance',
-  paidInputOf(hForm).value === '100000');
-check('a payment-only order opens with one empty item row',
-  rowsOf(hForm).every(r => $$('input', r).every(i => i.value === '')));
-type(paidInputOf(hForm), '40000');
-click(btnByText('Save Changes', hForm));
+check('the payment form is pre-filled with the ₦100,000 advance',
+  amountInputOf(hForm).value === '100000');
+check('the payment form holds no item rows',
+  !hForm.querySelector('.sk-batch-rows'));
+type(amountInputOf(hForm), '40000');
+click(btnByText('Save Payment', hForm));
 await until(() => !document.querySelector('#view form'), 'the advance edit saves');
 const hStored = await db.Entry.list({ customer: hCust });
 check('the advance is still one payment entry — ₦40,000, same id',
@@ -514,8 +563,8 @@ const iForm = document.querySelector('#view form');
 const [iItem, iQty, iPrice] = $$('input', rowsOf(iForm)[0]);
 check('the bare legacy credit pre-fills as 1 × its amount',
   iItem.value === 'Garri' && iQty.value === '1' && iPrice.value === '9000');
-check('a credit-only order opens with Paid Now blank',
-  paidInputOf(iForm).value === '');
+check('a credit-only order opens with no payment field in the form',
+  !$$('label', iForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now'));
 click(btnByText('Save Changes', iForm));
 await until(() => !document.querySelector('#view form'), 'the legacy edit saves');
 const iStored = await db.Entry.get(iId);
@@ -524,7 +573,8 @@ check('the legacy entry gained the next stamp on save (Order #1)',
 check('its amount survived the round trip', iStored.amount === 9000);
 
 // ---------------------------------------------------------------------------
-// J — Phase 32: Delete Order removes the whole order from inside the form
+// J — Phase 32: Delete Order from inside the form. Phase 36: it removes
+// the order's GOODS only — the stamped payment is not deleted here
 // ---------------------------------------------------------------------------
 
 const jCust = await db.Customer.add({ fullName: 'Delete Case', phone: '08034440000' });
@@ -542,10 +592,11 @@ check('the edit form carries a quiet Delete Order action',
   !!jDel && jDel.classList.contains('btn-text') && jDel.classList.contains('btn-text-danger'));
 click(jDel);
 await until(() => !document.querySelector('#view form'), 'Delete Order returns to the list');
-check('Delete Order removed every entry of the order',
-  (await db.Entry.list({ customer: jCust })).length === 0);
+const jStored = await db.Entry.list({ customer: jCust });
+check('Delete Order removed the order’s goods — and only its goods',
+  jStored.length === 1 && jStored[0].kind === 'payment' && jStored[0].amount === 1000);
 const jBal = await db.Customer.withComputed(await db.Customer.get(jCust));
-check('the deleted order leaves no balance behind', jBal.balance === 0);
+check('the surviving payment still counts: balance is −1000 (advance)', jBal.balance === -1000);
 
 // ---------------------------------------------------------------------------
 // K — Phase 32: a refused edit writes nothing; clearing everything warns
@@ -576,20 +627,20 @@ for (;;) {
   if (!rs.length) break;
   click($$('button', rs[0]).find(b => b.textContent.trim() === '✕'));
 }
-type(paidInputOf(kForm), '');
 await until(() => {
-  const w = $$('div', kForm).find(d => d.textContent === 'Saving removes this order.');
+  const w = $$('div', kForm).find(d => d.textContent === 'Saving removes the goods in this order. Its payment is not touched.');
   return w && w.style.display !== 'none';
 }, 'the clear-everything warning shows before save');
-check('clearing every row and Paid Now warns: "Saving removes this order."', true);
+check('clearing every row warns: "Saving removes the goods in this order. Its payment is not touched." (the order carries a payment)', true);
 click(btnByText('Save Changes', kForm));
 await until(() => !document.querySelector('#view form'), 'the warned save returns to the list');
-check('saving the emptied order deleted its entries outright',
-  (await db.Entry.list({ customer: gCust })).length === 0);
+const kStored = await db.Entry.list({ customer: gCust });
+check('saving the emptied order deleted its goods; the payment survives untouched',
+  kStored.length === 1 && kStored[0].kind === 'payment' && kStored[0].amount === 210000);
 
 // ---------------------------------------------------------------------------
-// L — Phase 32 / pure credit: Paid Now starts empty; leaving it blank
-// writes no payment at all, and the summary shows no payment figure
+// L — pure credit (Phase 36): the form holds no payment field at all;
+// a credit-only save writes no payment, and the summary is one line
 // ---------------------------------------------------------------------------
 
 const lCust = await db.Customer.add({ fullName: 'Credit Only', phone: '08035550000' });
@@ -601,15 +652,16 @@ await until(() => btnByText('Add Entries'), 'the Credit Only detail renders');
 click(btnByText('Add Entries'));
 await until(() => document.querySelector('#view form'), 'the create form opens');
 const lForm = document.querySelector('#view form');
-check('a fresh create form starts with Paid Now empty',
-  paidInputOf(lForm).value === '');
-const lPaidLine = lForm.querySelector('.sk-summary-paid');
-check('the summary shows no payment figure while Paid Now is blank',
-  !!lPaidLine && lPaidLine.style.display === 'none');
+check('a fresh create form renders no payment field at all',
+  !$$('label', lForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now')
+  && !lForm.textContent.includes('Paid Now'));
+check('the summary is one line — Total for goods only',
+  !!lForm.querySelector('.sk-batch-summary')
+  && !lForm.querySelector('.sk-batch-summary').textContent.includes('Paid'));
 const [lItem, lQty, lPrice] = $$('input', rowsOf(lForm)[0]);
 type(lItem, 'Yam'); type(lQty, '3'); type(lPrice, '4000');
 check('the summary still shows no payment figure after items are typed',
-  lPaidLine.style.display === 'none');
+  !lForm.querySelector('.sk-batch-summary').textContent.includes('Paid'));
 click(btnByText('Save Entries', lForm));
 await until(() => $$('.sk-list-row.sk-list-group').some(g => g.textContent.includes('Total for goods: ₦12,000')),
   'the credit-only order card renders');

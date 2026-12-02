@@ -13,9 +13,9 @@
  *   - Record Payment on the Entries tab asks for the customer with the
  *     searchable picker and lands back on the Entries list filtered
  *     to that customer.
- *   - Belt and braces: the invoice form with an untouched empty row
- *     and only Paid Now still saves, writing only the payment; and a
- *     credit-only invoice save still writes no payment (Phase 32).
+ *   - Belt and braces (Phase 36): the invoice form holds no payment
+ *     field at all — an untouched invoice save is refused and writes
+ *     nothing; and a credit-only invoice save still writes no payment.
  *
  * Run in Node:
  *   node apps/gbesebook/tests/payment-paths.js
@@ -182,7 +182,8 @@ const pay3 = entries.filter(e => e.kind === 'payment' && e.amount === 5000);
 report('the ₦5,000 payment is on disk, stamped as its own order',
   pay3.length === 1 && !!pay3[0].orderId);
 
-// --- Belt and braces: invoice form, untouched row, Paid Now only -------------
+// --- Belt and braces (Phase 36): the invoice form holds no payment ---------
+// field at all, and an untouched invoice save is refused, writing nothing.
 await until(() => btnByText('Add Entries'), 'add entries button');
 click(btnByText('Add Entries'));
 await until(() => document.querySelector('#view form.sk-form .sk-batch-rows'), 'invoice form');
@@ -201,18 +202,21 @@ if (invPicker) {
   await until(() => invPicker.querySelector('.sk-ref-picker-button').textContent.includes('Ebunoluwa Ojo'),
     'invoice customer chosen');
 }
+report('the invoice form renders no payment field (Phase 36)',
+  !$$('label', invForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now')
+  && !invForm.textContent.includes('Paid Now'));
 const before = (await db.Entry.list({ customer: custId })).length;
-type($$('label', invForm)
-  .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now').querySelector('input'), '7000');
 submitForm(invForm);
-await until(async () => (await db.Entry.list({ customer: custId })).length === before + 1,
-  'payment-only invoice save writes one entry');
-const afterEntries = await db.Entry.list({ customer: custId });
-const newest = afterEntries.find(e => e.kind === 'payment' && e.amount === 7000);
-report('an untouched empty row does not refuse a Paid-Now-only invoice save',
-  !!newest);
-report('and it writes no credit line with it',
-  !!newest && afterEntries.filter(e => e.orderId === newest.orderId).length === 1);
+await until(() => {
+  const box = invForm.querySelector('.sk-error-summary');
+  return box && box.style.display !== 'none'
+    && box.textContent.includes('Add at least one item before saving.');
+}, 'untouched invoice save is refused');
+report('an untouched invoice save is refused: "Add at least one item before saving."', true);
+report('and it writes nothing',
+  (await db.Entry.list({ customer: custId })).length === before);
+click(btnByText('Cancel', invForm));
+await until(() => !document.querySelector('#view form'), 'cancel closes the refused form');
 
 // --- Credit-only still writes no payment (Phase 32 holds) ---------------------
 await until(() => btnByText('Add Entries'), 'add entries again');

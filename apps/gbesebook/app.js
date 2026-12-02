@@ -44,7 +44,7 @@ import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.j
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 35 · 2 Dec 2026';
+const BUILD = 'Build 36 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -479,6 +479,18 @@ async function renderCustomerDetailView(customerId) {
       const title = record.orderNo != null ? `Edit Order #${record.orderNo}` : 'Edit Entry';
       const BACK = () => navigate('customer', { customerId });
       const SAVED = () => navigate('entries', { customerId });
+      if (record.kind === 'payment') {
+        clearView();
+        viewEl.appendChild(viewHeader('Edit Payment', BACK));
+        viewEl.appendChild(makePaymentForm({
+          editPayment: record,
+          customerName: customer.fullName,
+          onCancel: BACK,
+          onSaved: SAVED,
+          onDeleted: SAVED,
+        }));
+        return;
+      }
       clearView();
       viewEl.appendChild(viewHeader(title, BACK));
       viewEl.appendChild(makeBatchEntryForm({
@@ -656,6 +668,18 @@ async function renderEntriesView(params = {}) {
         const title = record.orderNo != null ? `Edit Order #${record.orderNo}` : 'Edit Entry';
         const BACK = () => navigate('entries', { customerId: params.customerId });
         const SAVED = BACK;
+        if (record.kind === 'payment') {
+          clearView();
+          viewEl.appendChild(viewHeader('Edit Payment', BACK));
+          viewEl.appendChild(makePaymentForm({
+            editPayment: record,
+            customerName: customerNameById.get(record.customer),
+            onCancel: BACK,
+            onSaved: SAVED,
+            onDeleted: SAVED,
+          }));
+          return;
+        }
         clearView();
         viewEl.appendChild(viewHeader(title, BACK));
         viewEl.appendChild(makeBatchEntryForm({
@@ -808,7 +832,7 @@ function entryGroupContent(records, helpers, customerName) {
     lines.appendChild(line);
   }
   const editAction = el('span', 'sk-order-edit', 'Edit');
-  editAction.addEventListener('click', () => helpers.edit(records[0]));
+  editAction.addEventListener('click', () => helpers.edit(credits.length ? credits[0] : records[0]));
   lines.appendChild(editAction);
   wrapper.appendChild(lines);
 
@@ -840,11 +864,15 @@ function entryGroupRepresentative(records, comparator) {
   return { ...rep, amount: goods };
 }
 
-function makePaymentForm({ customerId = null, customerName = null, onCancel, onSaved = null }) {
+function makePaymentForm({ customerId = null, customerName = null, onCancel, onSaved = null, editPayment = null, onDeleted = null }) {
+  const editing = editPayment != null;
+  if (editing) customerId = editPayment.customer;
   const wrap = el('div');
-  const heading = el('h2', null, 'Record Payment');
-  heading.className = 'sk-form-heading';
-  wrap.appendChild(heading);
+  if (!editing) {
+    const heading = el('h2', null, 'Record Payment');
+    heading.className = 'sk-form-heading';
+    wrap.appendChild(heading);
+  }
 
   const form = document.createElement('form');
   form.className = 'sk-form';
@@ -883,11 +911,12 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
   amountInput.type = 'text';
   amountInput.setAttribute('inputmode', 'decimal');
   amountInput.className = 'sk-compact-input';
+  if (editing) amountInput.value = String(editPayment.amount);
   form.appendChild(labelledInput('Amount', amountInput));
 
   const dateInput = document.createElement('input');
   dateInput.type = 'date';
-  dateInput.value = todayISO();
+  dateInput.value = editing ? editPayment.date : todayISO();
   dateInput.className = 'sk-compact-input';
   dateInput.style.width = '160px';
   const dateLabel = document.createElement('label');
@@ -923,8 +952,12 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
     if (problems.length) { showErrors(problems); return; }
     saveBtn.disabled = true;
     try {
-      const stamp = await nextOrderStamp(targetCustomerId);
-      await db.Entry.add({ customer: targetCustomerId, kind: 'payment', amount, date: dateInput.value || todayISO(), orderId: stamp.orderId, orderNo: stamp.orderNo });
+      if (editing) {
+        await db.Entry.update(editPayment.id, { amount, date: dateInput.value || todayISO() });
+      } else {
+        const stamp = await nextOrderStamp(targetCustomerId);
+        await db.Entry.add({ customer: targetCustomerId, kind: 'payment', amount, date: dateInput.value || todayISO(), orderId: stamp.orderId, orderNo: stamp.orderNo });
+      }
     } catch (err) {
       saveBtn.disabled = false;
       showErrors([String(err && err.message ? err.message : err)]);
@@ -934,9 +967,32 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
     else navigate('customer', { customerId: targetCustomerId });
   });
 
+  if (editing) {
+    const deletePayBtn = el('button', 'btn-text btn-text-danger', 'Delete payment');
+    deletePayBtn.type = 'button';
+    deletePayBtn.addEventListener('click', async () => {
+      if (!confirm(`Delete this payment of ${formatMoney(editPayment.amount)}? This cannot be undone.`)) return;
+      try {
+        await db.Entry.remove(editPayment.id);
+      } catch (err) {
+        alert(`Delete failed: ${err}`);
+        return;
+      }
+      if (onDeleted) onDeleted(customerId);
+      else if (onSaved) onSaved(customerId);
+      else navigate('customer', { customerId });
+    });
+    wrap.appendChild(deletePayBtn);
+  }
+
   return wrap;
 }
 
+/**
+ * The invoice form: goods only (Phase 36, strict separation). A payment
+ * stamped on the order is displayed on the order card but is never read for
+ * writing, updated or deleted here; it is edited from the payment form.
+ */
 function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, onSaved = null, editOrder = null, onDeleted = null }) {
   const editing = editOrder != null;
   const orderCustomerId = editing ? editOrder[0].customer : customerId;
@@ -1100,44 +1156,17 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   addRowBtn.addEventListener('click', () => makeRow());
   form.appendChild(addRowBtn);
 
-  const paidInput = document.createElement('input');
-  paidInput.type = 'text';
-  paidInput.setAttribute('inputmode', 'decimal');
-  paidInput.className = 'sk-compact-input';
-  paidInput.style.cssText = 'width:140px;flex:0 0 140px;';
-  paidInput.addEventListener('input', updateSummary);
-  if (editing && originalPayments.length) {
-    paidInput.value = String(originalPayments.reduce((sum, r) => sum + (Number(r.amount) || 0), 0));
-  }
-  const paidLabel = labelledInput('Paid Now', paidInput);
-  paidLabel.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;';
-  form.appendChild(paidLabel);
-
   const summary = el('div', 'sk-batch-summary');
   const goodsEl = el('span', 'money');
-  const paidEl = el('span', 'money');
-  const addedEl = el('span', 'money');
-  let addedLabelNode = null;
-  let paidSummaryLine = null;
-  [['Total for goods: ', goodsEl], ['Paid Now: ', paidEl], ["Added to What's Owed: ", addedEl]].forEach(([text, span]) => {
-    const line = el('div', null, text);
-    if (text === "Added to What's Owed: ") {
-      line.style.fontWeight = '700';
-      addedLabelNode = line.childNodes[0];
-    }
-    if (text === 'Paid Now: ') {
-      paidSummaryLine = line;
-      line.classList.add('sk-summary-paid');
-    }
-    line.appendChild(span);
-    summary.appendChild(line);
-  });
+  const goodsLine = el('div', null, 'Total for goods: ');
+  goodsLine.appendChild(goodsEl);
+  summary.appendChild(goodsLine);
   form.appendChild(summary);
 
   let orderEmptied = false;
   let warnEl = null;
   if (editing) {
-    warnEl = el('div', 'sk-inline-error', 'Saving removes this order.');
+    warnEl = el('div', 'sk-inline-error', originalPayments.length ? 'Saving removes the goods in this order. Its payment is not touched.' : 'Saving removes this order.');
     warnEl.style.display = 'none';
     form.appendChild(warnEl);
   }
@@ -1160,24 +1189,10 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       row.totalEl.textContent = formatMoney(line);
       goods += line;
     });
-    paidSummaryLine.style.display = paidInput.value.trim() === '' ? 'none' : '';
     const noContent = rows.every(r => !r.itemInput.value.trim() && !r.qtyInput.value.trim() && !r.priceInput.value.trim());
-    orderEmptied = editing && noContent && paidInput.value.trim() === '';
+    orderEmptied = editing && noContent;
     if (warnEl) warnEl.style.display = orderEmptied ? '' : 'none';
-    const paidRaw = paidInput.value.trim();
-    const paid = paidRaw === '' ? 0 : looseNum(paidRaw);
-    const paidShown = Number.isNaN(paid) ? 0 : paid;
     goodsEl.textContent = formatMoney(goods);
-    paidEl.textContent = formatMoney(paidShown);
-    // Paid past the goods total: the excess is an advance, said in its own word.
-    const net = goods - paidShown;
-    if (net < 0) {
-      addedLabelNode.textContent = 'Advance: ';
-      addedEl.textContent = formatMoney(-net);
-    } else {
-      addedLabelNode.textContent = "Added to What's Owed: ";
-      addedEl.textContent = formatMoney(net);
-    }
   }
   updateSummary();
 
@@ -1216,7 +1231,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     if (editing && orderEmptied) {
       saveBtn.disabled = true;
       try {
-        for (const r of editOrder) await db.Entry.remove(r.id);
+        for (const r of originalCredits) await db.Entry.remove(r.id);
       } catch (err) {
         saveBtn.disabled = false;
         showErrors([String(err && err.message ? err.message : err)]);
@@ -1241,10 +1256,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       const price = looseNum(priceRaw);
       completed.push({ item, quantity: qty, unitPrice: price, amount: qty * price, entryId: row.entryId || null });
     });
-    const paidRaw = paidInput.value.trim();
-    const paid = paidRaw === '' ? 0 : looseNum(paidRaw);
-    if (Number.isNaN(paid) || paid < 0) problems.push('Paid Now must be a number, 0 or more.');
-    if (problems.length === 0 && completed.length === 0 && !(paid > 0)) problems.push('Add at least one item, or a payment, before saving.');
+    if (problems.length === 0 && completed.length === 0) problems.push('Add at least one item before saving.');
     if (!targetCustomerId) problems.unshift('Choose the customer first.');
     if (problems.length) { showErrors(problems); return; }
     const date = dateInput.value || todayISO();
@@ -1268,21 +1280,6 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
           if (!keptIds.has(orig.id)) await db.Entry.remove(orig.id);
         }
       }
-      const payFields = { customer: targetCustomerId, kind: 'payment', amount: paid, date, orderId: stamp.orderId, orderNo: stamp.orderNo };
-      if (editing) {
-        if (paid > 0) {
-          if (originalPayments.length) {
-            await db.Entry.update(originalPayments[0].id, payFields);
-            for (const extra of originalPayments.slice(1)) await db.Entry.remove(extra.id);
-          } else {
-            await db.Entry.add(payFields);
-          }
-        } else {
-          for (const p of originalPayments) await db.Entry.remove(p.id);
-        }
-      } else if (paid > 0) {
-        await db.Entry.add(payFields);
-      }
     } catch (err) {
       saveBtn.disabled = false;
       showErrors([String(err && err.message ? err.message : err)]);
@@ -1294,17 +1291,25 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
 
   if (editing) {
     const stampedRec = editOrder.find(r => r.orderId);
-    const label = (stampedRec || editOrder.length > 1) ? 'Delete Order' : 'Delete Entry';
+    const label = (stampedRec || originalCredits.length > 1) ? 'Delete Order' : 'Delete Entry';
     const deleteBtn = el('button', 'btn-text btn-text-danger', label);
     deleteBtn.type = 'button';
     deleteBtn.addEventListener('click', async () => {
-      const n = editOrder.length;
-      const msg = (stampedRec || n > 1)
-        ? `Delete Order #${stampedRec ? stampedRec.orderNo : ''} (${n} ${n === 1 ? 'entry' : 'entries'})? This cannot be undone.`
-        : 'Delete this entry? This cannot be undone.';
+      const n = originalCredits.length;
+      const entriesWord = n === 1 ? 'entry' : 'entries';
+      let msg;
+      if (originalPayments.length) {
+        const totalPayments = originalPayments.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+        const numPart = stampedRec ? ` #${stampedRec.orderNo}` : '';
+        msg = `Delete Order${numPart} (${n} ${entriesWord})? Its payment of ${formatMoney(totalPayments)} is not deleted — delete it from the payment itself. This cannot be undone.`;
+      } else if (stampedRec || n > 1) {
+        msg = `Delete Order #${stampedRec ? stampedRec.orderNo : ''} (${n} ${entriesWord})? This cannot be undone.`;
+      } else {
+        msg = 'Delete this entry? This cannot be undone.';
+      }
       if (!confirm(msg)) return;
       try {
-        for (const r of editOrder) await db.Entry.remove(r.id);
+        for (const r of originalCredits) await db.Entry.remove(r.id);
       } catch (err) {
         alert(`Delete failed: ${err}`);
         return;

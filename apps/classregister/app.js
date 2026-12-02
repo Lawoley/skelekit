@@ -45,7 +45,7 @@ import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.j
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 35 · 2 Dec 2026';
+const BUILD = 'Build 36 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
