@@ -11,8 +11,9 @@
  *   - A customer's own entry list: newest first; Biggest Amount switch.
  *   - Who Owes Me: default Biggest; Oldest Debt keeps the defaulter
  *     order (oldest unpaid first); search narrows within that order.
- *   - Reports chooser: full alphabetical list, search narrows it,
- *     tapping a name produces that customer's statement.
+ *   - Reports chooser (search-first): no names until you type, matches
+ *     only, capped at 30 with an overflow line; tapping a match produces
+ *     that customer's statement and is remembered in a Recent row (max 5).
  *
  * Run in Node (from the repo root):
  *   node apps/gbesebook/tests/list-order.js
@@ -231,32 +232,58 @@ check('owing full list returns in the same (Oldest Debt) order',
   JSON.stringify(cardNames()) === JSON.stringify(['Zainab Bello', 'Bola Ahmed', 'adaeze Obi']));
 
 // ---------------------------------------------------------------------------
-// E — Reports chooser: searchable alphabetical list, tap runs the statement
+// E — Reports chooser: search-first, capped, tap runs the statement, recents row
 // ---------------------------------------------------------------------------
 
 tab('reports');
-await until(() => $$('.sk-report-choice').length === 3, 'report chooser renders');
-const choiceTexts = () => $$('.sk-report-choice').map(b => b.textContent.trim());
-check('report chooser lists customers alphabetically',
-  JSON.stringify(choiceTexts()) === JSON.stringify(['adaeze Obi', 'Bola Ahmed', 'Zainab Bello']));
+await until(() => document.querySelector('.sk-report-search'), 'reports view renders');
+check('report chooser shows no names before typing', $$('.sk-report-choice').length === 0);
+check('report chooser shows the search prompt',
+  (document.querySelector('.sk-report-prompt')?.textContent || '').includes('Type a name to search'));
 
 const reportSearch = document.querySelector('.sk-report-search');
 check('report search bar present', !!reportSearch);
 type(reportSearch, 'zai');
-await until(() => $$('.sk-report-choice').filter(b => b.style.display !== 'none').length === 1,
-  'report search narrows the choices');
-const visibleChoices = $$('.sk-report-choice').filter(b => b.style.display !== 'none');
-check('report search offers only the match', visibleChoices[0].textContent.trim() === 'Zainab Bello');
+await until(() => $$('.sk-report-choice').length === 1, 'report search narrows the choices');
+check('report search offers only the match',
+  $$('.sk-report-choice')[0].textContent.trim() === 'Zainab Bello');
 type(reportSearch, '');
-await until(() => $$('.sk-report-choice').filter(b => b.style.display !== 'none').length === 3,
-  'report search clear restores all choices');
-check('report chooser full list restored', choiceTexts().length === 3);
+await until(() => $$('.sk-report-choice').length === 0, 'report search clear empties the choices');
+check('report chooser back to zero names after clearing', $$('.sk-report-choice').length === 0);
+check('report prompt is back after clearing', !!document.querySelector('.sk-report-prompt'));
 
-click($$('.sk-report-choice').find(b => b.textContent.trim() === 'Zainab Bello'));
+for (let i = 1; i <= 35; i++) {
+  const n = String(i).padStart(2, '0');
+  await db.Customer.add({ fullName: 'Testperson ' + n, phone: '0700 000 00' + n });
+}
+tab('customers');
+await new Promise(r => setTimeout(r, 100));
+tab('reports');
+await until(() => document.querySelector('.sk-report-search'), 'reports view re-renders');
+const reportSearch2 = document.querySelector('.sk-report-search');
+type(reportSearch2, 'testperson');
+await until(() => $$('.sk-report-choice').length === 30, 'chooser caps at 30');
+check('chooser renders exactly 30 matches', $$('.sk-report-choice').length === 30);
+check('overflow line says Showing 30 of 35 matches',
+  (document.querySelector('.sk-report-more')?.textContent || '').includes('Showing 30 of 35 matches'));
+
+click($$('.sk-report-choice').find(b => b.textContent.trim() === 'Testperson 01'));
 await until(() => document.getElementById('view').textContent.includes('Customer Statement')
-  && document.getElementById('view').textContent.includes('Zainab Bello'),
+  && document.getElementById('view').textContent.includes('Testperson 01'),
   'statement renders for the chosen customer');
 check('choosing a name produces that customer\'s statement', true);
+
+tab('customers');
+await new Promise(r => setTimeout(r, 100));
+tab('reports');
+await until(() => document.querySelector('.sk-report-search'), 'reports view re-renders for recents');
+await until(() => document.querySelector('.sk-report-recents-label'), 'recents label shows with empty search');
+check('recents label is present with empty search', !!document.querySelector('.sk-report-recents-label'));
+check('exactly one recent button, Testperson 01',
+  $$('.sk-report-recent').length === 1 && $$('.sk-report-recent')[0].textContent.trim() === 'Testperson 01');
+type(document.querySelector('.sk-report-search'), 'testperson');
+await until(() => $$('.sk-report-choice').length > 0, 'query shows matches');
+check('typing a query hides the recents', $$('.sk-report-recent').length === 0);
 
 // ---------------------------------------------------------------------------
 // Verdict

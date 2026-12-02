@@ -551,3 +551,11 @@ Joseph, using the apps himself: "Customer entry should be sorted in some order. 
 | Design | 4 | A recorded identity system (bone/ink/one accent), hero defaulter cards with ageing badges, a statement that prints like a business document, band chips, skeleton motif used with restraint. Docked one point: never rendered on a real device for this review. |
 | Innovation / Idea | 4 | The schema→app regeneration loop with a named agent hook is the entry's distinctive mechanism, and the kit genuinely raised a second, different app with zero kit changes. Docked one point: template + two proof apps is the category's known winning shape, adopted deliberately. |
 | Presentation | 3 | Showcase page and README are complete, honest and verified from a fresh clone. Capped at 3 until the demo video exists (it is recorded separately, Thu 3 Dec) and the Devpost text is written — neither is part of this build. |
+
+## Phase 18 addendum
+
+- The report chooser is search-first: no names show until you type, and the prompt reads "Type a name to search".
+- A Recent row (the last 5 statement choices, kept in localStorage) shows before typing once any exist.
+- Matches are capped at 30 rendered, with a "Showing 30 of N matches" line.
+- Tapping a name runs the statement and records the recent.
+- Browsing lists keep the Phase 17 scroll and search unchanged.

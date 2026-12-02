@@ -11,7 +11,7 @@ import { formFor, listFor } from './generated/forms.js';
 import { schema } from './generated/schema.js';
 import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFormatDate } from '../../kit/reports.js';
 
-const BUILD = 'Build 16 · 2 Dec 2026';
+const BUILD = 'Build 18 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -929,16 +929,32 @@ async function renderReportsView() {
     holder.appendChild(await reports.renderReport(schema, 'dailySummary'));
   });
 
-  const choices = [];
-  if (customers.length === 0) {
-    chooser.appendChild(el('div', 'sk-list-empty', 'No customers yet.'));
-  }
-  for (const c of customers) {
-    const btn = el('button', 'sk-report-choice');
+  let choices = [];
+  const mutedLine = (cls, text) => {
+    const d = el('div', cls, text);
+    d.style.cssText = 'padding:12px 14px;color:#6B6459;';
+    return d;
+  };
+  const RECENTS_KEY = 'gbesebook.statementRecents';
+  const readRecents = () => {
+    try {
+      const v = JSON.parse(localStorage.getItem(RECENTS_KEY) || '[]');
+      return Array.isArray(v) ? v : [];
+    } catch (e) { return []; }
+  };
+  const recordRecent = (id) => {
+    try {
+      const next = [id, ...readRecents().filter(x => x !== id)].slice(0, 5);
+      localStorage.setItem(RECENTS_KEY, JSON.stringify(next));
+    } catch (e) { /* storage failure must not break the view */ }
+  };
+  const customerButton = (c, cls) => {
+    const btn = el('button', cls);
     btn.type = 'button';
     btn.textContent = c.fullName;
     btn.style.cssText = 'display:block;width:100%;text-align:left;padding:12px 14px;background:none;border:none;border-bottom:1px solid #eee;font-size:1em;cursor:pointer;min-height:48px;box-sizing:border-box;';
     btn.addEventListener('click', async () => {
+      recordRecent(c.id);
       choices.forEach(b => { b.style.background = ''; });
       btn.style.background = '#EAF4EE';
       holder.innerHTML = '';
@@ -946,15 +962,44 @@ async function renderReportsView() {
       holder.appendChild(await renderStatementDocument(c.id, c.fullName));
     });
     choices.push(btn);
-    chooser.appendChild(btn);
-  }
-
-  searchInput.addEventListener('input', () => {
+    return btn;
+  };
+  const paint = () => {
     const q = searchInput.value.trim().toLowerCase();
-    choices.forEach((b, idx) => {
-      b.style.display = (q === '' || customers[idx].fullName.toLowerCase().includes(q)) ? '' : 'none';
-    });
-  });
+    chooser.innerHTML = '';
+    choices = [];
+    if (customers.length === 0) {
+      chooser.appendChild(el('div', 'sk-list-empty', 'No customers yet.'));
+      return;
+    }
+    if (q === '') {
+      const recents = readRecents()
+        .map(id => customers.find(c => c.id === id))
+        .filter(Boolean)
+        .slice(0, 5);
+      if (recents.length > 0) {
+        const label = el('div', 'sk-report-recents-label', 'Recent');
+        label.style.cssText = 'padding:10px 14px 4px;color:#6B6459;font-size:0.85em;';
+        chooser.appendChild(label);
+        for (const c of recents) chooser.appendChild(customerButton(c, 'sk-report-recent'));
+        return;
+      }
+      chooser.appendChild(mutedLine('sk-report-prompt', 'Type a name to search'));
+      return;
+    }
+    const matches = customers.filter(c => c.fullName.toLowerCase().includes(q));
+    if (matches.length === 0) {
+      chooser.appendChild(mutedLine('sk-report-none', 'No one matches that name.'));
+      return;
+    }
+    for (const c of matches.slice(0, 30)) chooser.appendChild(customerButton(c, 'sk-report-choice'));
+    if (matches.length > 30) {
+      chooser.appendChild(mutedLine('sk-report-more', `Showing 30 of ${matches.length} matches`));
+    }
+  };
+
+  searchInput.addEventListener('input', paint);
+  paint();
 
   viewEl.appendChild(dailyBtn);
   viewEl.appendChild(pickerRow);
