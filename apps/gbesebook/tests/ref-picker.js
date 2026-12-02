@@ -7,11 +7,14 @@
  * count shown).
  *   - Entries filter picker: 'All customers' pinned first; choosing a
  *     customer filters the list; choosing All restores.
- *   - Entry form Customer picker: cap line 'Showing 30 of 37'; partial-name
- *     typing offers only matches; phone digits find the customer; tapping a
- *     name sets the value and saving persists the entry under that customer;
- *     recents lead the list on the next form; the edit form opens showing
- *     the current customer; the customer page's Add entry preset pre-chooses.
+ *   - Batch form Customer picker (Entries tab): cap line 'Showing 30 of 37';
+ *     partial-name typing offers only matches; phone digits find the
+ *     customer; tapping a name sets the value and saving persists the entry
+ *     under that customer; recents lead the list on the next form; the edit
+ *     form opens showing the current customer; the customer page's Add entry
+ *     preset pre-chooses. Picker option rows are asserted at body size in
+ *     dark ink (Phase 24), in the stylesheet rule and on the elements, and
+ *     the report chooser names are asserted the same way.
  *   - Enum fields stay native selects (checked here via the Kind select).
  *
  * Run in Node (from the repo root):
@@ -165,20 +168,25 @@ await until(() => rowTitles().length === 2, 'All restores every entry');
 check('choosing All customers restores the full list', true);
 
 // ---------------------------------------------------------------------------
-// B — Form picker: cap line, name filter, phone search, save persists
+// B — Batch form picker (Entries tab): cap line, filters, style, save
 // ---------------------------------------------------------------------------
 
-click(btnByText('Add entry'));
-await until(() => document.querySelector('form'), 'entry form opens');
+click(btnByText('Add Entries'));
+await until(() => document.querySelector('form'), 'batch form opens');
 const form = document.querySelector('form');
-const picker = form.querySelector('[data-field="customer"] .sk-ref-picker');
-check('the Customer field is the searchable picker, not a native select',
-  !!picker && !form.querySelector('[data-field="customer"] select'));
-check('enum fields stay native selects', !!form.querySelector('[data-field="kind"] select'));
+const picker = form.querySelector('.sk-ref-picker');
+check('the batch form Customer field is the searchable picker, not a native select',
+  !!picker && !picker.querySelector('select'));
 await openPicker(picker, 'customer options load');
 const cap = picker.querySelector('.sk-ref-picker-more');
 check('cap line shows the true count', !!cap && cap.textContent.trim() === 'Showing 30 of 37');
 check('30 options rendered before typing', $$('.sk-ref-picker-option', picker).length === 30);
+const firstOpt = picker.querySelector('.sk-ref-picker-option');
+check('picker options carry the standard option class',
+  !!firstOpt && firstOpt.classList.contains('sk-ref-picker-option'));
+check('picker option text is body size (inline 1em)', !!firstOpt && firstOpt.style.fontSize === '1em');
+check('picker option text is dark ink, not link blue',
+  !!firstOpt && ['rgb(22, 25, 29)', '#16191d'].includes(firstOpt.style.color));
 type(picker.querySelector('.sk-ref-picker-search'), 'mari');
 await until(() => $$('.sk-ref-picker-option', picker).length === 2, 'name filter narrows');
 check('partial name offers only matches',
@@ -188,9 +196,11 @@ await until(() => $$('.sk-ref-picker-option', picker).length === 1, 'phone searc
 check('phone digits find the customer', optionTexts(picker)[0] === 'Cust 07');
 click(picker.querySelector('.sk-ref-picker-option'));
 check('tapping a name sets the picker value', picker.value === String(ids['Cust 07']));
-change(form.querySelector('[data-field="kind"] select'), 'credit');
-type(form.querySelector('[data-field="item"] input'), 'Rice');
-type(form.querySelector('[data-field="amount"] input'), '5000');
+const brow = form.querySelector('.sk-batch-rows').children[0];
+const bInputs = $$('input', brow);
+type(bInputs[0], 'Rice');
+type(bInputs[1], '1');
+type(bInputs[2], '5000');
 submitForm(form);
 await until(() => !document.querySelector('form'), 'form closes after save');
 const saved = await db.Entry.list({ customer: ids['Cust 07'] });
@@ -201,11 +211,11 @@ check('saving persists the entry under the chosen customer',
 // C — Recents, edit form, preset
 // ---------------------------------------------------------------------------
 
-await until(() => btnByText('Add entry'), 'back on the entries view');
-click(btnByText('Add entry'));
-await until(() => document.querySelector('form'), 'entry form reopens');
+await until(() => btnByText('Add Entries'), 'back on the entries view');
+click(btnByText('Add Entries'));
+await until(() => document.querySelector('form'), 'batch form reopens');
 const form2 = document.querySelector('form');
-const picker2 = form2.querySelector('[data-field="customer"] .sk-ref-picker');
+const picker2 = form2.querySelector('.sk-ref-picker');
 await openPicker(picker2, 'options load with recents');
 check('a Recent label shows after a choice', !!picker2.querySelector('.sk-ref-picker-recent-label'));
 check('the recent customer leads the list', optionTexts(picker2)[0] === 'Cust 07');
@@ -216,6 +226,7 @@ await until(() => $$('.sk-list-row').length > 0, 'entries list returns');
 click($$('.sk-list-row').find(r => r.textContent.includes('Cust 07')).querySelector('div'));
 await until(() => document.querySelector('form'), 'tapping a row opens the edit form');
 const editPicker = document.querySelector('form').querySelector('[data-field="customer"] .sk-ref-picker');
+check('enum fields stay native selects', !!document.querySelector('form').querySelector('[data-field="kind"] select'));
 await until(() => editPicker.querySelector('.sk-ref-picker-button').textContent.includes('Cust 07'),
   'edit form shows the current customer');
 check('edit form opens with the current record shown', editPicker.value === String(ids['Cust 07']));
@@ -234,6 +245,36 @@ await until(() => presetPicker.querySelector('.sk-ref-picker-button').textConten
 check('the defaults preset pre-chooses the customer',
   presetPicker.value === String(ids['Cust 07'])
   && presetPicker.querySelector('.sk-ref-picker-button').textContent.includes('Cust 07'));
+
+// ---------------------------------------------------------------------------
+// D — Stylesheet standard + report chooser names (Phase 24)
+// ---------------------------------------------------------------------------
+
+const css = readFileSync(path.join(here, '..', '..', '..', 'kit', 'shell.css'), 'utf8');
+function ruleFor(selector) {
+  const i = css.indexOf(selector);
+  if (i === -1) return '';
+  const open = css.indexOf('{', i);
+  const close = css.indexOf('}', open);
+  return css.slice(open, close);
+}
+check('shell.css picker option rule sets body font size',
+  ruleFor('.sk-ref-picker-option').includes('font-size: 1rem'));
+check('shell.css picker option rule sets ink colour',
+  ruleFor('.sk-ref-picker-option').includes('color: var(--color-text)'));
+check('shell.css picker option rule sets 48px rows',
+  ruleFor('.sk-ref-picker-option').includes('min-height: 48px'));
+check('shell.css report chooser rule sets body font size',
+  ruleFor('.sk-report-choice').includes('font-size: 1rem'));
+
+tab('reports');
+await until(() => document.querySelector('.sk-report-search'), 'reports view renders');
+type(document.querySelector('.sk-report-search'), 'Cust 07');
+await until(() => document.querySelector('.sk-report-choice'), 'chooser offers Cust 07');
+const choice = document.querySelector('.sk-report-choice');
+check('report chooser names are body size', choice.style.fontSize === '1em');
+check('report chooser names are dark ink',
+  ['rgb(22, 25, 29)', '#16191d'].includes(choice.style.color));
 
 console.log(failures === 0 ? `PASS: ${assertions} assertions` : `FAIL: ${failures} of ${assertions} assertions failed`);
 process.exit(failures === 0 ? 0 : 1);

@@ -11,6 +11,10 @@
  *     creates nothing; an empty save is refused too.
  *   - The single entry form derives Amount from Quantity × Unit Price
  *     and hides Item/Quantity/Unit Price for payments.
+ *   - Phase 24: the Entries tab's add flow is the SAME batch form with the
+ *     customer picked at the top — three items + part-payment, a
+ *     payment-only advance, a row missing its price, and no-customer
+ *     refusal are all driven there.
  *
  * Run in Node (from the repo root):
  *   node apps/gbesebook/tests/batch-flow.js
@@ -132,6 +136,8 @@ const viewText = () => document.getElementById('view').textContent;
 
 const { db } = await import('../generated/db.js');
 const custId = await db.Customer.add({ fullName: 'Adaeze Obi', phone: '0803 000 0000' });
+const balaId = await db.Customer.add({ fullName: 'Bala Musa', phone: '0805 000 0000' });
+const chidiId = await db.Customer.add({ fullName: 'Chidi Eze', phone: '0806 000 0000' });
 check('seed customer created', Number.isInteger(custId));
 
 await import('../app.js');
@@ -261,21 +267,152 @@ check('empty save created nothing', entries.length === 3);
 click(btnByText('Cancel', form3));
 
 // ---------------------------------------------------------------------------
-// D — single entry form: derivation + payment hides quantity fields
+// D — global batch flow from the Entries tab (Phase 24): the same invoice
+// form as the customer page, with the customer picked at the top
 // ---------------------------------------------------------------------------
+
+function summaryValueIn(form, label) {
+  const line = $$('div', form).find(d =>
+    d.childNodes.length > 0 && d.childNodes[0].nodeType === 3 &&
+    d.childNodes[0].textContent.startsWith(label));
+  return line ? line.querySelector('span.money').textContent : null;
+}
+async function pickCustomer(form, name) {
+  const picker = form.querySelector('.sk-ref-picker');
+  click(picker.querySelector('.sk-ref-picker-button'));
+  await until(() => picker.querySelector('.sk-ref-picker-option'), 'picker options load');
+  type(picker.querySelector('.sk-ref-picker-search'), name);
+  await until(() => [...picker.querySelectorAll('.sk-ref-picker-option')]
+    .some(o => o.textContent.includes(name)), name + ' offered');
+  click([...picker.querySelectorAll('.sk-ref-picker-option')]
+    .find(o => o.textContent.includes(name)));
+  return picker;
+}
+function paidInputOf(form) {
+  return $$('label', form)
+    .find(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now')
+    .querySelector('input');
+}
 
 const entriesTab = document.querySelector('.tabbar__btn[data-view="entries"]');
 click(entriesTab);
-await until(() => btnByText('Add entry'), 'entries view renders');
+await until(() => btnByText('Add Entries'), 'entries view renders');
+click(btnByText('Add Entries'));
+await until(() => document.querySelector('#view form'), 'global batch form opens');
+const gForm = document.querySelector('#view form');
+check('global batch heading carries no preset customer name',
+  gForm.parentElement.textContent.includes('Add Entries')
+  && !gForm.parentElement.textContent.includes('Add Entries —'));
+const gPicker = await pickCustomer(gForm, 'Bala Musa');
+check('global picker holds Bala', gPicker.value === String(balaId));
+const gRows = gForm.querySelector('.sk-batch-rows');
+let gi = gRows.children[0].querySelectorAll('input');
+type(gi[0], 'Rice'); type(gi[1], '2'); type(gi[2], '10000');
+click(btnByText('+ Add Item', gForm));
+gi = gRows.children[1].querySelectorAll('input');
+type(gi[0], 'Beans'); type(gi[1], '3'); type(gi[2], '5000');
+click(btnByText('+ Add Item', gForm));
+gi = gRows.children[2].querySelectorAll('input');
+type(gi[0], 'Yam'); type(gi[1], '1'); type(gi[2], '8000');
+type(paidInputOf(gForm), '13000');
+check('global summary goods is ₦43,000', summaryValueIn(gForm, 'Total for goods: ') === '₦43,000');
+check('global summary added is ₦30,000', summaryValueIn(gForm, "Added to What's Owed: ") === '₦30,000');
+submitForm(gForm);
+await until(() => !document.querySelector('#view form') && viewText().includes('Bala Musa'),
+  'save returns to the entries view showing Bala');
+const balaEntries = await db.Entry.list({ customer: balaId });
+check('global batch created exactly 4 entries for Bala', balaEntries.length === 4);
+check('three credit entries carry the row amounts (20000, 15000, 8000)',
+  [20000, 15000, 8000].every(a => balaEntries.some(e => e.kind === 'credit' && e.amount === a)));
+const balaPay = balaEntries.find(e => e.kind === 'payment');
+check('one payment entry of 13000', !!balaPay && balaPay.amount === 13000);
+const balaEnriched = await db.Customer.withComputed(await db.Customer.get(balaId));
+check('Bala balance nets to 30000', balaEnriched.balance === 30000);
+
+// ---------------------------------------------------------------------------
+// E — payment-only from the Entries tab: money paid ahead (Phase 24)
+// ---------------------------------------------------------------------------
+
+click(btnByText('Add Entries'));
+await until(() => document.querySelector('#view form'), 'global batch form reopens');
+const pForm = document.querySelector('#view form');
+await pickCustomer(pForm, 'Chidi Eze');
+type(paidInputOf(pForm), '1000000');
+check('payment-only summary added reads with us, not negative money',
+  summaryValueIn(pForm, "Added to What's Owed: ") === '₦1,000,000 with us');
+submitForm(pForm);
+await until(() => !document.querySelector('#view form'), 'payment-only save completes');
+const chidiEntries = await db.Entry.list({ customer: chidiId });
+check('payment-only created exactly one entry', chidiEntries.length === 1);
+check('the one entry is a payment of 1000000',
+  chidiEntries[0].kind === 'payment' && chidiEntries[0].amount === 1000000);
+const chidiEnriched = await db.Customer.withComputed(await db.Customer.get(chidiId));
+check('Chidi balance is -1000000 (money with us)', chidiEnriched.balance === -1000000);
+click(document.querySelector('.tabbar__btn[data-view="customers"]'));
+await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Chidi Eze')), 'customers list shows Chidi');
+click($$('.sk-list-row').find(r => r.textContent.includes('Chidi Eze')).querySelector('div'));
+await until(() => btnByText('Add Entries'), 'Chidi detail renders');
+check('Chidi page says the advance in words',
+  viewText().includes('Balance: ₦1,000,000 with us (paid ahead)'));
+
+// ---------------------------------------------------------------------------
+// F — a row missing its price blocks the whole global save (Phase 24)
+// ---------------------------------------------------------------------------
+
+click(entriesTab);
+await until(() => btnByText('Add Entries'), 'entries view again');
+click(btnByText('Add Entries'));
+await until(() => document.querySelector('#view form'), 'batch form for the refusal test');
+const rForm = document.querySelector('#view form');
+await pickCustomer(rForm, 'Adaeze Obi');
+const ri = rForm.querySelector('.sk-batch-rows').children[0].querySelectorAll('input');
+type(ri[0], 'Sugar'); type(ri[1], '2');
+submitForm(rForm);
+await until(() => {
+  const box = rForm.querySelector('.sk-error-summary');
+  return box && box.style.display !== 'none'
+    && box.textContent.includes('Row 1') && box.textContent.includes('Unit Price');
+}, 'row-named price refusal appears');
+check('missing price refused, naming Row 1 and Unit Price', true);
+entries = await db.Entry.list({ customer: custId });
+check('refused global batch created nothing', entries.length === 3);
+click(btnByText('Cancel', rForm));
+await until(() => !document.querySelector('#view form'), 'refusal form cancelled');
+
+// ---------------------------------------------------------------------------
+// G — no customer chosen: refused in plain words (Phase 24)
+// ---------------------------------------------------------------------------
+
+click(btnByText('Add Entries'));
+await until(() => document.querySelector('#view form'), 'batch form for the no-customer test');
+const nForm = document.querySelector('#view form');
+const ni = nForm.querySelector('.sk-batch-rows').children[0].querySelectorAll('input');
+type(ni[0], 'Rice'); type(ni[1], '1'); type(ni[2], '100');
+submitForm(nForm);
+await until(() => {
+  const box = nForm.querySelector('.sk-error-summary');
+  return box && box.style.display !== 'none'
+    && box.textContent.includes('Choose the customer first.');
+}, 'no-customer refusal appears');
+check('saving without a customer is refused in plain words', true);
+const allEntries = await db.Entry.list();
+check('no-customer save created nothing', allEntries.length === 8);
+click(btnByText('Cancel', nForm));
+
+// ---------------------------------------------------------------------------
+// H — single entry form (customer page): derivation + payment hides fields
+// ---------------------------------------------------------------------------
+
+click(document.querySelector('.tabbar__btn[data-view="customers"]'));
+await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Adaeze Obi')), 'customers list returns');
+click($$('.sk-list-row').find(r => r.textContent.includes('Adaeze Obi')).querySelector('div'));
+await until(() => btnByText('Add entry'), 'Adaeze detail renders');
 click(btnByText('Add entry'));
 await until(() => document.querySelector('#view form'), 'single entry form opens');
 const singleForm = document.querySelector('#view form');
 
 const custPicker = singleForm.querySelector('[data-field="customer"] .sk-ref-picker');
-click(custPicker.querySelector('.sk-ref-picker-button'));
-await until(() => custPicker.querySelector('.sk-ref-picker-option'), 'customer options load');
-click([...custPicker.querySelectorAll('.sk-ref-picker-option')].find(b => b.dataset.id === String(custId)));
-check('customer picker holds the chosen customer', custPicker.value === String(custId));
+check('single form customer picker is preset to Adaeze', custPicker.value === String(custId));
 const kindSelect = singleForm.querySelector('[data-field="kind"] select');
 change(kindSelect, 'credit');
 

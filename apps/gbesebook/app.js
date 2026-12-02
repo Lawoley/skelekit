@@ -42,7 +42,7 @@ import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFor
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 23 · 2 Dec 2026';
+const BUILD = 'Build 24 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -533,17 +533,24 @@ async function renderEntriesView(params = {}) {
   }
   renderList();
 
-  // --- Add entry button + form ---
+  // --- Add Entries button + form: the same batch invoice form as the
+  // customer page, with the customer picked at the top ---
   let entryForm = null;
-  const addBtn = el('button', 'btn btn-primary btn-block', 'Add entry');
+  const addBtn = el('button', 'btn btn-primary btn-block', 'Add Entries');
   addBtn.style.marginTop = '16px';
+  const closeEntryForm = () => {
+    if (entryForm) { entryForm.remove(); entryForm = null; }
+    addBtn.textContent = 'Add Entries';
+  };
   addBtn.addEventListener('click', () => {
-    if (entryForm) { entryForm.remove(); entryForm = null; addBtn.textContent = 'Add entry'; return; }
+    if (entryForm) { closeEntryForm(); return; }
     addBtn.textContent = 'Close form';
-    entryForm = makeEntryForm(
-      picker.value ? { customer: Number(picker.value) } : {}
-    );
+    entryForm = makeBatchEntryForm({
+      onCancel: closeEntryForm,
+      onSaved: (savedCustomerId) => navigate('entries', { customerId: savedCustomerId }),
+    });
     addBtn.after(entryForm);
+    if (entryForm.scrollIntoView) entryForm.scrollIntoView({ block: 'nearest' });
   });
   viewEl.appendChild(addBtn);
 }
@@ -624,9 +631,9 @@ function makeEntryForm({ record = null, customerId = null } = {}) {
   return form;
 }
 
-function makeBatchEntryForm({ customerId, customerName, onCancel }) {
+function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, onSaved = null }) {
   const wrap = el('div');
-  const heading = el('h2', null, 'Add Entries — ' + customerName);
+  const heading = el('h2', null, customerName ? 'Add Entries — ' + customerName : 'Add Entries');
   heading.style.cssText = 'font-size:1.05em;margin:6px 0 12px 0;';
   wrap.appendChild(heading);
 
@@ -640,6 +647,18 @@ function makeBatchEntryForm({ customerId, customerName, onCancel }) {
   errorBox.setAttribute('role', 'alert');
   errorBox.style.cssText = 'background:#fdecea;border:1px solid #c0392b;border-radius:4px;padding:8px 12px;color:#c0392b;font-size:0.9em;display:none;';
   form.appendChild(errorBox);
+
+  // No preset customer (the global Entries flow): pick the customer at the top.
+  let customerPicker = null;
+  if (!customerId) {
+    const pickerWrap = el('div');
+    pickerWrap.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
+    const pickerTitle = el('span', null, 'Customer');
+    pickerTitle.style.cssText = 'font-weight:600;font-size:0.95em;';
+    customerPicker = forms.createRefPicker({ schema, target: 'Customer' });
+    pickerWrap.append(pickerTitle, customerPicker);
+    form.appendChild(pickerWrap);
+  }
 
   const COMPACT = 'height:36px;padding:6px 8px;border:1px solid #bbb;border-radius:4px;font-size:0.95em;background:#fff;color:#222;box-sizing:border-box;';
 
@@ -795,7 +814,7 @@ function makeBatchEntryForm({ customerId, customerName, onCancel }) {
     const paidShown = Number.isNaN(paid) ? 0 : paid;
     goodsEl.textContent = formatMoney(goods);
     paidEl.textContent = formatMoney(paidShown);
-    addedEl.textContent = formatMoney(goods - paidShown);
+    addedEl.textContent = formatBalance(goods - paidShown);
   }
   updateSummary();
 
@@ -831,6 +850,7 @@ function makeBatchEntryForm({ customerId, customerName, onCancel }) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     showErrors([]);
+    const targetCustomerId = customerId || (customerPicker && customerPicker.value ? Number(customerPicker.value) : null);
     const completed = [];
     const problems = [];
     rows.forEach((row, idx) => {
@@ -849,22 +869,24 @@ function makeBatchEntryForm({ customerId, customerName, onCancel }) {
     const paid = paidRaw === '' ? 0 : looseNum(paidRaw);
     if (Number.isNaN(paid) || paid < 0) problems.push('Paid Now must be a number, 0 or more.');
     if (problems.length === 0 && completed.length === 0 && !(paid > 0)) problems.push('Add at least one item, or a payment, before saving.');
+    if (!targetCustomerId) problems.unshift('Choose the customer first.');
     if (problems.length) { showErrors(problems); return; }
     const date = dateInput.value || todayISO();
     saveBtn.disabled = true;
     try {
       for (const c of completed) {
-        await db.Entry.add({ customer: customerId, kind: 'credit', item: c.item, quantity: c.quantity, unitPrice: c.unitPrice, amount: c.amount, date });
+        await db.Entry.add({ customer: targetCustomerId, kind: 'credit', item: c.item, quantity: c.quantity, unitPrice: c.unitPrice, amount: c.amount, date });
       }
       if (paid > 0) {
-        await db.Entry.add({ customer: customerId, kind: 'payment', amount: paid, date });
+        await db.Entry.add({ customer: targetCustomerId, kind: 'payment', amount: paid, date });
       }
     } catch (err) {
       saveBtn.disabled = false;
       showErrors([String(err && err.message ? err.message : err)]);
       return;
     }
-    navigate('customer', { customerId });
+    if (onSaved) onSaved(targetCustomerId);
+    else navigate('customer', { customerId: targetCustomerId });
   });
 
   return wrap;
@@ -964,7 +986,7 @@ async function renderOwingView() {
   wrap.style.cssText = 'margin-bottom:12px;';
   const sortBtn = el('button', 'sk-sort-button');
   sortBtn.type = 'button';
-  sortBtn.style.cssText = 'background:#fff;border:1px solid #bbb;border-radius:8px;padding:8px 14px;min-height:40px;font-weight:600;cursor:pointer;color:#333;box-sizing:border-box;';
+  sortBtn.style.cssText = 'background:#fff;border:1px solid #bbb;border-radius:8px;padding:8px 14px;min-height:48px;font-size:1em;font-weight:600;cursor:pointer;color:#333;box-sizing:border-box;';
   const sortMenu = el('div', 'sk-sort-menu');
   sortMenu.style.cssText = 'background:#fff;border:1px solid #ddd;border-radius:8px;margin-top:4px;overflow:hidden;display:none;';
   let menuOpen = false;
@@ -984,7 +1006,7 @@ async function renderOwingView() {
       const opt = el('button', 'sk-sort-option');
       opt.type = 'button';
       opt.textContent = isActive ? `✓ ${label}` : label;
-      opt.style.cssText = 'display:block;width:100%;text-align:left;padding:10px 14px;min-height:44px;background:none;border:none;border-bottom:1px solid #eee;cursor:pointer;box-sizing:border-box;' + (isActive ? 'font-weight:700;' : '');
+      opt.style.cssText = 'display:block;width:100%;text-align:left;padding:10px 14px;min-height:48px;background:none;border:none;border-bottom:1px solid #eee;cursor:pointer;box-sizing:border-box;font-size:1em;color:#16191D;' + (isActive ? 'font-weight:700;' : '');
       opt.addEventListener('click', () => {
         owingSort = key;
         owingShown = 50;
@@ -1073,7 +1095,7 @@ async function renderOwingView() {
       count.style.cssText = 'color:#888;margin:8px 0;';
       const more = el('button', 'sk-owing-more', 'Show More');
       more.type = 'button';
-      more.style.cssText = 'min-height:48px;padding:8px 16px;border:1.5px solid #bbb;border-radius:8px;background:#fff;font-weight:600;cursor:pointer;';
+      more.style.cssText = 'min-height:48px;padding:8px 16px;border:1.5px solid #bbb;border-radius:8px;background:#fff;font-weight:600;cursor:pointer;font-size:1em;color:#16191D;';
       more.addEventListener('click', () => { owingShown += 50; paintOwing(); });
       owingFooter.appendChild(count);
       owingFooter.appendChild(more);
@@ -1157,7 +1179,7 @@ async function renderReportsView() {
     const btn = el('button', cls);
     btn.type = 'button';
     btn.textContent = c.fullName;
-    btn.style.cssText = 'display:block;width:100%;text-align:left;padding:12px 14px;background:none;border:none;border-bottom:1px solid #eee;font-size:1em;cursor:pointer;min-height:48px;box-sizing:border-box;';
+    btn.style.cssText = 'display:block;width:100%;text-align:left;padding:12px 14px;background:none;border:none;border-bottom:1px solid #eee;font-size:1em;cursor:pointer;min-height:48px;box-sizing:border-box;color:#16191D;';
     btn.addEventListener('click', async () => {
       recordRecent(c.id);
       choices.forEach(b => { b.style.background = ''; });

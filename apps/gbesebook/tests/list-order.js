@@ -210,13 +210,13 @@ await until(() => rowTitles()[0] === 'Zainab Bello', 'entries re-order oldest fi
 check('Oldest order reverses the list',
   JSON.stringify(rowTitles()) === JSON.stringify(['Zainab Bello', 'Bola Ahmed', 'adaeze Obi', 'adaeze Obi']));
 
-click(btnByText('Add entry'));
-await until(() => document.querySelector('#view form'), 'entry form opens');
-const custPicker = document.querySelector('[data-field="customer"] .sk-ref-picker');
+click(btnByText('Add Entries'));
+await until(() => document.querySelector('#view form'), 'batch form opens');
+const custPicker = document.querySelector('#view form .sk-ref-picker');
 click(custPicker.querySelector('.sk-ref-picker-button'));
 await until(() => custPicker.querySelectorAll('.sk-ref-picker-option').length === 3, 'customer options load');
 const optionTexts = [...custPicker.querySelectorAll('.sk-ref-picker-option')].map(o => o.textContent);
-check('entry form customer picker is alphabetical',
+check('batch form customer picker is alphabetical',
   JSON.stringify(optionTexts) === JSON.stringify(['adaeze Obi', 'Bola Ahmed', 'Zainab Bello']));
 
 // ---------------------------------------------------------------------------

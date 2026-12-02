@@ -43,7 +43,7 @@ import { createReportEngine, formatDate } from '../../kit/reports.js';
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 23 · 2 Dec 2026';
+const BUILD = 'Build 24 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -482,7 +482,7 @@ async function renderAttendanceView() {
       const presentBtn = el('button', 'btn', 'Present');
       const absentBtn  = el('button', 'btn', 'Absent');
       for (const b of [presentBtn, absentBtn]) {
-        b.style.minHeight = '44px';
+        b.style.minHeight = '48px';
         b.style.minWidth = '88px';
       }
 

@@ -579,12 +579,12 @@ p + p { margin-top: var(--space-3); }
 }
 
 /* Delete button inside list row — quiet danger, sits top-right */
-.sk-list-row button {
+.sk-list-row button.sk-row-delete {
   flex-shrink: 0;
-  min-height: 36px;
+  min-height: 48px;
   min-width: 48px;
   padding: var(--space-1) var(--space-3);
-  font-size: 0.8rem;
+  font-size: 1rem;
   font-weight: 600;
   background: transparent;
   color: var(--color-danger);
@@ -594,11 +594,11 @@ p + p { margin-top: var(--space-3); }
   transition: background var(--transition-fast), color var(--transition-fast);
   -webkit-tap-highlight-color: transparent;
 }
-.sk-list-row button:hover {
+.sk-list-row button.sk-row-delete:hover {
   background: var(--color-danger-bg);
   border-color: var(--color-danger);
 }
-.sk-list-row button:active {
+.sk-list-row button.sk-row-delete:active {
   background: var(--color-danger);
   color: #fff;
   border-color: var(--color-danger);
@@ -1117,4 +1117,19 @@ p + p { margin-top: var(--space-3); }
   .sk-skeleton-card {
     display: none;
   }
+}
+
+.sk-ref-picker-option {
+  font-size: 1rem;
+  color: var(--color-text);
+  min-height: 48px;
+  padding: 12px 14px;
+}
+
+.sk-report-choice,
+.sk-report-recent {
+  font-size: 1rem;
+  color: var(--color-text);
+  min-height: 48px;
+  padding: 12px 14px;
 }

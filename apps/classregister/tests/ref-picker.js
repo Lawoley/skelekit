@@ -148,6 +148,12 @@ const subjectPicker = form.querySelector('[data-field="subject"] .sk-ref-picker'
 check('pupil and subject fields are pickers, not native selects',
   !!pupilPicker && !!subjectPicker && !form.querySelector('[data-field="pupil"] select'));
 await openPicker(pupilPicker, 'pupil options load');
+const firstOpt = pupilPicker.querySelector('.sk-ref-picker-option');
+check('picker options carry the standard option class',
+  !!firstOpt && firstOpt.classList.contains('sk-ref-picker-option'));
+check('picker option text is body size (inline 1em)', !!firstOpt && firstOpt.style.fontSize === '1em');
+check('picker option text is dark ink, not link blue',
+  !!firstOpt && ['rgb(22, 25, 29)', '#16191d'].includes(firstOpt.style.color));
 type(pupilPicker.querySelector('.sk-ref-picker-search'), 'bola');
 await until(() => $$('.sk-ref-picker-option', pupilPicker).length === 1, 'pupil filter narrows');
 check('partial pupil name offers only the match', optionTexts(pupilPicker)[0] === 'Bola Ahmed');
@@ -190,6 +196,34 @@ await openPicker(filter, 'filter options reload');
 click(filter.querySelector('.sk-ref-picker-option.sk-ref-picker-pinned'));
 await until(() => scoreRowsText().some(t => t.includes('Bola Ahmed')), 'All restores every score');
 check('choosing All pupils restores the full list', true);
+
+// ---------------------------------------------------------------------------
+// C — Stylesheet standard + unmarked optional labels (Phase 24)
+// ---------------------------------------------------------------------------
+
+const css = readFileSync(path.join(here, '..', '..', '..', 'kit', 'shell.css'), 'utf8');
+function ruleFor(selector) {
+  const i = css.indexOf(selector);
+  if (i === -1) return '';
+  const open = css.indexOf('{', i);
+  const close = css.indexOf('}', open);
+  return css.slice(open, close);
+}
+check('shell.css picker option rule sets body font size',
+  ruleFor('.sk-ref-picker-option').includes('font-size: 1rem'));
+check('shell.css picker option rule sets ink colour',
+  ruleFor('.sk-ref-picker-option').includes('color: var(--color-text)'));
+
+tab('pupils');
+await until(() => btnByText('Add pupil'), 'pupils view renders');
+click(btnByText('Add pupil'));
+await until(() => document.querySelector('form'), 'pupil form opens');
+const pupilForm = document.querySelector('form');
+const admLabel = pupilForm.querySelector('[data-field="admissionNo"] label');
+check('Admission No label carries no (optional) marker',
+  !!admLabel && !admLabel.textContent.includes('(optional)'));
+check('no label in the pupil form carries an (optional) marker',
+  !$$('label', pupilForm).some(l => l.textContent.includes('(optional)')));
 
 console.log(failures === 0 ? `PASS: ${assertions} assertions` : `FAIL: ${failures} of ${assertions} assertions failed`);
 process.exit(failures === 0 ? 0 : 1);

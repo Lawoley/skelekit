@@ -251,7 +251,7 @@ export function createFormEngine(db) {
       opt.className = pinned ? 'sk-ref-picker-option sk-ref-picker-pinned' : 'sk-ref-picker-option';
       opt.dataset.id = String(id);
       opt.textContent = text;
-      opt.style.cssText = 'display:block;width:100%;text-align:left;padding:12px 14px;min-height:48px;background:none;border:none;border-bottom:1px solid #eee;cursor:pointer;box-sizing:border-box;';
+      opt.style.cssText = 'display:block;width:100%;text-align:left;padding:12px 14px;min-height:48px;background:none;border:none;border-bottom:1px solid #eee;cursor:pointer;box-sizing:border-box;font-size:1em;color:#16191D;';
       opt.addEventListener('click', () => choose(id, pinned));
       return opt;
     }
@@ -394,7 +394,7 @@ export function createFormEngine(db) {
     const controlMap = {}; // fieldName → HTMLElement
 
     for (const field of fields) {
-      const { name, type, required, values, target, min, max } = field;
+      const { name, type, required, values, target, min, max, showOptional } = field;
 
       const wrapper = document.createElement('div');
       wrapper.className = 'sk-field';
@@ -403,6 +403,12 @@ export function createFormEngine(db) {
 
       const label = document.createElement('label');
       label.textContent = humanLabel(name);
+      if (showOptional && !required) {
+        const suffix = document.createElement('span');
+        suffix.textContent = ' (optional)';
+        suffix.style.cssText = 'color:#777;font-weight:400;';
+        label.appendChild(suffix);
+      }
       label.style.cssText = 'font-weight:600;font-size:0.95em;';
 
       let control;
@@ -718,7 +724,7 @@ export function createFormEngine(db) {
       wrap.style.cssText = 'margin-bottom:12px;';
       const sortBtn = mk('button', 'sk-sort-button');
       sortBtn.type = 'button';
-      sortBtn.style.cssText = 'background:#fff;border:1px solid #bbb;border-radius:8px;padding:8px 14px;min-height:40px;font-weight:600;cursor:pointer;color:#333;box-sizing:border-box;';
+      sortBtn.style.cssText = 'background:#fff;border:1px solid #bbb;border-radius:8px;padding:8px 14px;min-height:48px;font-size:1em;font-weight:600;cursor:pointer;color:#333;box-sizing:border-box;';
       const sortMenu = mk('div', 'sk-sort-menu');
       sortMenu.style.cssText = 'background:#fff;border:1px solid #ddd;border-radius:8px;margin-top:4px;overflow:hidden;display:none;';
       let menuOpen = false;
@@ -738,7 +744,7 @@ export function createFormEngine(db) {
           const opt = mk('button', 'sk-sort-option');
           opt.type = 'button';
           opt.textContent = isActive ? `✓ ${label}` : label;
-          opt.style.cssText = 'display:block;width:100%;text-align:left;padding:10px 14px;min-height:44px;background:none;border:none;border-bottom:1px solid #eee;cursor:pointer;box-sizing:border-box;' + (isActive ? 'font-weight:700;' : '');
+          opt.style.cssText = 'display:block;width:100%;text-align:left;padding:10px 14px;min-height:48px;background:none;border:none;border-bottom:1px solid #eee;cursor:pointer;box-sizing:border-box;font-size:1em;color:#16191D;' + (isActive ? 'font-weight:700;' : '');
           opt.addEventListener('click', () => {
             activeSortKey = key;
             shownCount = 50;
@@ -913,6 +919,7 @@ export function createFormEngine(db) {
         // Delete button
         const deleteBtn = document.createElement('button');
         deleteBtn.type = 'button';
+        deleteBtn.className = 'sk-row-delete';
         deleteBtn.textContent = 'Delete';
         deleteBtn.style.cssText = [
           'position:absolute',
@@ -922,10 +929,10 @@ export function createFormEngine(db) {
           'color:#fff',
           'border:none',
           'border-radius:4px',
-          'padding:6px 12px',
-          'font-size:0.8em',
+          'padding:10px 14px',
+          'font-size:1em',
           'cursor:pointer',
-          'min-height:36px',
+          'min-height:48px',
           'min-width:48px',
         ].join(';');
 
@@ -961,7 +968,7 @@ export function createFormEngine(db) {
         more.type = 'button';
         more.className = 'sk-list-more';
         more.textContent = 'Show More';
-        more.style.cssText = 'min-height:48px;padding:8px 16px;border:1.5px solid #bbb;border-radius:8px;background:#fff;font-weight:600;cursor:pointer;';
+        more.style.cssText = 'min-height:48px;padding:8px 16px;border:1.5px solid #bbb;border-radius:8px;background:#fff;font-weight:600;cursor:pointer;font-size:1em;color:#16191D;';
         more.addEventListener('click', () => { shownCount += 50; paint(); });
         footerHolder.appendChild(count);
         footerHolder.appendChild(more);

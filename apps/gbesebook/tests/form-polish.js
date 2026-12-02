@@ -123,6 +123,23 @@ await until(() => document.querySelector('#view form'), 'add customer form');
   check('typing a valid phone clears the error', !wrap.querySelector('.sk-field-error'));
 }
 
+// --- Notes carries (optional); required fields stay unmarked (Phase 24)
+{
+  const form = document.querySelector('#view form');
+  const notesLabel = form.querySelector('[data-field="notes"] label');
+  check('Notes label reads Notes with the (optional) suffix',
+    !!notesLabel && notesLabel.textContent.includes('Notes')
+    && notesLabel.textContent.includes('(optional)'));
+  const suffix = notesLabel ? notesLabel.querySelector('span') : null;
+  check('the (optional) suffix is a muted span inside the label',
+    !!suffix && suffix.textContent.includes('(optional)'));
+  const nameLabel = form.querySelector('[data-field="fullName"] label');
+  const phoneLabel = form.querySelector('[data-field="phone"] label');
+  check('required fields stay unmarked',
+    !!nameLabel && !nameLabel.textContent.includes('(optional)')
+    && !!phoneLabel && !phoneLabel.textContent.includes('(optional)'));
+}
+
 // --- Forgiving numbers (kit entry form)
 async function openDetail() {
   tab('customers');
@@ -139,6 +156,9 @@ await until(() => document.querySelector('#view form [data-field="amount"]'), 'e
   check('Customer picker is preset to the customer from their page', String(custPicker.value) === String(custId));
   await until(() => custPicker.querySelector('.sk-ref-picker-button').textContent.includes('Form Tester'), 'picker shows the preset name');
   check('picker button shows the preset customer name', custPicker.querySelector('.sk-ref-picker-button').textContent.includes('Form Tester'));
+  const itemLabel = form.querySelector('[data-field="item"] label');
+  check('Item label carries no (optional) marker',
+    !!itemLabel && !itemLabel.textContent.includes('(optional)'));
   const kind = form.querySelector('[data-field="kind"] select');
   kind.value = 'credit';
   kind.dispatchEvent(new window.Event('change', { bubbles: true }));

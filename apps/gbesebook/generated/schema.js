@@ -21,7 +21,8 @@ export const schema = {
         },
         {
           "name": "notes",
-          "type": "text"
+          "type": "text",
+          "showOptional": true
         }
       ],
       "computed": [

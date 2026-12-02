@@ -15,7 +15,7 @@ entities:
     fields:
       - { name: fullName, type: text, required: true }
       - { name: phone, type: phone, required: true }
-      - { name: notes, type: text }
+      - { name: notes, type: text, showOptional: true }
     computed:
       - name: balance
         from: Entry
