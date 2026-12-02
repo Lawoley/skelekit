@@ -426,6 +426,86 @@ p + p { margin-top: var(--space-3); }
   width: 100%;
 }
 
+/* Quiet text button — back links and rare page-management actions */
+.btn-text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 36px;
+  padding: var(--space-1) var(--space-2);
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.2;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  cursor: pointer;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn-text:hover {
+  color: var(--color-accent-dark);
+  text-decoration: underline;
+}
+.btn-text:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 4px rgba(0,166,81,.22);
+}
+/* Danger as quiet red text — destructive and rare, so it does not shout */
+.btn-text-danger { color: var(--color-danger); }
+.btn-text-danger:hover { color: var(--color-danger-dark); }
+
+/* =========================================================================
+   DETAIL PAGES — the name is the header; the money gets its own line
+   ========================================================================= */
+
+.detail-name {
+  margin: 0 0 var(--space-3);
+  overflow-wrap: break-word;
+}
+
+/* Summary band under the name: the figure alone on its own line */
+.detail-summary {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-1);
+  padding: var(--space-4) var(--space-5);
+  margin-bottom: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.detail-summary .money {
+  font-size: 1.3rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.detail-summary__sub {
+  color: var(--color-text-secondary);
+  font-size: 0.95rem;
+}
+
+/* One even row of everyday actions under the primary button */
+.detail-actions {
+  display: flex;
+  gap: 10px;
+  margin-bottom: var(--space-3);
+}
+.detail-actions > * {
+  flex: 1 1 0;
+  min-height: 44px;
+}
+
+/* Quiet management row — edit and delete as small text buttons */
+.detail-manage {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-5);
+}
+
 /* =========================================================================
    FORMS  (class hooks from kit/forms.js)
    ========================================================================= */

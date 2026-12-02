@@ -43,7 +43,7 @@ import { createReportEngine, formatDate } from '../../kit/reports.js';
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 29 · 2 Dec 2026';
+const BUILD = 'Build 30 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -273,8 +273,11 @@ async function renderPupilDetailView(pupilId) {
   }
   const enriched = await db.Pupil.withComputed(pupil);
 
-  const head = viewHeader(pupil.fullName, () => navigate('pupils'));
-  viewEl.appendChild(head);
+  // --- Header: a quiet back link, then the name standing alone ---
+  const backBtn = el('button', 'btn-text', '← Back');
+  backBtn.addEventListener('click', () => navigate('pupils'));
+  viewEl.appendChild(backBtn);
+  viewEl.appendChild(el('h1', 'detail-name', pupil.fullName));
 
   // --- Computed summary card ---
   const card = el('div', 'balance-card age-fresh');
@@ -296,14 +299,15 @@ async function renderPupilDetailView(pupilId) {
       : 'Attendance: no marks yet'));
   viewEl.appendChild(card);
 
-  // --- Edit pupil ---
-  const btnRow = el('div');
-  btnRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:10px;margin:20px 0;';
-  const editBtn = el('button', 'btn', 'Edit pupil');
-  const deleteBtn = el('button', 'btn btn-danger', 'Delete pupil');
-  btnRow.appendChild(editBtn);
-  btnRow.appendChild(deleteBtn);
-  viewEl.appendChild(btnRow);
+  // --- Page management: a quiet row of small text buttons ---
+  const manageRow = el('div', 'detail-manage');
+  manageRow.style.marginTop = '16px';
+  const editBtn = el('button', 'btn-text', 'Edit pupil');
+  const deleteBtn = el('button', 'btn-text btn-text-danger', 'Delete pupil');
+  manageRow.appendChild(editBtn);
+  manageRow.appendChild(deleteBtn);
+  viewEl.appendChild(manageRow);
+  const formAnchor = manageRow;
 
   let editForm = null;
   deleteBtn.addEventListener('click', async () => {
@@ -335,7 +339,7 @@ async function renderPupilDetailView(pupilId) {
       onSaved: () => navigate('pupil', { pupilId }),
       onCancel: () => { editForm.remove(); editForm = null; },
     });
-    btnRow.after(editForm);
+    formAnchor.after(editForm);
   });
 
   // --- Their scores ---

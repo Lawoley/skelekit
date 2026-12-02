@@ -106,8 +106,9 @@ async function openDetail(name) {
 {
   await openDetail('Bola Empty');
   const btn = buttonWith('Delete customer');
-  report('(a) Detail view offers a danger-styled "Delete customer" button',
-    !!btn && btn.className.includes('btn-danger'), btn ? btn.className : 'missing');
+  report('(a) Detail view offers a quiet danger-styled "Delete customer" button (red text, Phase 30)',
+    !!btn && btn.className.includes('btn-text-danger') && !btn.classList.contains('btn-danger'),
+    btn ? btn.className : 'missing');
 
   confirmMessages.length = 0; alerts.length = 0; confirmAnswer = true;
   btn.click();

@@ -106,8 +106,14 @@ async function openDetail(name) {
 {
   await openDetail('Emeka Empty');
   const btn = buttonWith('Delete pupil');
-  report('(a) Detail view offers a danger-styled "Delete pupil" button',
-    !!btn && btn.className.includes('btn-danger'), btn ? btn.className : 'missing');
+  report('(a) Detail view offers a quiet danger-styled "Delete pupil" button (red text, Phase 30)',
+    !!btn && btn.className.includes('btn-text-danger') && !btn.classList.contains('btn-danger'),
+    btn ? btn.className : 'missing');
+  const nameHead = view.querySelector('h1.detail-name');
+  report('(a) Phase 30 header: the name stands alone as the page header, back is a quiet text button',
+    !!nameHead && nameHead.textContent.trim() === 'Emeka Empty' &&
+    !!view.querySelector('button.btn-text') &&
+    view.querySelector('button.btn-text').textContent.trim() === '← Back');
 
   confirmMessages.length = 0; alerts.length = 0; confirmAnswer = true;
   btn.click();

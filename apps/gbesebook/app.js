@@ -42,7 +42,7 @@ import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFor
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 29 · 2 Dec 2026';
+const BUILD = 'Build 30 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -270,34 +270,36 @@ async function renderCustomerDetailView(customerId) {
   }
   const enriched = await db.Customer.withComputed(customer);
 
-  // --- Header: name + balance ---
-  const head = viewHeader(customer.fullName, () => navigate('customers'));
+  // --- Header: a quiet back link, then the name standing alone ---
+  const backBtn = el('button', 'btn-text', '← Back');
+  backBtn.addEventListener('click', () => navigate('customers'));
+  viewEl.appendChild(backBtn);
+  viewEl.appendChild(el('h1', 'detail-name', customer.fullName));
+
+  // --- Summary band: the money on its own line under the name ---
+  const summary = el('div', 'detail-summary');
   const balN = Number(enriched.balance) || 0;
   const balance = el('span', 'money', formatBalance(balN));
-  // Debt is red, settled is accent — functional semantics only
-  balance.style.color = (Number(enriched.balance) || 0) > 0 ? '#C0392B' : '#00A651';
-  balance.style.cssText += ';font-size:0.95em;white-space:nowrap;';
-  head.appendChild(balance);
-  viewEl.appendChild(head);
-
+  // Colour follows meaning: red while the customer owes; green when the
+  // figure is a plus from them (an advance, or settled).
+  balance.style.color = balN > 0 ? '#C0392B' : '#00A651';
+  summary.appendChild(balance);
   if (enriched.lastActivity) {
-    const la = el('p', null, `Last activity: ${kitFormatDate(enriched.lastActivity)}`);
-    la.style.color = '#585350';
-    la.style.marginBottom = '16px';
-    viewEl.appendChild(la);
+    summary.appendChild(el('div', 'detail-summary__sub',
+      `Last activity: ${kitFormatDate(enriched.lastActivity)}`));
   }
+  viewEl.appendChild(summary);
 
-  // --- Action buttons ---
-  const btnRow = el('div');
-  btnRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px;';
+  // --- Actions: one primary, one even row, one quiet management row ---
+  const addEntriesBtn = el('button', 'btn btn-primary btn-block', 'Add Entries');
+  addEntriesBtn.style.marginBottom = '12px';
+  viewEl.appendChild(addEntriesBtn);
 
-  const addEntriesBtn = el('button', 'btn btn-primary', 'Add Entries');
+  const actionsRow = el('div', 'detail-actions');
   const addEntryBtn = el('button', 'btn', 'Add entry');
   const statementBtn = el('button', 'btn', 'Statement');
-  const editCustomerBtn = el('button', 'btn', 'Edit customer');
-  const deleteCustomerBtn = el('button', 'btn btn-danger', 'Delete customer');
-  btnRow.append(addEntriesBtn, addEntryBtn, statementBtn, editCustomerBtn, deleteCustomerBtn);
-  if ((Number(enriched.balance) || 0) > 0) {
+  actionsRow.append(addEntryBtn, statementBtn);
+  if (balN > 0) {
     let digits = String(customer.phone || '').replace(/\D/g, '');
     if (digits.startsWith('0')) digits = '234' + digits.slice(1);
     const firstName = String(customer.fullName || '').trim().split(/\s+/)[0] || '';
@@ -306,9 +308,18 @@ async function renderCustomerDetailView(customerId) {
     remind.target = '_blank';
     remind.rel = 'noopener';
     remind.href = `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
-    btnRow.appendChild(remind);
+    actionsRow.appendChild(remind);
   }
-  viewEl.appendChild(btnRow);
+  viewEl.appendChild(actionsRow);
+
+  const manageRow = el('div', 'detail-manage');
+  const editCustomerBtn = el('button', 'btn-text', 'Edit customer');
+  const deleteCustomerBtn = el('button', 'btn-text btn-text-danger', 'Delete customer');
+  manageRow.append(editCustomerBtn, deleteCustomerBtn);
+  viewEl.appendChild(manageRow);
+
+  // Forms open below the header block, above the entries list.
+  const formAnchor = manageRow;
 
   // --- Entry form (pre-set to this customer) ---
   let entryForm = null;
@@ -316,7 +327,7 @@ async function renderCustomerDetailView(customerId) {
     if (batchForm) { batchForm.remove(); batchForm = null; }
     if (entryForm) { entryForm.remove(); entryForm = null; return; }
     entryForm = makeEntryForm({ customerId });
-    btnRow.after(entryForm);
+    formAnchor.after(entryForm);
     if (entryForm.scrollIntoView) entryForm.scrollIntoView({ block: 'nearest' });
   });
 
@@ -342,7 +353,7 @@ async function renderCustomerDetailView(customerId) {
       onSaved: () => navigate('customer', { customerId }),
       onCancel: () => { editForm.remove(); editForm = null; },
     });
-    btnRow.after(editForm);
+    formAnchor.after(editForm);
   });
 
   // --- Batch entry form (one visit: several items + optional part-payment) ---
@@ -356,7 +367,7 @@ async function renderCustomerDetailView(customerId) {
       customerName: customer.fullName,
       onCancel: () => { if (batchForm) { batchForm.remove(); batchForm = null; } },
     });
-    btnRow.after(batchForm);
+    formAnchor.after(batchForm);
     if (batchForm.scrollIntoView) batchForm.scrollIntoView({ block: 'nearest' });
   });
 
