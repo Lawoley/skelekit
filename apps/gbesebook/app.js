@@ -7,7 +7,7 @@
  */
 
 import { db } from './generated/db.js';
-import { formFor, listFor } from './generated/forms.js';
+import { formFor, listFor, forms } from './generated/forms.js';
 import { schema } from './generated/schema.js';
 import { createBackup, checkBackupPayload } from '../../kit/backup.js';
 import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFormatDate } from '../../kit/reports.js';
@@ -42,7 +42,7 @@ import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFor
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 22 · 2 Dec 2026';
+const BUILD = 'Build 23 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -56,6 +56,13 @@ const indicatorEl = document.getElementById('offlineIndicator');
 function formatMoney(value) {
   if (value === undefined || value === null) return '—';
   return '₦' + Number(value).toLocaleString('en-NG');
+}
+
+/** Balance display: a negative balance is money the customer has with us — say it in words, never as negative money. */
+function formatBalance(balance) {
+  const n = Number(balance) || 0;
+  if (n < 0) return `${formatMoney(-n)} with us`;
+  return formatMoney(n);
 }
 
 const looseNum = (s) => { const c = String(s ?? '').replace(/[,\s]/g, ''); return c === '' ? NaN : Number(c); };
@@ -223,7 +230,7 @@ async function renderCustomersView() {
       const wrapper = document.createElement('div');
       const title = el('div', 'sk-row-title', record.fullName);
       const balanceLine = el('div', null,
-        record.balance != null ? `Balance: ${formatMoney(record.balance)}` : 'Balance: ₦0');
+        record.balance != null ? `Balance: ${formatBalance(record.balance)}` : 'Balance: ₦0');
       balanceLine.classList.add('money');
       const phoneLine = record.phone
         ? el('div', null, record.phone)
@@ -253,7 +260,8 @@ async function renderCustomerDetailView(customerId) {
 
   // --- Header: name + balance ---
   const head = viewHeader(customer.fullName, () => navigate('customers'));
-  const balance = el('span', 'money', `Balance: ${formatMoney(enriched.balance)}`);
+  const balN = Number(enriched.balance) || 0;
+  const balance = el('span', 'money', balN < 0 ? `Balance: ${formatMoney(-balN)} with us (paid ahead)` : `Balance: ${formatMoney(balN)}`);
   // Debt is red, settled is accent — functional semantics only
   balance.style.color = (Number(enriched.balance) || 0) > 0 ? '#C0392B' : '#00A651';
   balance.style.cssText += ';font-size:0.95em;white-space:nowrap;';
@@ -424,6 +432,31 @@ async function renderStatementDocument(customerId, customerName) {
           bodyRows.forEach(tr => { const c = tr.querySelectorAll('td'); if (c[idx]) c[idx].remove(); });
         }
       }
+      // Signed amounts and a running balance column.
+      const liveLabels = [...reportEl.querySelectorAll('thead th')].map(th => th.textContent);
+      const amountIdx = liveLabels.indexOf('Amount');
+      const rows = reportEl.querySelectorAll('tbody tr');
+      if (amountIdx >= 0) {
+        data.rows.forEach((row, i) => {
+          const c = rows[i] && rows[i].querySelectorAll('td')[amountIdx];
+          if (c) c.textContent = `${row.kind === 'payment' ? '−' : '+'} ${formatMoney(row.amount)}`;
+        });
+      }
+      const headRow = reportEl.querySelector('thead tr');
+      if (headRow) {
+        const th = document.createElement('th');
+        th.textContent = 'Running Balance';
+        headRow.appendChild(th);
+      }
+      let running = 0;
+      data.rows.forEach((row, i) => {
+        running += row.kind === 'payment' ? -row.amount : row.amount;
+        const tr = rows[i];
+        if (!tr) return;
+        const td = document.createElement('td');
+        td.textContent = running < 0 ? `${formatMoney(-running)} with us` : formatMoney(running);
+        tr.appendChild(td);
+      });
     }
   } catch (_) { /* the statement still renders without the merged format */ }
   reportEl.classList.add('statement');
@@ -452,31 +485,24 @@ async function renderEntriesView(params = {}) {
   selectRow.style.cssText = 'display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;';
 
   const label = el('label', null, 'Show:');
-  label.setAttribute('for', 'customerFilter');
   label.style.cssText = 'font-weight:600;align-self:center;';
 
-  const select = el('select');
-  select.id = 'customerFilter';
-  select.style.cssText = [
-    'min-height:48px',
-    'padding:8px 12px',
-    'border:1.5px solid #E2DDD5',
-    'border-radius:8px',
-    'font-size:1em',
-    'flex:1',
-    'min-width:180px',
-    'background:#FFFDF9',
-  ].join(';');
-  select.appendChild(new Option('All customers', ''));
+  const picker = forms.createRefPicker({
+    schema,
+    target: 'Customer',
+    placeholder: 'All customers',
+    pinnedOption: { value: '', label: 'All customers' },
+    recentsKey: 'gbesebook.pickerRecents.entriesFilter',
+    onChange: () => renderList(),
+  });
+  picker.style.cssText = 'flex:1;min-width:180px;';
 
   const customers = [...(await db.Customer.list())].sort(byFullName);
-  for (const c of customers) {
-    select.appendChild(new Option(c.fullName, String(c.id)));
-  }
-  if (params.customerId) select.value = String(params.customerId);
+  const customerNameById = new Map(customers.map((c) => [c.id, c.fullName]));
+  if (params.customerId) picker.value = String(params.customerId);
 
   selectRow.appendChild(label);
-  selectRow.appendChild(select);
+  selectRow.appendChild(picker);
   viewEl.appendChild(selectRow);
 
   // --- Entries list container (re-rendered on filter change) ---
@@ -484,7 +510,7 @@ async function renderEntriesView(params = {}) {
   viewEl.appendChild(listHolder);
 
   function currentFilter() {
-    return select.value ? { customer: Number(select.value) } : null;
+    return picker.value ? { customer: Number(picker.value) } : null;
   }
 
   function renderList() {
@@ -502,10 +528,9 @@ async function renderEntriesView(params = {}) {
         viewEl.appendChild(viewHeader('Edit entry', () => navigate('entries', { customerId: params.customerId })));
         viewEl.appendChild(makeEntryForm({ record, customerId: record.customer }));
       },
-      renderItem: (record) => defaultEntryRow(record),
+      renderItem: (record) => defaultEntryRow(record, customerNameById.get(record.customer)),
     }));
   }
-  select.addEventListener('change', renderList);
   renderList();
 
   // --- Add entry button + form ---
@@ -516,7 +541,7 @@ async function renderEntriesView(params = {}) {
     if (entryForm) { entryForm.remove(); entryForm = null; addBtn.textContent = 'Add entry'; return; }
     addBtn.textContent = 'Close form';
     entryForm = makeEntryForm(
-      select.value ? { customer: Number(select.value) } : {}
+      picker.value ? { customer: Number(picker.value) } : {}
     );
     addBtn.after(entryForm);
   });
@@ -532,11 +557,11 @@ function entryItemText(record, fallback) {
 }
 
 /** Default row renderer for an Entry record. */
-function defaultEntryRow(record) {
+function defaultEntryRow(record, customerName) {
   const wrapper = document.createElement('div');
-  const title = el('div', 'sk-row-title', `${record.date}`);
-  const kindLine = el('div', null,
-    record.kind === 'credit' ? 'Credit — ' + entryItemText(record, 'goods') : 'Payment');
+  const title = el('div', 'sk-row-title', customerName || `${record.date}`);
+  const kindText = record.kind === 'credit' ? 'Credit — ' + entryItemText(record, 'goods') : 'Payment';
+  const kindLine = el('div', null, `${record.date} · ${kindText}`);
   kindLine.style.color = record.kind === 'credit' ? '#C0392B' : '#00A651';
   const amountLine = el('div', 'money', formatMoney(record.amount));
   wrapper.appendChild(title);
@@ -876,8 +901,44 @@ async function renderOwingView() {
   // Remove the shimmer before showing real content
   viewEl.querySelectorAll('.sk-skeleton-card').forEach(s => s.remove());
 
+  // --- Customers who are ahead (balance below zero) and since when ---
+  const allCustomers = await db.Customer.list();
+  const aheadRows = [];
+  for (const c of allCustomers) {
+    const e = await db.Customer.withComputed(c);
+    if ((Number(e.balance) || 0) < 0) aheadRows.push(e);
+  }
+  for (const e of aheadRows) {
+    const entries = await db.Entry.list({ customer: e.id });
+    entries.sort((a, b) => (String(a.date) < String(b.date) ? -1 : String(a.date) > String(b.date) ? 1 : (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)));
+    let creditLots = [];
+    let aheadLots = [];
+    const consume = (lots, amt) => {
+      while (amt > 0 && lots.length) {
+        const lot = lots[0];
+        const take = Math.min(lot.remaining, amt);
+        lot.remaining -= take;
+        amt -= take;
+        if (lot.remaining <= 0) lots.shift();
+      }
+      return amt;
+    };
+    for (const en of entries) {
+      const amount = Number(en.amount) || 0;
+      if (en.kind === 'credit') {
+        const left = consume(aheadLots, amount);
+        if (left > 0) creditLots.push({ date: en.date, remaining: left });
+      } else if (en.kind === 'payment') {
+        const left = consume(creditLots, amount);
+        if (left > 0) aheadLots.push({ date: en.date, remaining: left });
+      }
+    }
+    const oldest = aheadLots.find(l => l.remaining > 0);
+    e.aheadSince = oldest ? oldest.date : undefined;
+  }
+
   // --- Empty state ---
-  if (!data.rows || data.rows.length === 0) {
+  if ((!data.rows || data.rows.length === 0) && aheadRows.length === 0) {
     viewEl.appendChild(el('div', 'sk-list-empty', 'Nobody owes you. Every debt is settled.'));
     return;
   }
@@ -945,6 +1006,33 @@ async function renderOwingView() {
   viewEl.appendChild(cardsHolder);
   const owingFooter = el('div');
   viewEl.appendChild(owingFooter);
+  const withUsHeading = el('h2', 'sk-withus-heading', 'Money With Us');
+  withUsHeading.style.cssText = 'margin:28px 0 12px 0;';
+  const withUsHolder = el('div', 'sk-withus-cards');
+  viewEl.appendChild(withUsHeading);
+  viewEl.appendChild(withUsHolder);
+
+  function paintWithUs() {
+    const list = owingQuery ? aheadRows.filter(r => String(r.fullName || '').toLowerCase().includes(owingQuery)) : [...aheadRows];
+    list.sort((a, b) => (Number(a.balance) || 0) - (Number(b.balance) || 0));
+    withUsHolder.innerHTML = '';
+    if (list.length === 0) {
+      withUsHeading.style.display = 'none';
+      withUsHolder.style.display = 'none';
+      return;
+    }
+    withUsHeading.style.display = '';
+    withUsHolder.style.display = '';
+    for (const row of list) {
+      const card = el('div', 'balance-card sk-withus-card');
+      card.style.cursor = 'pointer';
+      card.appendChild(el('div', 'balance-card__name', row.fullName));
+      card.appendChild(el('div', 'balance-card__amount', `${formatMoney(-row.balance)} with us`));
+      card.appendChild(el('div', 'balance-card__sub', row.aheadSince ? `With us since ${row.aheadSince}` : 'With us since —'));
+      card.addEventListener('click', () => navigate('customer', { customerId: row.id }));
+      withUsHolder.appendChild(card);
+    }
+  }
 
   function paintCards(rowsToShow) {
     cardsHolder.innerHTML = '';
@@ -952,7 +1040,7 @@ async function renderOwingView() {
     const totalRows = rowsToShow.length;
     rowsToShow = rowsToShow.slice(0, owingShown);
     if (rowsToShow.length === 0) {
-      cardsHolder.appendChild(el('div', 'sk-list-empty', 'No matches for your search.'));
+      cardsHolder.appendChild(el('div', 'sk-list-empty', owingQuery ? 'No matches for your search.' : 'Nobody owes you. Every debt is settled.'));
       return;
     }
     for (const row of rowsToShow) {
@@ -995,6 +1083,7 @@ async function renderOwingView() {
   function paintOwing() {
     const filtered = owingQuery ? data.rows.filter(r => String(r.fullName || '').toLowerCase().includes(owingQuery)) : data.rows;
     paintCards(orderOwing(filtered));
+    paintWithUs();
   }
 
   paintOwing();

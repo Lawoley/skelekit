@@ -2,7 +2,7 @@
  * apps/classregister/tests/list-order.js
  *
  * Phase 17 — sorting + search across ClassRegister (kit list renderer
- * + kit form selects):
+ * + kit form pickers):
  *   - Pupils: alphabetical by name by default (case-insensitive);
  *     search narrows and clearing restores; the sort dropdown re-orders
  *     by Highest Average.
@@ -196,7 +196,7 @@ check('subjects are alphabetical, case-insensitive',
   JSON.stringify(rowTitles()) === JSON.stringify(['english', 'Maths', 'Science']));
 
 // ---------------------------------------------------------------------------
-// C — Scores: form dropdowns alphabetical; list newest-added first, Oldest switch
+// C — Scores: form pickers alphabetical; list newest-added first, Oldest switch
 // ---------------------------------------------------------------------------
 
 tab('scores');
@@ -213,15 +213,19 @@ check('Oldest order reverses the scores list',
 
 click(btnByText('Add score'));
 await until(() => document.querySelector('#view form'), 'score form opens');
-const pupilSelect = document.querySelector('[data-field="pupil"] select');
-const subjectSelect = document.querySelector('[data-field="subject"] select');
-await until(() => pupilSelect.options.length === 4 && subjectSelect.options.length === 4,
-  'form dropdown options load');
-check('score form pupil dropdown is alphabetical',
-  JSON.stringify([...pupilSelect.options].slice(1).map(o => o.textContent))
+const pupilPicker = document.querySelector('[data-field="pupil"] .sk-ref-picker');
+click(pupilPicker.querySelector('.sk-ref-picker-button'));
+await until(() => pupilPicker.querySelectorAll('.sk-ref-picker-option').length === 3,
+  'pupil picker options load');
+check('score form pupil picker is alphabetical',
+  JSON.stringify([...pupilPicker.querySelectorAll('.sk-ref-picker-option')].map(o => o.textContent))
     === JSON.stringify(['adaeze Obi', 'Bola Ahmed', 'Zainab Bello']));
-check('score form subject dropdown is alphabetical',
-  JSON.stringify([...subjectSelect.options].slice(1).map(o => o.textContent))
+const subjectPicker = document.querySelector('[data-field="subject"] .sk-ref-picker');
+click(subjectPicker.querySelector('.sk-ref-picker-button'));
+await until(() => subjectPicker.querySelectorAll('.sk-ref-picker-option').length === 3,
+  'subject picker options load');
+check('score form subject picker is alphabetical',
+  JSON.stringify([...subjectPicker.querySelectorAll('.sk-ref-picker-option')].map(o => o.textContent))
     === JSON.stringify(['english', 'Maths', 'Science']));
 
 // ---------------------------------------------------------------------------

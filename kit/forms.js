@@ -1,7 +1,7 @@
 /**
  * kit/forms.js — form + list generator from a schema
  *
- * export: createFormEngine(db) → { renderForm, renderList }
+ * export: createFormEngine(db) → { renderForm, renderList, createRefPicker }
  *
  * The kit is app-agnostic. No domain words appear here.
  * Everything is driven from the schema object and the db accessor
@@ -140,9 +140,209 @@ function showSummaryErrors(form, messages) {
  * Create a form engine bound to a specific db accessor.
  *
  * @param {object} db — accessor object from createDb(schema)
- * @returns {{ renderForm, renderList }}
+ * @returns {{ renderForm, renderList, createRefPicker }}
  */
 export function createFormEngine(db) {
+
+  // -------------------------------------------------------------------------
+  // createRefPicker
+  // -------------------------------------------------------------------------
+
+  /**
+   * Build a searchable single-choice picker for records of a target entity.
+   * The returned element exposes .value ('' or the id as a string).
+   */
+  function createRefPicker(options) {
+    const {
+      schema,
+      target,
+      value = null,
+      placeholder = null,
+      pinnedOption = null,
+      recentsKey = null,
+      onChange = null,
+    } = options;
+
+    const entityMap = {};
+    for (const e of (schema.entities || [])) entityMap[e.name] = e;
+    const targetEntity = entityMap[target];
+    const labelField = targetEntity ? firstTextField(targetEntity) : null;
+    const labelFieldName = labelField ? labelField.name : 'id';
+    const phoneField = targetEntity ? (targetEntity.fields || []).find(f => f.type === 'phone') : null;
+    const phoneFieldName = phoneField ? phoneField.name : null;
+    const storageKey = recentsKey || `${schema.app || 'app'}.pickerRecents.${target}`;
+
+    let rows = [];
+    let loaded = false;
+    let failed = false;
+    let current = '';
+    let isOpen = false;
+
+    const root = document.createElement('div');
+    root.className = 'sk-ref-picker';
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'sk-ref-picker-button';
+    styleControl(button);
+    button.style.cssText += 'text-align:left;cursor:pointer;';
+
+    const panel = document.createElement('div');
+    panel.className = 'sk-ref-picker-panel';
+    panel.style.cssText = 'background:#fff;border:1px solid #ddd;border-radius:8px;margin-top:4px;';
+    panel.style.display = 'none';
+
+    const search = document.createElement('input');
+    search.type = 'search';
+    search.className = 'sk-ref-picker-search';
+    styleControl(search);
+    search.placeholder = 'Search…';
+
+    const results = document.createElement('div');
+    results.className = 'sk-ref-picker-results';
+    results.style.cssText = 'max-height:220px;overflow-y:auto;';
+
+    panel.appendChild(search);
+    panel.appendChild(results);
+    root.appendChild(button);
+    root.appendChild(panel);
+
+    function labelOf(row) {
+      const v = row[labelFieldName];
+      return (v === undefined || v === null || v === '') ? `#${row.id}` : String(v);
+    }
+
+    function updateButton() {
+      if (failed) { button.textContent = `Error loading ${target}`; return; }
+      if (!loaded) { button.textContent = `Loading ${target}…`; return; }
+      if (current === '') { button.textContent = placeholder || `— select ${target} —`; return; }
+      const row = rows.find(r => String(r.id) === current);
+      button.textContent = row ? labelOf(row) : `#${current}`;
+    }
+
+    Object.defineProperty(root, 'value', {
+      get() { return current; },
+      set(v) {
+        current = (v === '' || v === null || v === undefined) ? '' : String(v);
+        updateButton();
+      },
+      configurable: true,
+    });
+
+    function readRecents() {
+      try {
+        const raw = localStorage.getItem(storageKey);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch (_) { return []; }
+    }
+
+    function writeRecent(id) {
+      try {
+        const list = readRecents().map(String).filter(x => x !== String(id));
+        list.unshift(String(id));
+        localStorage.setItem(storageKey, JSON.stringify(list.slice(0, 5)));
+      } catch (_) { /* storage unavailable */ }
+    }
+
+    function makeOption(text, id, pinned) {
+      const opt = document.createElement('button');
+      opt.type = 'button';
+      opt.className = pinned ? 'sk-ref-picker-option sk-ref-picker-pinned' : 'sk-ref-picker-option';
+      opt.dataset.id = String(id);
+      opt.textContent = text;
+      opt.style.cssText = 'display:block;width:100%;text-align:left;padding:12px 14px;min-height:48px;background:none;border:none;border-bottom:1px solid #eee;cursor:pointer;box-sizing:border-box;';
+      opt.addEventListener('click', () => choose(id, pinned));
+      return opt;
+    }
+
+    function makeNote(cls, text) {
+      const d = document.createElement('div');
+      d.className = cls;
+      d.textContent = text;
+      d.style.cssText = 'color:#666;font-size:0.85em;padding:8px 14px;';
+      return d;
+    }
+
+    function paint() {
+      results.innerHTML = '';
+      if (pinnedOption) results.appendChild(makeOption(pinnedOption.label, pinnedOption.value, true));
+      const q = search.value.trim().toLowerCase();
+      if (q === '') {
+        const ids = readRecents().map(String);
+        const recents = [];
+        for (const id of ids) {
+          const row = rows.find(r => String(r.id) === id);
+          if (row) recents.push(row);
+          if (recents.length >= 5) break;
+        }
+        if (recents.length) {
+          results.appendChild(makeNote('sk-ref-picker-recent-label', 'Recent'));
+          for (const row of recents) results.appendChild(makeOption(labelOf(row), row.id, false));
+        }
+        for (const row of rows.slice(0, 30)) results.appendChild(makeOption(labelOf(row), row.id, false));
+        if (rows.length > 30) results.appendChild(makeNote('sk-ref-picker-more', `Showing 30 of ${rows.length}`));
+      } else {
+        const qDigits = q.replace(/\D/g, '');
+        const matches = rows.filter(r => {
+          if (labelOf(r).toLowerCase().includes(q)) return true;
+          if (phoneFieldName && qDigits) {
+            return String(r[phoneFieldName] ?? '').replace(/\D/g, '').includes(qDigits);
+          }
+          return false;
+        });
+        if (matches.length === 0) {
+          results.appendChild(makeNote('sk-ref-picker-none', 'No matches for your search.'));
+        } else {
+          for (const row of matches.slice(0, 30)) results.appendChild(makeOption(labelOf(row), row.id, false));
+          if (matches.length > 30) results.appendChild(makeNote('sk-ref-picker-more', `Showing 30 of ${matches.length} matches`));
+        }
+      }
+    }
+
+    const closeOnOutside = () => setOpen(false);
+    function setOpen(open) {
+      const wasOpen = isOpen;
+      isOpen = open;
+      panel.style.display = open ? 'block' : 'none';
+      document.removeEventListener('click', closeOnOutside);
+      if (open) {
+        document.addEventListener('click', closeOnOutside);
+        paint();
+        try { search.focus(); } catch (_) { /* focus unavailable */ }
+      } else if (wasOpen) {
+        root.dispatchEvent(new Event('blur'));
+      }
+    }
+
+    function choose(id, pinned) {
+      root.value = String(id);
+      if (!pinned) writeRecent(id);
+      setOpen(false);
+      root.dispatchEvent(new Event('input', { bubbles: true }));
+      root.dispatchEvent(new Event('change', { bubbles: true }));
+      if (typeof onChange === 'function') onChange(root.value);
+    }
+
+    button.addEventListener('click', () => setOpen(!isOpen));
+    root.addEventListener('click', (e) => e.stopPropagation());
+    search.addEventListener('input', paint);
+
+    root.value = value;
+
+    db[target].list().then(list => {
+      rows = [...list].sort((a, b) =>
+        String(a[labelFieldName] ?? '').localeCompare(String(b[labelFieldName] ?? ''), undefined, { sensitivity: 'base' }));
+      loaded = true;
+      updateButton();
+      if (isOpen) paint();
+    }).catch(() => {
+      failed = true;
+      updateButton();
+    });
+
+    return root;
+  }
 
   // -------------------------------------------------------------------------
   // renderForm
@@ -225,44 +425,17 @@ export function createFormEngine(db) {
         if (initialValues && initialValues[name] !== undefined) control.value = initialValues[name];
       }
 
-      // --- ref → <select> populated async ----------------------------------
+      // --- ref → searchable picker -----------------------------------------
       else if (type === 'ref') {
-        control = document.createElement('select');
-        styleControl(control);
-        const loading = document.createElement('option');
-        loading.value = '';
-        loading.textContent = `Loading ${target}…`;
-        control.appendChild(loading);
-
-        // Populate asynchronously
-        const targetEntity = entityMap[target];
-        const labelField = targetEntity ? firstTextField(targetEntity) : null;
-        const labelFieldName = labelField ? labelField.name : 'id';
-
-        db[target].list().then(rows => {
-          control.innerHTML = '';
-          const blank = document.createElement('option');
-          blank.value = '';
-          blank.textContent = `— select ${target} —`;
-          control.appendChild(blank);
-          const sorted = [...rows].sort((a, b) =>
-            String(a[labelFieldName] ?? '').localeCompare(String(b[labelFieldName] ?? ''), undefined, { sensitivity: 'base' }));
-          for (const row of sorted) {
-            const opt = document.createElement('option');
-            opt.value = String(row.id);
-            opt.textContent = row[labelFieldName] || `#${row.id}`;
-            control.appendChild(opt);
-          }
-          if (initialValues && initialValues[name] !== undefined) {
-            control.value = String(initialValues[name]);
-          }
-        }).catch(() => {
-          control.innerHTML = '';
-          const err = document.createElement('option');
-          err.value = '';
-          err.textContent = `Error loading ${target}`;
-          control.appendChild(err);
+        control = createRefPicker({
+          schema,
+          target,
+          placeholder: `— select ${target} —`,
+          recentsKey: `${schema.app || 'app'}.pickerRecents.${entityName}.${name}`,
         });
+        if (initialValues && initialValues[name] !== undefined && initialValues[name] !== null) {
+          control.value = String(initialValues[name]);
+        }
       }
 
       // --- boolean → checkbox ----------------------------------------------
@@ -518,6 +691,7 @@ export function createFormEngine(db) {
     container.className = 'sk-list';
 
     let allRecords = [];
+    const refMaps = {};
     let query = '';
     let paintToken = 0;
     let shownCount = 50;
@@ -613,6 +787,22 @@ export function createFormEngine(db) {
       }
 
       allRecords = records;
+      for (const field of fields) {
+        if (field.type !== 'ref') continue;
+        const map = new Map();
+        refMaps[field.name] = map;
+        try {
+          const targetDef = entityMap[field.target];
+          const labelDef = targetDef ? firstTextField(targetDef) : null;
+          const rows = await db[field.target].list();
+          for (const row of rows) {
+            const label = labelDef ? row[labelDef.name] : '';
+            map.set(String(row.id), label || `#${row.id}`);
+          }
+        } catch (err) {
+          map.clear();
+        }
+      }
       await paint();
     }
 
@@ -698,7 +888,9 @@ export function createFormEngine(db) {
             if (titleField && field.name === titleField.name) continue;
             const v = record[field.name];
             if (v === undefined || v === null || v === '') continue;
-            const line = fieldLine(field.name, field.type, v);
+            let line;
+            const display = field.type === 'ref' && refMaps[field.name] && refMaps[field.name].get(String(v));
+            line = display ? fieldLine(field.name, 'text', display) : fieldLine(field.name, field.type, v);
             inner.appendChild(line);
           }
 
@@ -785,7 +977,7 @@ export function createFormEngine(db) {
     return container;
   }
 
-  return { renderForm, renderList };
+  return { renderForm, renderList, createRefPicker };
 }
 
 // ---------------------------------------------------------------------------

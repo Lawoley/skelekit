@@ -8,7 +8,7 @@
  */
 
 import { db } from './generated/db.js';
-import { formFor, listFor } from './generated/forms.js';
+import { formFor, listFor, forms } from './generated/forms.js';
 import { schema } from './generated/schema.js';
 import { createBackup, checkBackupPayload } from '../../kit/backup.js';
 import { createReportEngine, formatDate } from '../../kit/reports.js';
@@ -43,7 +43,7 @@ import { createReportEngine, formatDate } from '../../kit/reports.js';
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 22 · 2 Dec 2026';
+const BUILD = 'Build 23 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -590,21 +590,17 @@ async function renderScoresView() {
   filterRow.style.cssText = 'display:flex;gap:10px;margin:16px 0;flex-wrap:wrap;';
   const label = el('label', null, 'Show:');
   label.style.cssText = 'font-weight:600;align-self:center;';
-  const select = el('select');
-  select.style.cssText = [
-    'min-height:48px',
-    'padding:8px 12px',
-    'border:1.5px solid #E2DDD5',
-    'border-radius:8px',
-    'font-size:1em',
-    'flex:1',
-    'min-width:160px',
-    'background:#FFFDF9',
-  ].join(';');
-  select.appendChild(new Option('All pupils', ''));
+  const picker = forms.createRefPicker({
+    schema,
+    target: 'Pupil',
+    placeholder: 'All pupils',
+    pinnedOption: { value: '', label: 'All pupils' },
+    recentsKey: 'classregister.pickerRecents.scoresFilter',
+    onChange: () => renderScoreList(),
+  });
+  picker.style.cssText = 'flex:1;min-width:160px;';
   const pupils = await db.Pupil.list();
-  for (const p of [...pupils].sort(byFullName)) select.appendChild(new Option(p.fullName, String(p.id)));
-  filterRow.append(label, select);
+  filterRow.append(label, picker);
   viewEl.appendChild(filterRow);
 
   const subjects = await subjectMap();
@@ -620,7 +616,7 @@ async function renderScoresView() {
       { key: 'oldest', label: 'Oldest', compare: byOldest },
     ],
     defaultSort: 'newest',
-      filter: select.value ? { pupil: Number(select.value) } : null,
+      filter: picker.value ? { pupil: Number(picker.value) } : null,
       onEdit: () => navigate('scores'),
       renderItem: (record) => {
         const wrapper = document.createElement('div');
@@ -638,7 +634,6 @@ async function renderScoresView() {
       },
     }));
   }
-  select.addEventListener('change', renderScoreList);
   renderScoreList();
 }
 

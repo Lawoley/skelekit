@@ -197,25 +197,26 @@ await until(() => rowTitles().length === 3, 'clearing search restores the full l
 check('clearing search restores all customers', rowTitles().length === 3);
 
 // ---------------------------------------------------------------------------
-// B — Entries: newest first by default, Oldest switch, form dropdown sorted
+// B — Entries: newest first by default, Oldest switch, form picker sorted
 // ---------------------------------------------------------------------------
 
 tab('entries');
 await until(() => rowTitles().length === 4, 'entries list renders');
-check('entries default order is newest date first',
-  JSON.stringify(rowTitles()) === JSON.stringify([daysAgo(2), daysAgo(10), daysAgo(30), daysAgo(60)]));
+check('entries default order is newest date first, each row naming its customer',
+  JSON.stringify(rowTitles()) === JSON.stringify(['adaeze Obi', 'adaeze Obi', 'Bola Ahmed', 'Zainab Bello']));
 
 chooseSort('Oldest');
-await until(() => rowTitles()[0] === daysAgo(60), 'entries re-order oldest first');
+await until(() => rowTitles()[0] === 'Zainab Bello', 'entries re-order oldest first');
 check('Oldest order reverses the list',
-  JSON.stringify(rowTitles()) === JSON.stringify([daysAgo(60), daysAgo(30), daysAgo(10), daysAgo(2)]));
+  JSON.stringify(rowTitles()) === JSON.stringify(['Zainab Bello', 'Bola Ahmed', 'adaeze Obi', 'adaeze Obi']));
 
 click(btnByText('Add entry'));
 await until(() => document.querySelector('#view form'), 'entry form opens');
-const custSelect = document.querySelector('[data-field="customer"] select');
-await until(() => custSelect.options.length === 4, 'customer options load');
-const optionTexts = [...custSelect.options].slice(1).map(o => o.textContent);
-check('entry form customer dropdown is alphabetical',
+const custPicker = document.querySelector('[data-field="customer"] .sk-ref-picker');
+click(custPicker.querySelector('.sk-ref-picker-button'));
+await until(() => custPicker.querySelectorAll('.sk-ref-picker-option').length === 3, 'customer options load');
+const optionTexts = [...custPicker.querySelectorAll('.sk-ref-picker-option')].map(o => o.textContent);
+check('entry form customer picker is alphabetical',
   JSON.stringify(optionTexts) === JSON.stringify(['adaeze Obi', 'Bola Ahmed', 'Zainab Bello']));
 
 // ---------------------------------------------------------------------------

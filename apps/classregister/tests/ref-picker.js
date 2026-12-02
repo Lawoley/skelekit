@@ -1,0 +1,195 @@
+/**
+ * apps/classregister/tests/ref-picker.js
+ *
+ * Phase 23 — the kit searchable picker in ClassRegister:
+ *   - Score form pupil + subject pickers: type a partial name, only matches
+ *     offered, tap sets the value, saving persists the score with the right
+ *     pupil and subject.
+ *   - Scores filter picker: 'All pupils' pinned first; choosing a pupil
+ *     filters; choosing All restores.
+ *   - Global score rows name the pupil and the subject (a record in a
+ *     shared list names the person it belongs to).
+ *
+ * Run in Node (from the repo root):
+ *   node apps/classregister/tests/ref-picker.js
+ * (dev deps must be installed:  npm i -D fake-indexeddb jsdom)
+ */
+
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+let JSDOM;
+try {
+  ({ JSDOM } = await import('jsdom'));
+} catch (_) {
+  console.error('This test needs jsdom: npm i -D jsdom');
+  process.exit(2);
+}
+try {
+  await import('fake-indexeddb/auto');
+} catch (_) {
+  console.error('This test needs fake-indexeddb: npm i -D fake-indexeddb');
+  process.exit(2);
+}
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const appDir = path.join(here, '..');
+let html = readFileSync(path.join(appDir, 'index.html'), 'utf8');
+html = html.replace(/<script[^>]*src="app\.js"[^>]*><\/script>/, '');
+
+const dom = new JSDOM(html, { url: 'https://localhost/apps/classregister/' });
+const { window } = dom;
+
+function setGlobal(name, value) {
+  try {
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+  } catch (_) {
+    globalThis[name] = value;
+  }
+}
+setGlobal('window', window);
+setGlobal('document', window.document);
+setGlobal('navigator', window.navigator);
+setGlobal('localStorage', window.localStorage);
+setGlobal('Option', window.Option);
+setGlobal('Node', window.Node);
+setGlobal('HTMLElement', window.HTMLElement);
+setGlobal('Event', window.Event);
+setGlobal('MouseEvent', window.MouseEvent);
+for (const k of ['indexedDB', 'IDBDatabase', 'IDBKeyRange', 'IDBObjectStore',
+  'IDBTransaction', 'IDBCursor', 'IDBIndex', 'IDBFactory', 'IDBRequest']) {
+  if (globalThis[k] !== undefined && window[k] === undefined) {
+    try { window[k] = globalThis[k]; } catch (_) { /* read-only is fine */ }
+  }
+}
+window.HTMLElement.prototype.scrollIntoView = () => {};
+window.print = () => {};
+window.confirm = () => true;
+window.alert = () => {};
+setGlobal('confirm', window.confirm);
+setGlobal('alert', window.alert);
+
+const document = window.document;
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+let assertions = 0;
+let failures = 0;
+function check(name, cond) {
+  assertions++;
+  if (!cond) { failures++; console.log('  FAIL:', name); }
+}
+
+async function until(fn, what, timeout = 8000) {
+  const t0 = Date.now();
+  for (;;) {
+    let ok = false;
+    try { ok = fn(); } catch (_) { ok = false; }
+    if (ok) return;
+    if (Date.now() - t0 > timeout) throw new Error('timeout waiting for: ' + what);
+    await new Promise(r => setTimeout(r, 25));
+  }
+}
+
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+function btnByText(text, root = document) {
+  return $$('button', root).find(b => b.textContent.trim() === text);
+}
+function click(elm) {
+  elm.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
+}
+function type(input, value) {
+  input.value = value;
+  input.dispatchEvent(new window.Event('input', { bubbles: true }));
+}
+function submitForm(form) {
+  form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+}
+function tab(view) {
+  click(document.querySelector(`.tabbar__btn[data-view="${view}"]`));
+}
+async function openPicker(picker, what) {
+  click(picker.querySelector('.sk-ref-picker-button'));
+  await until(() => picker.querySelector('.sk-ref-picker-option'), what);
+}
+const optionTexts = picker => $$('.sk-ref-picker-option', picker).map(b => b.textContent.trim());
+const scoreRowsText = () => $$('.sk-list-row').map(r => r.textContent);
+
+// ---------------------------------------------------------------------------
+// Seed
+// ---------------------------------------------------------------------------
+
+const { db } = await import('../generated/db.js');
+const pA = await db.Pupil.add({ fullName: 'Adaeze Obi', gender: 'female' });
+const pB = await db.Pupil.add({ fullName: 'Bola Ahmed', gender: 'male' });
+await db.Pupil.add({ fullName: 'Zainab Bello', gender: 'female' });
+const sE = await db.Subject.add({ name: 'english' });
+const sM = await db.Subject.add({ name: 'Maths' });
+const sS = await db.Subject.add({ name: 'Science' });
+await db.Score.add({ pupil: pA, subject: sM, assessment: 'ca1', score: 80 });
+await db.Score.add({ pupil: pB, subject: sS, assessment: 'ca1', score: 70 });
+
+await import('../app.js');
+
+// ---------------------------------------------------------------------------
+// A — Score form pickers: type, tap, save persists
+// ---------------------------------------------------------------------------
+
+tab('scores');
+await until(() => btnByText('Add score'), 'scores view renders');
+click(btnByText('Add score'));
+await until(() => document.querySelector('form'), 'score form opens');
+const form = document.querySelector('form');
+const pupilPicker = form.querySelector('[data-field="pupil"] .sk-ref-picker');
+const subjectPicker = form.querySelector('[data-field="subject"] .sk-ref-picker');
+check('pupil and subject fields are pickers, not native selects',
+  !!pupilPicker && !!subjectPicker && !form.querySelector('[data-field="pupil"] select'));
+await openPicker(pupilPicker, 'pupil options load');
+type(pupilPicker.querySelector('.sk-ref-picker-search'), 'bola');
+await until(() => $$('.sk-ref-picker-option', pupilPicker).length === 1, 'pupil filter narrows');
+check('partial pupil name offers only the match', optionTexts(pupilPicker)[0] === 'Bola Ahmed');
+click(pupilPicker.querySelector('.sk-ref-picker-option'));
+check('pupil picker holds Bola', pupilPicker.value === String(pB));
+await openPicker(subjectPicker, 'subject options load');
+type(subjectPicker.querySelector('.sk-ref-picker-search'), 'math');
+await until(() => $$('.sk-ref-picker-option', subjectPicker).length === 1, 'subject filter narrows');
+check('partial subject name offers only the match', optionTexts(subjectPicker)[0] === 'Maths');
+click(subjectPicker.querySelector('.sk-ref-picker-option'));
+type(form.querySelector('[data-field="assessment"] input'), 'CA1');
+type(form.querySelector('[data-field="score"] input'), '91');
+submitForm(form);
+await until(() => !document.querySelector('form'), 'form closes after save');
+const saved = await db.Score.list({ pupil: pB });
+check('the saved score carries the chosen pupil and subject',
+  saved.some(s => String(s.subject) === String(sM) && Number(s.score) === 91));
+
+// ---------------------------------------------------------------------------
+// B — Global rows name pupil + subject; filter picker with All pinned
+// ---------------------------------------------------------------------------
+
+await until(() => $$('.sk-list-row').length > 0, 'scores list renders');
+const rows = scoreRowsText();
+check('a global score row names its pupil and subject',
+  rows.some(t => t.includes('Adaeze Obi') && t.includes('Maths'))
+  && rows.some(t => t.includes('Bola Ahmed') && t.includes('Science')));
+const filter = document.querySelector('.sk-ref-picker');
+await openPicker(filter, 'filter options load');
+const pinned = filter.querySelector('.sk-ref-picker-option.sk-ref-picker-pinned');
+check('All pupils is the pinned first option', !!pinned && pinned.textContent.trim() === 'All pupils'
+  && filter.querySelector('.sk-ref-picker-option') === pinned);
+click($$('.sk-ref-picker-option', filter).find(b => b.textContent.trim() === 'Adaeze Obi'));
+await until(() => {
+  const t = scoreRowsText();
+  return t.length > 0 && t.every(x => x.includes('Adaeze Obi'));
+}, 'scores filter to Adaeze');
+check('choosing a pupil filters the scores to theirs', true);
+await openPicker(filter, 'filter options reload');
+click(filter.querySelector('.sk-ref-picker-option.sk-ref-picker-pinned'));
+await until(() => scoreRowsText().some(t => t.includes('Bola Ahmed')), 'All restores every score');
+check('choosing All pupils restores the full list', true);
+
+console.log(failures === 0 ? `PASS: ${assertions} assertions` : `FAIL: ${failures} of ${assertions} assertions failed`);
+process.exit(failures === 0 ? 0 : 1);

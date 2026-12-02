@@ -370,7 +370,8 @@ export function createReportEngine(db) {
             const labelField = firstTextFieldOf(hostEntity);
             const hostLabel = labelField ? (host[labelField.name] || `#${recordId}`) : `#${recordId}`;
             let display;
-            if (typeof v === 'number' && looksLikeMoney(comp.name)) display = formatMoney(v);
+            if (typeof v === 'number' && v < 0 && /balance/i.test(comp.name)) display = `${formatMoney(-v)} with us`;
+            else if (typeof v === 'number' && looksLikeMoney(comp.name)) display = formatMoney(v);
             else if (v instanceof Date) display = formatDate(v);
             else display = String(v);
             footerLines.push({ label: `${hostLabel} ${humanLabel(comp.name)}`, value: display });

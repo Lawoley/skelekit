@@ -271,9 +271,11 @@ click(btnByText('Add entry'));
 await until(() => document.querySelector('#view form'), 'single entry form opens');
 const singleForm = document.querySelector('#view form');
 
-const customerSelect = singleForm.querySelector('[data-field="customer"] select');
-await until(() => customerSelect.options.length > 1, 'customer options load');
-change(customerSelect, String(custId));
+const custPicker = singleForm.querySelector('[data-field="customer"] .sk-ref-picker');
+click(custPicker.querySelector('.sk-ref-picker-button'));
+await until(() => custPicker.querySelector('.sk-ref-picker-option'), 'customer options load');
+click([...custPicker.querySelectorAll('.sk-ref-picker-option')].find(b => b.dataset.id === String(custId)));
+check('customer picker holds the chosen customer', custPicker.value === String(custId));
 const kindSelect = singleForm.querySelector('[data-field="kind"] select');
 change(kindSelect, 'credit');
 

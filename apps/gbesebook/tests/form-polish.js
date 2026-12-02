@@ -135,9 +135,10 @@ click(btnByText('Add entry'));
 await until(() => document.querySelector('#view form [data-field="amount"]'), 'entry form');
 {
   const form = document.querySelector('#view form');
-  await until(() => form.querySelector('[data-field="customer"] select').options.length > 1, 'customer options');
-  const custSel = form.querySelector('[data-field="customer"] select');
-  check('Customer select is preset to the customer from their page', String(custSel.value) === String(custId));
+  const custPicker = form.querySelector('[data-field="customer"] .sk-ref-picker');
+  check('Customer picker is preset to the customer from their page', String(custPicker.value) === String(custId));
+  await until(() => custPicker.querySelector('.sk-ref-picker-button').textContent.includes('Form Tester'), 'picker shows the preset name');
+  check('picker button shows the preset customer name', custPicker.querySelector('.sk-ref-picker-button').textContent.includes('Form Tester'));
   const kind = form.querySelector('[data-field="kind"] select');
   kind.value = 'credit';
   kind.dispatchEvent(new window.Event('change', { bubbles: true }));
