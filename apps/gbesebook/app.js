@@ -42,7 +42,7 @@ import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFor
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 28 · 2 Dec 2026';
+const BUILD = 'Build 29 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -230,7 +230,7 @@ async function renderCustomersView() {
   const list = listFor('Customer', {
     sorts: [
       { key: 'name', label: 'Name', compare: byFullName },
-      { key: 'balance', label: 'Biggest Balance', compare: byBalanceDesc },
+      { key: 'balance', label: 'Biggest Outstanding', compare: byBalanceDesc },
       { key: 'recent', label: 'Recently Added', compare: byRecentDesc },
     ],
     defaultSort: 'name',
@@ -301,7 +301,7 @@ async function renderCustomerDetailView(customerId) {
     let digits = String(customer.phone || '').replace(/\D/g, '');
     if (digits.startsWith('0')) digits = '234' + digits.slice(1);
     const firstName = String(customer.fullName || '').trim().split(/\s+/)[0] || '';
-    const message = `Good day ${firstName}, this is a reminder that your balance is ${formatMoney(enriched.balance)} for goods taken on credit. Thank you.`;
+    const message = `Good day ${firstName}, this is a reminder that you have ${formatMoney(enriched.balance)} outstanding for goods taken on credit. Thank you.`;
     const remind = el('a', 'btn sk-whatsapp-remind', 'Remind on WhatsApp');
     remind.target = '_blank';
     remind.rel = 'noopener';
@@ -455,12 +455,15 @@ async function renderStatementDocument(customerId, customerName) {
         if (hr) {
           const th = document.createElement('th');
           th.textContent = 'Order';
+          th.className = 'col-order';
           hr.insertBefore(th, hr.children[itemCol] || null);
           data.rows.forEach((row, i) => {
             const tr = rows[i];
             if (!tr) return;
             const td = document.createElement('td');
             td.textContent = row.orderNo != null ? `Order #${row.orderNo}` : '—';
+            td.className = 'col-order';
+            td.dataset.label = 'Order';
             tr.insertBefore(td, tr.children[itemCol] || null);
           });
         }
@@ -468,7 +471,8 @@ async function renderStatementDocument(customerId, customerName) {
       const headRow = reportEl.querySelector('thead tr');
       if (headRow) {
         const th = document.createElement('th');
-        th.textContent = 'Running Balance';
+        th.textContent = 'Outstanding';
+        th.className = 'col-money';
         headRow.appendChild(th);
       }
       let running = 0;
@@ -478,6 +482,8 @@ async function renderStatementDocument(customerId, customerName) {
         if (!tr) return;
         const td = document.createElement('td');
         td.textContent = formatRunningBalance(running);
+        td.className = 'col-money';
+        td.dataset.label = 'Outstanding';
         tr.appendChild(td);
       });
     }

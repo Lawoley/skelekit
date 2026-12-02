@@ -30,7 +30,7 @@ export function formatMoney(value) {
  * page headers, statement footers, running-balance cells). A balance below
  * zero is an ADVANCE — money the customer paid ahead, to take goods
  * against — and is never printed as negative money.
- *   formatBalance(v)        → "Balance: ₦X" (v ≥ 0) · "Advance: ₦X" (v < 0)
+ *   formatBalance(v)        → "Outstanding: ₦X" (v ≥ 0) · "Advance: ₦X" (v < 0)
  *   formatRunningBalance(v) → "₦X" (v ≥ 0) · "₦X advance" (v < 0, table cells)
  */
 export function formatBalance(value) {
@@ -38,7 +38,7 @@ export function formatBalance(value) {
   const n = Number(value);
   if (Number.isNaN(n)) return String(value);
   if (n < 0) return `Advance: ${formatMoney(-n)}`;
-  return `Balance: ${formatMoney(n)}`;
+  return `Outstanding: ${formatMoney(n)}`;
 }
 
 export function formatRunningBalance(value) {
@@ -394,14 +394,24 @@ export function createReportEngine(db) {
           for (const comp of hostEntity.computed || []) {
             const v = enrichedHost[comp.name];
             if (v === undefined || v === null) continue;
-            const labelField = firstTextFieldOf(hostEntity);
-            const hostLabel = labelField ? (host[labelField.name] || `#${recordId}`) : `#${recordId}`;
+            // Label-only: this footer closes a document that is already
+            // the record's own (its heading names the record), so lines
+            // read "Outstanding: ₦X" / "Last Activity: …", never
+            // "<Name> Balance: …".
+            let label = humanLabel(comp.name);
             let display;
-            if (typeof v === 'number' && v < 0 && /balance/i.test(comp.name)) display = formatBalance(v);
+            if (typeof v === 'number' && /balance/i.test(comp.name)) {
+              // The balance helper owns this wording whole — split its
+              // "Outstanding: ₦X" / "Advance: ₦X" into label and value.
+              const wording = formatBalance(v);
+              const split = wording.indexOf(': ');
+              label = wording.slice(0, split);
+              display = wording.slice(split + 2);
+            }
             else if (typeof v === 'number' && looksLikeMoney(comp.name)) display = formatMoney(v);
             else if (v instanceof Date) display = formatDate(v);
             else display = String(v);
-            footerLines.push({ label: `${hostLabel} ${humanLabel(comp.name)}`, value: display });
+            footerLines.push({ label, value: display });
           }
         }
       }
@@ -493,6 +503,7 @@ export function createReportEngine(db) {
     for (const col of columns) {
       const th = document.createElement('th');
       th.textContent = col.label;
+      th.className = `col-${col.type}`;
       headRow.appendChild(th);
     }
     thead.appendChild(headRow);
@@ -512,6 +523,8 @@ export function createReportEngine(db) {
       for (const col of columns) {
         const td = document.createElement('td');
         td.textContent = renderCellValue(col, row, refDisplay);
+        td.className = `col-${col.type}`;
+        td.dataset.label = col.label;
         tr.appendChild(td);
       }
       tbody.appendChild(tr);

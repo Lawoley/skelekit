@@ -128,9 +128,9 @@ await openDetail('Adaeze Obi');
   check('Adaeze has a WhatsApp reminder link', !!a && a.tagName === 'A');
   const href = a ? a.getAttribute('href') : '';
   check('href starts with wa.me/2348031234567?text=', href.startsWith('https://wa.me/2348031234567?text='));
-  check('message is the exact reminder with computed balance',
+  check('message is the exact reminder with the computed outstanding amount',
     decodeURIComponent(href.split('?text=')[1] || '') ===
-    'Good day Adaeze, this is a reminder that your balance is ₦5,000 for goods taken on credit. Thank you.');
+    'Good day Adaeze, this is a reminder that you have ₦5,000 outstanding for goods taken on credit. Thank you.');
 }
 await openDetail('Bola Ahmed');
 check('+234 number normalised', (document.querySelector('.sk-whatsapp-remind')?.getAttribute('href') || '').includes('https://wa.me/2348039998888'));

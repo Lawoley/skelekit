@@ -823,7 +823,6 @@ p + p { margin-top: var(--space-3); }
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-2);
   padding: var(--space-6);
-  overflow-x: auto;
 }
 
 .report h2 {
@@ -837,6 +836,7 @@ p + p { margin-top: var(--space-3); }
 }
 
 .report table {
+  table-layout: fixed;
   width: 100%;
   border-collapse: collapse;
   font-size: 0.9rem;
@@ -855,7 +855,6 @@ p + p { margin-top: var(--space-3); }
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--color-text-secondary);
-  white-space: nowrap;
 }
 
 /* Right-align numeric / money columns */
@@ -881,6 +880,19 @@ p + p { margin-top: var(--space-3); }
   padding: var(--space-2) var(--space-3);
   color: var(--color-text);
   vertical-align: top;
+  overflow-wrap: break-word;
+}
+
+/* Figures never wrap or shrink into illegibility: money, number, computed
+   and date cells stay on one line in tabular figures. When a table must
+   give, it is the text that wraps (overflow-wrap above), never a number. */
+.report tbody td.col-money,
+.report tbody td.col-number,
+.report tbody td.col-computed,
+.report tbody td.col-date {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Totals footer */
@@ -986,6 +998,103 @@ p + p { margin-top: var(--space-3); }
 .report.statement .report-totals li {
   font-size: 1.0rem;
   font-weight: 700;
+}
+
+/* =========================================================================
+   NARROW SCREENS — report tables become stacked ledgers (Phase 29)
+
+   A statement's columns cannot fit a phone: at 360px the table area is
+   ~270px, less than the Date, Amount and Outstanding columns alone
+   need at a legible size. Squeezing the table clips figures mid-number,
+   so below 480px every report table reflows instead: the header row is
+   retired (each cell carries its label from the renderer's data-label),
+   each record becomes a block of labelled lines, text wraps full-width,
+   and every figure sits whole on its own line. Nothing scrolls sideways
+   and no amount is ever cut. Print and wide screens keep the table.
+   ========================================================================= */
+
+@media screen and (max-width: 480px) {
+  .report {
+    padding: var(--space-4);
+  }
+
+  .report.statement {
+    padding: var(--space-5) var(--space-4);
+  }
+
+  .report table,
+  .report tbody,
+  .report tbody tr,
+  .report tbody td {
+    display: block;
+    width: auto;
+  }
+
+  .report thead {
+    display: none;
+  }
+
+  .report tbody tr {
+    padding: var(--space-2) 0;
+  }
+
+  .report tbody td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: 2px 0;
+    text-align: right;
+  }
+
+  .report tbody td[data-label]::before {
+    content: attr(data-label);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-text-secondary);
+    text-align: left;
+  }
+
+  .report tbody td:not([data-label]) {
+    justify-content: flex-start;
+    text-align: left;
+  }
+
+  /* Names and item text are the substance of a line: label on top, the
+     text full-width beneath it, wrapping as long as it needs. */
+  .report tbody td.col-text,
+  .report tbody td.col-ref {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    text-align: left;
+  }
+
+  /* The statement is one customer's document — the letterhead already
+     names them, so the repeated name line gives its room to the figures. */
+  .report.statement tbody td.col-ref {
+    display: none;
+  }
+
+  /* Statement reading order: date, item, then the money lines. */
+  .report.statement tbody tr {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .report.statement tbody td {
+    width: 100%;
+  }
+
+  .report.statement tbody td.col-date {
+    order: -2;
+  }
+
+  .report.statement tbody td.col-text {
+    order: -1;
+  }
 }
 
 /* =========================================================================

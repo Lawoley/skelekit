@@ -155,9 +155,9 @@ await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Adaeze Ob
 const row = $$('.sk-list-row').find(r => r.textContent.includes('Adaeze Obi'));
 click(row.querySelector('div')); // inner tap target opens the detail view
 
-await until(() => btnByText('Add Entries') && viewText().includes('Balance:'),
+await until(() => btnByText('Add Entries') && viewText().includes('Outstanding:'),
   'customer detail view renders');
-check('detail shows zero balance', viewText().includes('Balance: ₦0'));
+check('detail shows zero balance', viewText().includes('Outstanding: ₦0'));
 check('Add Entries button present', !!btnByText('Add Entries'));
 
 click(btnByText('Add Entries'));
@@ -210,9 +210,9 @@ check('summary paid now is ₦60,000', summaryValue('Paid Now: ') === '₦60,000
 check('summary added to owed is ₦150,000', summaryValue("Added to What's Owed: ") === '₦150,000');
 
 submitForm(batchForm);
-await until(() => !document.querySelector('#view form') && viewText().includes('Balance: ₦150,000'),
+await until(() => !document.querySelector('#view form') && viewText().includes('Outstanding: ₦150,000'),
   'save returns to the detail view with the net balance');
-check('balance after batch save is ₦150,000', viewText().includes('Balance: ₦150,000'));
+check('balance after batch save is ₦150,000', viewText().includes('Outstanding: ₦150,000'));
 check('detail list shows the quantity format',
   viewText().includes('3 × Bags of Rice @ ₦50,000'));
 
@@ -251,7 +251,7 @@ entries = await db.Entry.list({ customer: custId });
 check('refused batch created nothing', entries.length === 3);
 click(btnByText('Cancel', form2));
 await until(() => !document.querySelector('#view form'), 'cancel closes the batch form');
-check('cancel returns without changes', viewText().includes('Balance: ₦150,000'));
+check('cancel returns without changes', viewText().includes('Outstanding: ₦150,000'));
 
 // ---------------------------------------------------------------------------
 // C — empty save is refused

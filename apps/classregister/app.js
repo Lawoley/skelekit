@@ -43,7 +43,7 @@ import { createReportEngine, formatDate } from '../../kit/reports.js';
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 28 · 2 Dec 2026';
+const BUILD = 'Build 29 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -673,13 +673,19 @@ async function renderSummaryView() {
     const tbody = document.createElement('tbody');
     for (const row of data.rows) {
       const tr = document.createElement('tr');
-      const nameTd = el('td', null, row.fullName);
+      const nameTd = el('td', 'col-text', row.fullName);
+      nameTd.dataset.label = 'Pupil';
       tr.appendChild(nameTd);
-      tr.appendChild(el('td', null,
-        row.attendancePercent != null ? `${row.attendancePercent}%` : '—'));
-      tr.appendChild(el('td', null,
-        row.averageScore != null ? String(row.averageScore) : '—'));
+      const attTd = el('td', null,
+        row.attendancePercent != null ? `${row.attendancePercent}%` : '—');
+      attTd.dataset.label = 'Attendance';
+      tr.appendChild(attTd);
+      const avgTd = el('td', null,
+        row.averageScore != null ? String(row.averageScore) : '—');
+      avgTd.dataset.label = 'Average';
+      tr.appendChild(avgTd);
       const bandTd = document.createElement('td');
+      bandTd.dataset.label = 'Band';
       bandTd.appendChild(row.gradeBand ? bandChip(row.gradeBand) : el('span', null, '—'));
       tr.appendChild(bandTd);
       tr.addEventListener('click', () => navigate('pupil', { pupilId: row.id }));

@@ -9,7 +9,7 @@
  *   - Customers list row and customer page header wording; a debtor's plain
  *     balance is unchanged.
  *   - Statement: amounts print signed (+ credit / − payment, matching the
- *     customer's page), a Running Balance column walks the entries (a
+ *     customer's page), an Outstanding column walks the entries (a
  *     negative cell reads "₦… advance"), and the footer uses the same words.
  *   - Who Owes Me is a pair of opposed sections: Who Owes Me (debts, with
  *     a "Total owed" line) and Advance Payments (advances, green, with a
@@ -146,8 +146,8 @@ check('payment-only row reads "Advance: ₦1,000,000"',
 check('overpaid row reads "Advance: ₦50,000"',
   rowFor('Ola Over').textContent.includes('Advance: ₦50,000'));
 const danRow = rowFor('Dan Debtor').textContent;
-check('a debtor still reads a plain balance, no advance wording',
-  danRow.includes('Balance: ₦20,000') && !danRow.includes('Advance'));
+check('a debtor still reads a plain outstanding figure, no advance wording',
+  danRow.includes('Outstanding: ₦20,000') && !danRow.includes('Advance'));
 check('no list row prints negative money',
   !$$('.sk-list-row').some(r => r.textContent.includes('₦-')));
 check('no list row uses the retired wording',
@@ -173,8 +173,8 @@ check('the header advance renders in the payment green',
 tab('customers');
 await until(() => rowFor('Dan Debtor'), 'back to the list');
 click(rowFor('Dan Debtor').querySelector('div'));
-await until(() => viewText().includes('Balance: ₦20,000'), 'Dan page renders');
-check('debtor header is the plain balance, no advance wording', !viewText().includes('Advance'));
+await until(() => viewText().includes('Outstanding: ₦20,000'), 'Dan page renders');
+check('debtor header is the plain outstanding figure, no advance wording', !viewText().includes('Advance'));
 
 // ---------------------------------------------------------------------------
 // C — Statements: signed amounts, running balance, footer
@@ -202,11 +202,15 @@ const jamesStmt = await openStatement('James Abiola');
 const jHead = $$('thead th', jamesStmt).map(th => th.textContent);
 const jRows = $$('tbody tr', jamesStmt);
 const jText = jamesStmt.textContent;
-check('statement has a Running Balance column', jHead.includes('Running Balance'));
+check('statement has an Outstanding column', jHead.includes('Outstanding'));
 check('the payment prints signed, matching the page', jText.includes('− ₦1,000,000'));
-check('the last running balance reads "₦1,000,000 advance"',
+check('the last outstanding cell reads "₦1,000,000 advance"',
   jRows.length === 1 && jRows[0].querySelectorAll('td')[jHead.length - 1].textContent.trim() === '₦1,000,000 advance');
 check('the statement footer says "Advance: ₦1,000,000"', jText.includes('Advance: ₦1,000,000'));
+check('the footer lines are label-only — his name is not prefixed onto them',
+  !jText.includes('James Abiola Balance') && !jText.includes('James Abiola Last Activity')
+  && !jText.includes('James Abiola Outstanding'));
+check('the footer last-activity line is label-only', jText.includes('Last Activity: 2026-12-02'));
 check('the statement never prints negative money', !jText.includes('₦-'));
 check('the statement never uses the retired wording', !/with us/i.test(jText));
 
@@ -216,8 +220,10 @@ const oRows = $$('tbody tr', olaStmt);
 const oText = olaStmt.textContent;
 const lastCell = tr => tr.querySelectorAll('td')[oHead.length - 1].textContent.trim();
 check('overpayment statement signs both amounts', oText.includes('+ ₦50,000') && oText.includes('− ₦100,000'));
-check('running balance walks +50,000 then 50,000 advance',
+check('outstanding walks +50,000 then 50,000 advance',
   oRows.length === 2 && lastCell(oRows[0]) === '₦50,000' && lastCell(oRows[1]) === '₦50,000 advance');
+check('the overpayment footer is label-only too',
+  oText.includes('Advance: ₦50,000') && !oText.includes('Ola Over Balance') && !oText.includes('Ola Over Last Activity'));
 
 // ---------------------------------------------------------------------------
 // D — The two opposed sections: Who Owes Me and Advance Payments

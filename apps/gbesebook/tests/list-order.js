@@ -7,7 +7,7 @@
  *     .sk-sort-menu, .sk-sort-option): the current order is ticked, choosing
  *     applies at once, clicking elsewhere closes it without changing the order.
  *   - Customers: alphabetical by name by default (case-insensitive);
- *     the sort dropdown re-orders by Biggest Balance; the search bar
+ *     the sort dropdown re-orders by Biggest Outstanding; the search bar
  *     filters by name and by phone digits, and clearing restores.
  *   - Entries (global): newest date first by default; Oldest reverses.
  *     The entry form's Customer dropdown is alphabetical.
@@ -173,11 +173,11 @@ check('sort button rests as "Sort by: Name ▾"', sortButtonText() === 'Sort by:
     sortButtonText() === 'Sort by: Name ▾'
     && JSON.stringify(rowTitles()) === JSON.stringify(['adaeze Obi', 'Bola Ahmed', 'Zainab Bello']));
 }
-chooseSort('Biggest Balance');
+chooseSort('Biggest Outstanding');
 await until(() => rowTitles()[0] === 'adaeze Obi' && rowTitles()[1] === 'Zainab Bello',
   'customers re-order by biggest balance');
-check('button label updates to the chosen order', sortButtonText() === 'Sort by: Biggest Balance ▾');
-check('Biggest Balance order: 8000, 5000, 3000',
+check('button label updates to the chosen order', sortButtonText() === 'Sort by: Biggest Outstanding ▾');
+check('Biggest Outstanding order: 8000, 5000, 3000',
   JSON.stringify(rowTitles()) === JSON.stringify(['adaeze Obi', 'Zainab Bello', 'Bola Ahmed']));
 
 chooseSort('Name');
