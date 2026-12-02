@@ -44,7 +44,7 @@ import { renderHome } from '../../kit/home.js';
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 32 · 2 Dec 2026';
+const BUILD = 'Build 33 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);

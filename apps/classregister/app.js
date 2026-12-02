@@ -45,7 +45,7 @@ import { renderHome } from '../../kit/home.js';
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 32 · 2 Dec 2026';
+const BUILD = 'Build 33 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -335,6 +335,19 @@ async function deletePupilWithRecords(pupil) {
   }
 }
 
+// Confirm, then delete one record from a form's in-form Delete. Returns true on success.
+async function confirmRemove(table, record, name) {
+  if (!confirm(`Delete "${name}"? This cannot be undone.`)) return false;
+  try {
+    await table.remove(record.id);
+  } catch (err) {
+    const msg = Array.isArray(err) ? err.map(String).join(' ') : String((err && err.message) || err);
+    alert(msg.startsWith('This ') ? msg : `Delete failed: ${msg}`);
+    return false;
+  }
+  return true;
+}
+
 async function renderPupilDetailView(pupilId) {
   const pupil = await db.Pupil.get(pupilId);
   if (!pupil) {
@@ -408,6 +421,9 @@ async function renderPupilDetailView(pupilId) {
   const h = el('h2', null, 'Scores');
   h.style.margin = '8px 0 12px 0';
   viewEl.appendChild(h);
+  const scoreAnchor = el('div');
+  viewEl.appendChild(scoreAnchor);
+  let scoreForm = null;
 
   const pupils = await pupilMap();
   const subjects = await subjectMap();
@@ -419,7 +435,21 @@ async function renderPupilDetailView(pupilId) {
     ],
     defaultSort: 'newest',
     filter: { pupil: pupilId },
-    onEdit: (record) => navigate('scores', { pupilId }),
+    onEdit: (record) => {
+      if (scoreForm) { scoreForm.remove(); scoreForm = null; }
+      const f = formFor('Score', {
+        record,
+        onSaved: () => navigate('pupil', { pupilId }),
+        onCancel: () => { f.remove(); if (scoreForm === f) scoreForm = null; },
+        onDelete: async (rec) => {
+          if (await confirmRemove(db.Score, rec, rec.assessment)) navigate('pupil', { pupilId });
+        },
+        deleteLabel: 'Delete score',
+      });
+      scoreForm = f;
+      scoreAnchor.appendChild(f);
+      f.scrollIntoView && f.scrollIntoView({ block: 'nearest' });
+    },
     renderItem: (record) => {
       const wrapper = document.createElement('div');
       const subj = subjects.get(record.subject);
@@ -511,7 +541,22 @@ async function renderSubjectsView() {
 
   const list = listFor('Subject', {
     sort: byName,
-    onEdit: () => navigate('subjects'),
+    onEdit: (record) => {
+      if (formEl) { formEl.remove(); formEl = null; }
+      addBtn.textContent = 'Add Subject';
+      const f = formFor('Subject', {
+        record,
+        onSaved: () => navigate('subjects'),
+        onCancel: () => { f.remove(); if (formEl === f) formEl = null; },
+        onDelete: async (rec) => {
+          if (await confirmRemove(db.Subject, rec, rec.name)) navigate('subjects');
+        },
+        deleteLabel: 'Delete subject',
+      });
+      formEl = f;
+      addBtn.after(f);
+      f.scrollIntoView && f.scrollIntoView({ block: 'nearest' });
+    },
     renderItem: (record) => {
       const wrapper = document.createElement('div');
       wrapper.appendChild(el('div', 'sk-row-title', record.name));
@@ -767,7 +812,22 @@ async function renderScoresView() {
     ],
     defaultSort: 'newest',
       filter: picker.value ? { pupil: Number(picker.value) } : null,
-      onEdit: () => navigate('scores'),
+      onEdit: (record) => {
+        if (formEl) { formEl.remove(); formEl = null; }
+        addBtn.textContent = 'Add Score';
+        const f = formFor('Score', {
+          record,
+          onSaved: () => navigate('scores'),
+          onCancel: () => { f.remove(); if (formEl === f) formEl = null; },
+          onDelete: async (rec) => {
+            if (await confirmRemove(db.Score, rec, rec.assessment)) navigate('scores');
+          },
+          deleteLabel: 'Delete score',
+        });
+        formEl = f;
+        addBtn.after(f);
+        f.scrollIntoView && f.scrollIntoView({ block: 'nearest' });
+      },
       renderItem: (record) => {
         const wrapper = document.createElement('div');
         const pupil = pupils.find(p => p.id === record.pupil);
