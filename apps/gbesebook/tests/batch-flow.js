@@ -342,8 +342,8 @@ await until(() => document.querySelector('#view form'), 'global batch form reope
 const pForm = document.querySelector('#view form');
 await pickCustomer(pForm, 'Chidi Eze');
 type(paidInputOf(pForm), '1000000');
-check('payment-only summary added reads with us, not negative money',
-  summaryValueIn(pForm, "Added to What's Owed: ") === '₦1,000,000 with us');
+check('payment-only summary third line reads Advance, not negative money',
+  summaryValueIn(pForm, 'Advance: ') === '₦1,000,000');
 submitForm(pForm);
 await until(() => !document.querySelector('#view form'), 'payment-only save completes');
 const chidiEntries = await db.Entry.list({ customer: chidiId });
@@ -351,13 +351,13 @@ check('payment-only created exactly one entry', chidiEntries.length === 1);
 check('the one entry is a payment of 1000000',
   chidiEntries[0].kind === 'payment' && chidiEntries[0].amount === 1000000);
 const chidiEnriched = await db.Customer.withComputed(await db.Customer.get(chidiId));
-check('Chidi balance is -1000000 (money with us)', chidiEnriched.balance === -1000000);
+check('Chidi balance is -1000000 (advance)', chidiEnriched.balance === -1000000);
 click(document.querySelector('.tabbar__btn[data-view="customers"]'));
 await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Chidi Eze')), 'customers list shows Chidi');
 click($$('.sk-list-row').find(r => r.textContent.includes('Chidi Eze')).querySelector('div'));
 await until(() => btnByText('Add Entries'), 'Chidi detail renders');
 check('Chidi page says the advance in words',
-  viewText().includes('Balance: ₦1,000,000 with us (paid ahead)'));
+  viewText().includes('Advance: ₦1,000,000'));
 
 // ---------------------------------------------------------------------------
 // F — a row missing its price blocks the whole global save (Phase 24)

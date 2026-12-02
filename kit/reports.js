@@ -4,6 +4,8 @@
  * Exports:
  *   createReportEngine(db) → { renderReport, getReportData }
  *   formatMoney(value)
+ *   formatBalance(value)
+ *   formatRunningBalance(value)
  *   formatDate(value)
  *
  * The kit is app-agnostic: every behaviour is driven by the schema object
@@ -21,6 +23,30 @@ export function formatMoney(value) {
   const n = Number(value);
   if (Number.isNaN(n)) return String(value);
   return '₦' + n.toLocaleString('en-NG');
+}
+
+/**
+ * The one owner of balance wording, shared by every surface (list rows,
+ * page headers, statement footers, running-balance cells). A balance below
+ * zero is an ADVANCE — money the customer paid ahead, to take goods
+ * against — and is never printed as negative money.
+ *   formatBalance(v)        → "Balance: ₦X" (v ≥ 0) · "Advance: ₦X" (v < 0)
+ *   formatRunningBalance(v) → "₦X" (v ≥ 0) · "₦X advance" (v < 0, table cells)
+ */
+export function formatBalance(value) {
+  if (value === undefined || value === null || value === '') return '';
+  const n = Number(value);
+  if (Number.isNaN(n)) return String(value);
+  if (n < 0) return `Advance: ${formatMoney(-n)}`;
+  return `Balance: ${formatMoney(n)}`;
+}
+
+export function formatRunningBalance(value) {
+  if (value === undefined || value === null || value === '') return '';
+  const n = Number(value);
+  if (Number.isNaN(n)) return String(value);
+  if (n < 0) return `${formatMoney(-n)} advance`;
+  return formatMoney(n);
 }
 
 export function formatDate(value) {
@@ -371,7 +397,7 @@ export function createReportEngine(db) {
             const labelField = firstTextFieldOf(hostEntity);
             const hostLabel = labelField ? (host[labelField.name] || `#${recordId}`) : `#${recordId}`;
             let display;
-            if (typeof v === 'number' && v < 0 && /balance/i.test(comp.name)) display = `${formatMoney(-v)} with us`;
+            if (typeof v === 'number' && v < 0 && /balance/i.test(comp.name)) display = formatBalance(v);
             else if (typeof v === 'number' && looksLikeMoney(comp.name)) display = formatMoney(v);
             else if (v instanceof Date) display = formatDate(v);
             else display = String(v);

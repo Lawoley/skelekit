@@ -234,7 +234,7 @@ stored = await db.Entry.list({ customer: custId });
 check('two entries remain in the order after the line delete',
   stored.filter(e => e.orderId).length === 2);
 const afterDelete = await db.Customer.withComputed(await db.Customer.get(custId));
-check('balance after the line delete is -60000 (with us)',
+check('balance after the line delete is -60000 (advance)',
   afterDelete.balance === -60000);
 
 // ---------------------------------------------------------------------------
@@ -295,7 +295,7 @@ const finalRunning = lastCells[lastCells.length - 1].textContent;
 const settled = await db.Customer.withComputed(await db.Customer.get(custId));
 check('the computed balance is -58000', settled.balance === -58000);
 check('the running balance ends at the computed balance, in words',
-  finalRunning === '₦58,000 with us');
+  finalRunning === '₦58,000 advance');
 
 // ---------------------------------------------------------------------------
 // Verdict

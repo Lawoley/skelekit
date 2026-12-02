@@ -10,7 +10,7 @@ import { db } from './generated/db.js';
 import { formFor, listFor, forms } from './generated/forms.js';
 import { schema } from './generated/schema.js';
 import { createBackup, checkBackupPayload } from '../../kit/backup.js';
-import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFormatDate } from '../../kit/reports.js';
+import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFormatDate, formatBalance, formatRunningBalance } from '../../kit/reports.js';
 
 
 // Ask the browser to keep this phone's data after the first successful save.
@@ -42,7 +42,7 @@ import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFor
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 26 · 2 Dec 2026';
+const BUILD = 'Build 27 · 2 Dec 2026';
 
 const reports = createReportEngine(db);
 
@@ -56,13 +56,6 @@ const indicatorEl = document.getElementById('offlineIndicator');
 function formatMoney(value) {
   if (value === undefined || value === null) return '—';
   return '₦' + Number(value).toLocaleString('en-NG');
-}
-
-/** Balance display: a negative balance is money the customer has with us — say it in words, never as negative money. */
-function formatBalance(balance) {
-  const n = Number(balance) || 0;
-  if (n < 0) return `${formatMoney(-n)} with us`;
-  return formatMoney(n);
 }
 
 /** A fresh order id, shared by every entry written in one save. */
@@ -247,9 +240,10 @@ async function renderCustomersView() {
     renderItem: (record) => {
       const wrapper = document.createElement('div');
       const title = el('div', 'sk-row-title', record.fullName);
-      const balanceLine = el('div', null,
-        record.balance != null ? `Balance: ${formatBalance(record.balance)}` : 'Balance: ₦0');
+      const balanceLine = el('div', null, formatBalance(record.balance ?? 0));
       balanceLine.classList.add('money');
+      // An advance renders in the payment green, like the page header.
+      if ((Number(record.balance) || 0) < 0) balanceLine.style.color = '#00A651';
       const phoneLine = record.phone
         ? el('div', null, record.phone)
         : el('div', null, '—');
@@ -279,7 +273,7 @@ async function renderCustomerDetailView(customerId) {
   // --- Header: name + balance ---
   const head = viewHeader(customer.fullName, () => navigate('customers'));
   const balN = Number(enriched.balance) || 0;
-  const balance = el('span', 'money', balN < 0 ? `Balance: ${formatMoney(-balN)} with us (paid ahead)` : `Balance: ${formatMoney(balN)}`);
+  const balance = el('span', 'money', formatBalance(balN));
   // Debt is red, settled is accent — functional semantics only
   balance.style.color = (Number(enriched.balance) || 0) > 0 ? '#C0392B' : '#00A651';
   balance.style.cssText += ';font-size:0.95em;white-space:nowrap;';
@@ -483,7 +477,7 @@ async function renderStatementDocument(customerId, customerName) {
         const tr = rows[i];
         if (!tr) return;
         const td = document.createElement('td');
-        td.textContent = running < 0 ? `${formatMoney(-running)} with us` : formatMoney(running);
+        td.textContent = formatRunningBalance(running);
         tr.appendChild(td);
       });
     }
@@ -946,9 +940,13 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   const goodsEl = el('span', 'money');
   const paidEl = el('span', 'money');
   const addedEl = el('span', 'money');
+  let addedLabelNode = null;
   [['Total for goods: ', goodsEl], ['Paid Now: ', paidEl], ["Added to What's Owed: ", addedEl]].forEach(([text, span]) => {
     const line = el('div', null, text);
-    if (text === "Added to What's Owed: ") line.style.fontWeight = '700';
+    if (text === "Added to What's Owed: ") {
+      line.style.fontWeight = '700';
+      addedLabelNode = line.childNodes[0];
+    }
     line.appendChild(span);
     summary.appendChild(line);
   });
@@ -978,7 +976,15 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     const paidShown = Number.isNaN(paid) ? 0 : paid;
     goodsEl.textContent = formatMoney(goods);
     paidEl.textContent = formatMoney(paidShown);
-    addedEl.textContent = formatBalance(goods - paidShown);
+    // Paid past the goods total: the excess is an advance, said in its own word.
+    const net = goods - paidShown;
+    if (net < 0) {
+      addedLabelNode.textContent = 'Advance: ';
+      addedEl.textContent = formatMoney(-net);
+    } else {
+      addedLabelNode.textContent = "Added to What's Owed: ";
+      addedEl.textContent = formatMoney(net);
+    }
   }
   updateSummary();
 
@@ -1189,35 +1195,56 @@ async function renderOwingView() {
   renderSort();
 
   viewEl.appendChild(searchInput);
+
+  // --- Section 1 of 2: Who Owes Me — the debts, in red, with their total ---
+  const owingHeading = el('h2', 'sk-owing-heading', 'Who Owes Me');
+  owingHeading.style.cssText = 'margin:4px 0 4px 0;';
+  const owingTotal = el('div', 'sk-section-total');
+  owingTotal.style.cssText = 'color:#57616C;font-weight:600;margin-bottom:12px;';
+  viewEl.appendChild(owingHeading);
+  viewEl.appendChild(owingTotal);
   viewEl.appendChild(wrap);
   viewEl.appendChild(cardsHolder);
   const owingFooter = el('div');
   viewEl.appendChild(owingFooter);
-  const withUsHeading = el('h2', 'sk-withus-heading', 'Money With Us');
-  withUsHeading.style.cssText = 'margin:28px 0 12px 0;';
-  const withUsHolder = el('div', 'sk-withus-cards');
-  viewEl.appendChild(withUsHeading);
-  viewEl.appendChild(withUsHolder);
 
-  function paintWithUs() {
-    const list = owingQuery ? aheadRows.filter(r => String(r.fullName || '').toLowerCase().includes(owingQuery)) : [...aheadRows];
-    list.sort((a, b) => (Number(a.balance) || 0) - (Number(b.balance) || 0));
-    withUsHolder.innerHTML = '';
-    if (list.length === 0) {
-      withUsHeading.style.display = 'none';
-      withUsHolder.style.display = 'none';
+  // --- Section 2 of 2: Advance Payments — money paid ahead, in the payment green ---
+  const advanceHeading = el('h2', 'sk-advance-heading', 'Advance Payments');
+  advanceHeading.style.cssText = 'margin:28px 0 4px 0;';
+  const advanceTotal = el('div', 'sk-section-total');
+  advanceTotal.style.cssText = 'color:#57616C;font-weight:600;margin-bottom:12px;';
+  const advanceHolder = el('div', 'sk-advance-cards');
+  viewEl.appendChild(advanceHeading);
+  viewEl.appendChild(advanceTotal);
+  viewEl.appendChild(advanceHolder);
+
+  function paintAdvance() {
+    if (aheadRows.length === 0) {
+      advanceHeading.style.display = 'none';
+      advanceTotal.style.display = 'none';
+      advanceHolder.style.display = 'none';
       return;
     }
-    withUsHeading.style.display = '';
-    withUsHolder.style.display = '';
+    advanceHeading.style.display = '';
+    advanceTotal.style.display = '';
+    advanceHolder.style.display = '';
+    // The total is the sum over every advance, not just the search's matches.
+    advanceTotal.textContent = `Total in advance: ${formatMoney(aheadRows.reduce((s, r) => s - (Number(r.balance) || 0), 0))}`;
+    const list = owingQuery ? aheadRows.filter(r => String(r.fullName || '').toLowerCase().includes(owingQuery)) : [...aheadRows];
+    list.sort((a, b) => (Number(a.balance) || 0) - (Number(b.balance) || 0));
+    advanceHolder.innerHTML = '';
+    if (list.length === 0) {
+      advanceHolder.appendChild(el('div', 'sk-list-empty', 'No matches for your search.'));
+      return;
+    }
     for (const row of list) {
-      const card = el('div', 'balance-card sk-withus-card');
+      const card = el('div', 'balance-card balance-card--advance sk-advance-card');
       card.style.cursor = 'pointer';
       card.appendChild(el('div', 'balance-card__name', row.fullName));
-      card.appendChild(el('div', 'balance-card__amount', `${formatMoney(-row.balance)} with us`));
-      card.appendChild(el('div', 'balance-card__sub', row.aheadSince ? `With us since ${row.aheadSince}` : 'With us since —'));
+      card.appendChild(el('div', 'balance-card__amount', formatMoney(-row.balance)));
+      card.appendChild(el('div', 'balance-card__sub', row.aheadSince ? `Advance since ${row.aheadSince}` : 'Advance since —'));
       card.addEventListener('click', () => navigate('customer', { customerId: row.id }));
-      withUsHolder.appendChild(card);
+      advanceHolder.appendChild(card);
     }
   }
 
@@ -1268,9 +1295,22 @@ async function renderOwingView() {
   }
 
   function paintOwing() {
-    const filtered = owingQuery ? data.rows.filter(r => String(r.fullName || '').toLowerCase().includes(owingQuery)) : data.rows;
-    paintCards(orderOwing(filtered));
-    paintWithUs();
+    // Section 1 exists only while somebody owes; its total is the sum over
+    // every debtor, not just the ones the search leaves visible.
+    const allRows = data.rows || [];
+    const hasOwing = allRows.length > 0;
+    owingHeading.style.display = hasOwing ? '' : 'none';
+    owingTotal.style.display = hasOwing ? '' : 'none';
+    wrap.style.display = hasOwing ? '' : 'none';
+    owingTotal.textContent = `Total owed: ${formatMoney(allRows.reduce((s, r) => s + (Number(r.balance) || 0), 0))}`;
+    if (hasOwing) {
+      const filtered = owingQuery ? allRows.filter(r => String(r.fullName || '').toLowerCase().includes(owingQuery)) : allRows;
+      paintCards(orderOwing(filtered));
+    } else {
+      cardsHolder.innerHTML = '';
+      owingFooter.innerHTML = '';
+    }
+    paintAdvance();
   }
 
   paintOwing();

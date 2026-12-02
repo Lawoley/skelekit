@@ -726,6 +726,11 @@ p + p { margin-top: var(--space-3); }
   line-height: 1.1;
 }
 
+/* Advance cards mirror the debt cards in the payment green — never red. */
+.balance-card--advance .balance-card__amount {
+  color: var(--color-accent);    /* emerald #00A651 — the payment green */
+}
+
 .balance-card__sub {
   font-size: 0.85rem;
   color: var(--color-text-secondary);

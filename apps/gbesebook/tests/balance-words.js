@@ -1,19 +1,22 @@
 /**
  * apps/gbesebook/tests/balance-words.js
  *
- * Phase 23 (additions 2 + 3) — a negative balance is money the customer has
- * WITH US (paid ahead). It is shown as a positive amount with the words
- * "with us", never as "₦-…", and never called "credit" (that word belongs
- * to goods taken).
+ * Phase 23 (additions 2 + 3), reworded in Phase 27 — a negative balance is
+ * an ADVANCE: money the customer paid ahead, to take goods against. It is
+ * shown as "Advance: ₦…", never as "₦-…", never in the retired wording,
+ * and never called "credit" (that word belongs to goods taken). Advance
+ * amounts render in the payment green; debts stay red.
  *   - Customers list row and customer page header wording; a debtor's plain
  *     balance is unchanged.
  *   - Statement: amounts print signed (+ credit / − payment, matching the
- *     customer's page), a Running Balance column walks the entries, and the
- *     footer uses the same words.
- *   - Who Owes Me gains a Money With Us section: membership (payment-only
- *     and overpaid customers in, debtors and zero-balance out), biggest
- *     first, the since date, the view's search covering both sections, and
- *     a debtor moving sections when he pays past zero.
+ *     customer's page), a Running Balance column walks the entries (a
+ *     negative cell reads "₦… advance"), and the footer uses the same words.
+ *   - Who Owes Me is a pair of opposed sections: Who Owes Me (debts, with
+ *     a "Total owed" line) and Advance Payments (advances, green, with a
+ *     "Total in advance" line). Membership (payment-only and overpaid
+ *     customers in, debtors and zero-balance out), biggest first, the
+ *     since date, the view's search covering both sections, and a debtor
+ *     moving sections when he pays past zero.
  *
  * Run in Node (from the repo root):
  *   node apps/gbesebook/tests/balance-words.js
@@ -122,6 +125,8 @@ const james = await db.Customer.add({ fullName: 'James Abiola', phone: '08030000
 await db.Entry.add({ customer: james, kind: 'payment', item: 'Paid ahead', amount: 1000000, date: '2026-12-02' });
 const dan = await db.Customer.add({ fullName: 'Dan Debtor', phone: '08030000002' });
 await db.Entry.add({ customer: dan, kind: 'credit', item: 'Rice', amount: 20000, date: '2026-11-15' });
+const musa = await db.Customer.add({ fullName: 'Musa Debtor', phone: '08030000005' });
+await db.Entry.add({ customer: musa, kind: 'credit', item: 'Garri', amount: 30000, date: '2026-11-18' });
 const zara = await db.Customer.add({ fullName: 'Zara Zero', phone: '08030000003' });
 await db.Entry.add({ customer: zara, kind: 'credit', item: 'Oil', amount: 5000, date: '2026-11-10' });
 await db.Entry.add({ customer: zara, kind: 'payment', item: 'Payment', amount: 5000, date: '2026-11-12' });
@@ -136,30 +141,40 @@ await import('../app.js');
 // ---------------------------------------------------------------------------
 
 await until(() => rowFor('James Abiola'), 'customers list renders');
-check('payment-only row reads "Balance: ₦1,000,000 with us"',
-  rowFor('James Abiola').textContent.includes('Balance: ₦1,000,000 with us'));
-check('overpaid row reads "Balance: ₦50,000 with us"',
-  rowFor('Ola Over').textContent.includes('Balance: ₦50,000 with us'));
+check('payment-only row reads "Advance: ₦1,000,000"',
+  rowFor('James Abiola').textContent.includes('Advance: ₦1,000,000'));
+check('overpaid row reads "Advance: ₦50,000"',
+  rowFor('Ola Over').textContent.includes('Advance: ₦50,000'));
 const danRow = rowFor('Dan Debtor').textContent;
-check('a debtor still reads a plain balance, no "with us"',
-  danRow.includes('Balance: ₦20,000') && !danRow.includes('with us'));
+check('a debtor still reads a plain balance, no advance wording',
+  danRow.includes('Balance: ₦20,000') && !danRow.includes('Advance'));
 check('no list row prints negative money',
   !$$('.sk-list-row').some(r => r.textContent.includes('₦-')));
+check('no list row uses the retired wording',
+  !$$('.sk-list-row').some(r => /with us/i.test(r.textContent)));
+const jamesMoneyLine = [...rowFor('James Abiola').querySelectorAll('.money')]
+  .find(e => e.textContent.includes('Advance'));
+check('the advance line on the list renders in the payment green',
+  !!jamesMoneyLine && jamesMoneyLine.style.color === 'rgb(0, 166, 81)');
 
 // ---------------------------------------------------------------------------
 // B — Customer page header wording
 // ---------------------------------------------------------------------------
 
 click(rowFor('James Abiola').querySelector('div'));
-await until(() => viewText().includes('with us (paid ahead)'), 'James page renders');
-check('header reads "Balance: ₦1,000,000 with us (paid ahead)"',
-  viewText().includes('Balance: ₦1,000,000 with us (paid ahead)'));
+await until(() => viewText().includes('Advance: ₦1,000,000'), 'James page renders');
+check('header reads "Advance: ₦1,000,000"',
+  viewText().includes('Advance: ₦1,000,000'));
 check('the page never prints negative money', !viewText().includes('₦-'));
+const headerAdvance = [...document.querySelectorAll('#view .money')]
+  .find(e => e.textContent.trim() === 'Advance: ₦1,000,000');
+check('the header advance renders in the payment green',
+  !!headerAdvance && headerAdvance.style.color === 'rgb(0, 166, 81)');
 tab('customers');
 await until(() => rowFor('Dan Debtor'), 'back to the list');
 click(rowFor('Dan Debtor').querySelector('div'));
 await until(() => viewText().includes('Balance: ₦20,000'), 'Dan page renders');
-check('debtor header is the plain balance', !viewText().includes('with us'));
+check('debtor header is the plain balance, no advance wording', !viewText().includes('Advance'));
 
 // ---------------------------------------------------------------------------
 // C — Statements: signed amounts, running balance, footer
@@ -189,10 +204,11 @@ const jRows = $$('tbody tr', jamesStmt);
 const jText = jamesStmt.textContent;
 check('statement has a Running Balance column', jHead.includes('Running Balance'));
 check('the payment prints signed, matching the page', jText.includes('− ₦1,000,000'));
-check('the last running balance reads "₦1,000,000 with us"',
-  jRows.length === 1 && jRows[0].querySelectorAll('td')[jHead.length - 1].textContent.trim() === '₦1,000,000 with us');
-check('the statement footer says "with us"', jText.includes('₦1,000,000 with us'));
+check('the last running balance reads "₦1,000,000 advance"',
+  jRows.length === 1 && jRows[0].querySelectorAll('td')[jHead.length - 1].textContent.trim() === '₦1,000,000 advance');
+check('the statement footer says "Advance: ₦1,000,000"', jText.includes('Advance: ₦1,000,000'));
 check('the statement never prints negative money', !jText.includes('₦-'));
+check('the statement never uses the retired wording', !/with us/i.test(jText));
 
 const olaStmt = await openStatement('Ola Over');
 const oHead = $$('thead th', olaStmt).map(th => th.textContent);
@@ -200,50 +216,64 @@ const oRows = $$('tbody tr', olaStmt);
 const oText = olaStmt.textContent;
 const lastCell = tr => tr.querySelectorAll('td')[oHead.length - 1].textContent.trim();
 check('overpayment statement signs both amounts', oText.includes('+ ₦50,000') && oText.includes('− ₦100,000'));
-check('running balance walks +50,000 then 50,000 with us',
-  oRows.length === 2 && lastCell(oRows[0]) === '₦50,000' && lastCell(oRows[1]) === '₦50,000 with us');
+check('running balance walks +50,000 then 50,000 advance',
+  oRows.length === 2 && lastCell(oRows[0]) === '₦50,000' && lastCell(oRows[1]) === '₦50,000 advance');
 
 // ---------------------------------------------------------------------------
-// D — Money With Us section
+// D — The two opposed sections: Who Owes Me and Advance Payments
 // ---------------------------------------------------------------------------
 
-const owingCards = () => $$('.balance-card').filter(c => !c.closest('.sk-withus-cards'));
-const withUsCards = () => $$('.sk-withus-cards .balance-card');
+const owingCards = () => $$('.balance-card').filter(c => !c.closest('.sk-advance-cards'));
+const advanceCards = () => $$('.sk-advance-cards .balance-card');
 tab('owing');
 await until(() => owingCards().some(c => c.textContent.includes('Dan Debtor')), 'owing view renders');
 check('the debtor is under Who Owes Me', true);
 check('James is NOT under Who Owes Me', !owingCards().some(c => c.textContent.includes('James Abiola')));
-const heading = document.querySelector('.sk-withus-heading');
-check('the Money With Us heading shows', !!heading && heading.textContent.trim() === 'Money With Us'
+check('both debtors are under Who Owes Me',
+  owingCards().some(c => c.textContent.includes('Musa Debtor')));
+const owingHeading = document.querySelector('.sk-owing-heading');
+check('the Who Owes Me section heading shows', !!owingHeading && owingHeading.textContent.trim() === 'Who Owes Me'
+  && owingHeading.style.display !== 'none');
+check('the owed total sums every debtor', viewText().includes('Total owed: ₦50,000'));
+const heading = document.querySelector('.sk-advance-heading');
+check('the Advance Payments heading shows', !!heading && heading.textContent.trim() === 'Advance Payments'
   && heading.style.display !== 'none');
-const wu = withUsCards().map(c => c.textContent);
-const jamesCard = wu.find(t => t.includes('James Abiola')) || '';
-check('James is under Money With Us with amount and since date',
-  jamesCard.includes('₦1,000,000 with us') && jamesCard.includes('With us since 2026-12-02'));
-check('Ola is under Money With Us with ₦50,000', (wu.find(t => t.includes('Ola Over')) || '').includes('₦50,000 with us'));
-check('biggest amount first in Money With Us',
-  wu.findIndex(t => t.includes('James Abiola')) < wu.findIndex(t => t.includes('Ola Over')));
+check('the advance total sums every advance', viewText().includes('Total in advance: ₦1,050,000'));
+const adv = advanceCards().map(c => c.textContent);
+const jamesCard = adv.find(t => t.includes('James Abiola')) || '';
+check('James is under Advance Payments with amount and since date',
+  jamesCard.includes('₦1,000,000') && jamesCard.includes('Advance since 2026-12-02'));
+check('the advance card never uses the retired wording', !/with us/i.test(jamesCard));
+const jamesCardEl = advanceCards().find(c => c.textContent.includes('James Abiola'));
+check('the advance card carries the green modifier and a plain amount element',
+  !!jamesCardEl && jamesCardEl.classList.contains('balance-card--advance')
+  && !!jamesCardEl.querySelector('.balance-card__amount'));
+check('Ola is under Advance Payments with ₦50,000', (adv.find(t => t.includes('Ola Over')) || '').includes('₦50,000'));
+check('biggest amount first in Advance Payments',
+  adv.findIndex(t => t.includes('James Abiola')) < adv.findIndex(t => t.includes('Ola Over')));
 check('a zero-balance customer is in neither section',
-  !owingCards().some(c => c.textContent.includes('Zara Zero')) && !wu.some(t => t.includes('Zara Zero')));
-check('the debtor is not in Money With Us', !wu.some(t => t.includes('Dan Debtor')));
+  !owingCards().some(c => c.textContent.includes('Zara Zero')) && !adv.some(t => t.includes('Zara Zero')));
+check('the debtor is not in Advance Payments', !adv.some(t => t.includes('Dan Debtor')));
 
 const search = document.querySelector('.sk-owing-search');
 type(search, 'over');
-await until(() => withUsCards().length === 1, 'search filters Money With Us too');
+await until(() => advanceCards().length === 1, 'search filters Advance Payments too');
 check('the Who Owes Me search covers both sections',
-  withUsCards()[0].textContent.includes('Ola Over'));
+  advanceCards()[0].textContent.includes('Ola Over'));
 type(search, '');
-await until(() => withUsCards().length === 2, 'clearing the search restores Money With Us');
+await until(() => advanceCards().length === 2, 'clearing the search restores Advance Payments');
 
-// Dan pays past zero: he moves sections.
+// Dan pays past zero: he moves sections, and both totals follow.
 await db.Entry.add({ customer: dan, kind: 'payment', item: 'Payment', amount: 25000, date: '2026-12-02' });
 tab('customers');
 await until(() => rowFor('Dan Debtor'), 'list again');
 tab('owing');
-await until(() => withUsCards().some(c => c.textContent.includes('Dan Debtor')), 'Dan moves to Money With Us');
-check('paying past zero moves the debtor to Money With Us',
-  (withUsCards().find(c => c.textContent.includes('Dan Debtor')) || { textContent: '' }).textContent.includes('₦5,000 with us')
+await until(() => advanceCards().some(c => c.textContent.includes('Dan Debtor')), 'Dan moves to Advance Payments');
+check('paying past zero moves the debtor to Advance Payments',
+  (advanceCards().find(c => c.textContent.includes('Dan Debtor')) || { textContent: '' }).textContent.includes('₦5,000')
   && !owingCards().some(c => c.textContent.includes('Dan Debtor')));
+check('the totals follow the move',
+  viewText().includes('Total owed: ₦30,000') && viewText().includes('Total in advance: ₦1,055,000'));
 
 console.log(failures === 0 ? `PASS: ${assertions} assertions` : `FAIL: ${failures} of ${assertions} assertions failed`);
 process.exit(failures === 0 ? 0 : 1);
