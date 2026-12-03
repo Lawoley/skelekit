@@ -243,7 +243,7 @@ check('the statement footer says "Advance: ₦1,000,000"', jText.includes('Advan
 check('the footer lines are label-only — his name is not prefixed onto them',
   !jText.includes('James Abiola Balance') && !jText.includes('James Abiola Last Activity')
   && !jText.includes('James Abiola Outstanding'));
-check('the footer last-activity line is label-only', jText.includes('Last Activity: 2026-12-02'));
+check('the footer last-activity line is label-only', jText.includes('Last Activity: 2 Dec 2026'));
 check('the statement never prints negative money', !jText.includes('₦-'));
 check('the statement never uses the retired wording', !/with us/i.test(jText));
 
@@ -280,7 +280,7 @@ check('the advance total sums every advance', viewText().includes('Total in adva
 const adv = advanceCards().map(c => c.textContent);
 const jamesCard = adv.find(t => t.includes('James Abiola')) || '';
 check('James is under Advance Payments with amount and since date',
-  jamesCard.includes('₦1,000,000') && jamesCard.includes('Advance since 2026-12-02'));
+  jamesCard.includes('₦1,000,000') && jamesCard.includes('Advance since 2 Dec 2026'));
 check('the advance card never uses the retired wording', !/with us/i.test(jamesCard));
 const jamesCardEl = advanceCards().find(c => c.textContent.includes('James Abiola'));
 check('the advance card carries the green modifier and a plain amount element',

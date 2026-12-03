@@ -11,7 +11,7 @@ import { db } from './generated/db.js';
 import { formFor, listFor, forms } from './generated/forms.js';
 import { schema } from './generated/schema.js';
 import { createBackup } from '../../kit/backup.js';
-import { createReportEngine, formatDate } from '../../kit/reports.js';
+import { createReportEngine, formatDateDisplay } from '../../kit/reports.js';
 import { createProfile } from '../../kit/profile.js';
 import { createTheme } from '../../kit/theme.js';
 import { createSettings } from '../../kit/settings.js';
@@ -51,7 +51,7 @@ import { composePersonName, migratePersonNames } from '../../kit/person.js';
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 38 · 3 Dec 2026';
+const BUILD = 'v2.0 · 3 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -184,7 +184,7 @@ function updateIndicator() {
     indicatorEl.textContent = 'Online';
   } else {
     indicatorEl.className = 'offline-indicator is-offline';
-    indicatorEl.textContent = 'Offline — records are saved on this phone';
+    indicatorEl.textContent = 'Offline — records are saved in this browser';
   }
 }
 window.addEventListener('online', updateIndicator);
@@ -784,7 +784,7 @@ async function renderPupilDetailView(pupilId, params = {}) {
   viewEl.appendChild(attHolder);
 
   async function deleteMark(mark) {
-    if (!confirm(`Delete the attendance mark for ${formatDate(mark.date)}? This cannot be undone.`)) return;
+    if (!confirm(`Delete the attendance mark for ${formatDateDisplay(mark.date)}? This cannot be undone.`)) return;
     try {
       await db.Attendance.remove(mark.id);
     } catch (err) {
@@ -819,7 +819,7 @@ async function renderPupilDetailView(pupilId, params = {}) {
     const row = el('div', 'sk-list-row');
     row.style.display = 'flex';
     row.style.alignItems = 'center';
-    const text = el('div', null, `${formatDate(mark.date)} · ${mark.status === 'present' ? 'Present' : 'Absent'}`);
+    const text = el('div', null, `${formatDateDisplay(mark.date)} · ${mark.status === 'present' ? 'Present' : 'Absent'}`);
     text.style.flex = '1';
     row.append(text, forms.createMenuButton(() => [
       { label: 'Edit', handler: () => openMarkForm(mark) },
@@ -943,7 +943,7 @@ async function renderAttendanceView() {
       const doc = el('div', 'sk-print-doc');
       doc.appendChild(profile.renderLetterhead());
       doc.appendChild(el('div', 'sk-print-title', 'Attendance Summary'));
-      doc.appendChild(el('div', null, 'Date: ' + formatDate(chosen)));
+      doc.appendChild(el('div', null, 'Date: ' + formatDateDisplay(chosen)));
       doc.appendChild(el('h3', null, 'Register'));
       doc.appendChild(el('div', null, `Present: ${P} · Absent: ${A} · Unmarked: ${U}`));
       doc.appendChild(mkTable(['Pupil', 'Status'], pupilsAll.map(p => {
@@ -1011,7 +1011,7 @@ async function renderAttendanceView() {
     }
     const unmarked = pupils.length - markByPupil.size;
     countsLine.textContent = `Present: ${present} · Absent: ${absent} · Unmarked: ${unmarked}`;
-    savedLine.textContent = markByPupil.size > 0 ? 'Marks saved on this phone.' : '';
+    savedLine.textContent = markByPupil.size > 0 ? 'Marks saved.' : '';
 
     if (pupils.length === 0) {
       rosterHolder.appendChild(el('div', 'sk-list-empty', 'No pupils yet. Add pupils in the Pupils tab.'));
@@ -1075,18 +1075,18 @@ async function renderAttendanceView() {
         paint();
         // Refresh counts
         refreshCounts();
-        savedLine.textContent = 'Marks saved on this phone.';
+        savedLine.textContent = 'Marks saved.';
       }
 
       clearBtn.addEventListener('click', async () => {
         const mark = markByPupil.get(pupil.id);
         if (!mark) return;
-        if (!confirm(`Clear the ${mark.status} mark for ${personName(pupil)} on ${formatDate(mark.date)}?`)) return;
+        if (!confirm(`Clear the ${mark.status} mark for ${personName(pupil)} on ${formatDateDisplay(mark.date)}?`)) return;
         try { await db.Attendance.remove(mark.id); } catch (err) { alert(`Delete failed: ${err}`); return; }
         markByPupil.delete(pupil.id);
         paint();
         refreshCounts();
-        savedLine.textContent = 'Marks saved on this phone.';
+        savedLine.textContent = 'Marks saved.';
       });
 
       presentBtn.addEventListener('click', () => setStatus('present'));
@@ -1144,14 +1144,23 @@ async function renderScoresView() {
   let formEl = null;
   const addBtn = el('button', 'btn btn-primary btn-block', 'Add Score');
   addBtn.style.marginBottom = '20px';
-  addBtn.addEventListener('click', () => {
+  addBtn.addEventListener('click', async () => {
     if (formEl) { formEl.remove(); formEl = null; addBtn.textContent = 'Add Score'; return; }
     addBtn.textContent = 'Close Form';
     formEl = makeScoreForm({
       onSaved: () => navigate('scores'),
       onCancel: () => { formEl.remove(); formEl = null; addBtn.textContent = 'Add Score'; },
     });
-    addBtn.after(formEl);
+    const form = formEl;
+    addBtn.after(form);
+    const [pupilList, subjectList] = await Promise.all([db.Pupil.list(), subjectMap()]);
+    const missing = [];
+    if (pupilList.length === 0) missing.push('a pupil');
+    if (subjectList.size === 0) missing.push('a subject');
+    if (missing.length) {
+      form.prepend(el('p', 'sk-muted-text', 'Add ' + missing.join(' and ') + ' first \u2014 scores need ' +
+        (missing.length === 2 ? 'both.' : 'it.')));
+    }
   });
   viewEl.appendChild(addBtn);
 

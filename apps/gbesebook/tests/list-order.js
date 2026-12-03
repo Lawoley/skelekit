@@ -159,6 +159,10 @@ async function tab(view) {
   pivot.click();
 }
 const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+// Phase 39: entry dates now render in human form ("1 Dec 2026") — text-matching
+// checks use the display form; stored/seeded dates stay ISO.
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const daysAgoDisplay = (n) => { const d = new Date(Date.now() - n * 864e5); return `${d.getUTCDate()} ${MONTHS_SHORT[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
 const rowTitles = () => $$('.sk-list-row .sk-row-title').map(t => t.textContent.trim());
 
 // ---------------------------------------------------------------------------
@@ -269,12 +273,12 @@ await until(() => btnByText('Add Entries'), 'customer detail renders');
 const detailRows = () => $$('.sk-list-row');
 await until(() => detailRows().length === 2, 'detail entry list renders');
 check('detail entries are newest first',
-  detailRows()[0].textContent.includes(daysAgo(2)) && detailRows()[1].textContent.includes(daysAgo(10)));
+  detailRows()[0].textContent.includes(daysAgoDisplay(2)) && detailRows()[1].textContent.includes(daysAgoDisplay(10)));
 
 chooseSort('Biggest Amount');
-await until(() => detailRows()[0].textContent.includes(daysAgo(10)), 'detail entries re-order by amount');
+await until(() => detailRows()[0].textContent.includes(daysAgoDisplay(10)), 'detail entries re-order by amount');
 check('Biggest Amount puts the ₦9,000 credit first',
-  detailRows()[0].textContent.includes(daysAgo(10)) && detailRows()[1].textContent.includes(daysAgo(2)));
+  detailRows()[0].textContent.includes(daysAgoDisplay(10)) && detailRows()[1].textContent.includes(daysAgoDisplay(2)));
 
 // ---------------------------------------------------------------------------
 // D — Who Owes Me: default Biggest, Oldest Debt order, search within order

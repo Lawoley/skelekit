@@ -96,7 +96,7 @@ report('the forgot route explains the erase and the no-backup consequence before
   view.textContent.replace(/\s+/g, ' ').slice(0, 260));
 report('the book is still intact before the erase', (await db.Customer.list()).length === 1);
 confirmMessages.length = 0;
-[...view.querySelectorAll('button')].find(b => b.textContent.trim().startsWith('Erase this phone')).click();
+[...view.querySelectorAll('button')].find(b => b.textContent.trim().startsWith('Erase this browser')).click();
 await until(async () => (await db.Customer.list()).length === 0, 'book erased');
 report('the erase sits behind the established danger confirm',
   confirmMessages.some(m => m.includes('cannot be undone')), JSON.stringify(confirmMessages));

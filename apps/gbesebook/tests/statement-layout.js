@@ -254,7 +254,7 @@ const totalsLines = $$('.report-totals li', stmt).map(li => li.textContent.trim(
 check('the footer carries the label-only outstanding line',
   totalsLines.includes('Outstanding: ₦550,000'));
 check('the footer carries the label-only last-activity line',
-  totalsLines.includes('Last Activity: 2026-12-02'));
+  totalsLines.includes('Last Activity: 2 Dec 2026'));
 check('no footer line repeats her name',
   totalsLines.every(li => !li.includes('Ebunoluwa Ojo')));
 check('her name appears in the statement heading',

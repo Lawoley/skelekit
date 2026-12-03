@@ -204,9 +204,9 @@ await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Adaeze Ob
 const row = $$('.sk-list-row').find(r => r.textContent.includes('Adaeze Obi'));
 await openRow(row); // Phase 38: tap expands, Open goes to the detail view
 
-await until(() => btnByText('Add Entries') && viewText().includes('Outstanding:'),
+await until(() => btnByText('Add Entries') && viewText().includes('Settled'),
   'customer detail view renders');
-check('detail shows zero balance', viewText().includes('Outstanding: ₦0'));
+check('detail shows zero balance', viewText().includes('Settled'));
 check('Add Entries button present', !!btnByText('Add Entries'));
 
 click(btnByText('Add Entries'));

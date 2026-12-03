@@ -159,7 +159,17 @@ function el(tag, attrs, ...kids) {
   return node;
 }
 
+const KNOWN_NAMES = { gbesebook: 'GbeseBook', classregister: 'ClassRegister' };
+
+function presentName(slug) {
+  const raw = String(slug || '').trim();
+  const known = KNOWN_NAMES[raw.toLowerCase()];
+  if (known) return known;
+  return raw.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 export function renderLockScreen({ lock, appName, displayName, onUnlock, onErased }) {
+  const heading = displayName || presentName(appName);
   const root = el('div', { class: 'sk-lock-screen' });
   let timer = null;
 
@@ -172,7 +182,7 @@ export function renderLockScreen({ lock, appName, displayName, onUnlock, onErase
     root.innerHTML = '';
     const input = el('input', {
       type: 'password', inputmode: 'numeric', maxlength: '4', placeholder: 'PIN',
-      class: 'sk-lock-pin', 'aria-label': 'PIN', autocomplete: 'off',
+      class: 'sk-input sk-lock-pin', 'aria-label': 'PIN', autocomplete: 'off',
     });
     const unlock = el('button', { type: 'button', class: 'btn btn-primary', text: 'Unlock' });
     const error = el('p', { class: 'sk-lock-error' });
@@ -214,7 +224,7 @@ export function renderLockScreen({ lock, appName, displayName, onUnlock, onErase
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') attempt(); });
     forgot.addEventListener('click', showForgot);
 
-    root.append(el('h1', { text: displayName || appName }), input, unlock, error, forgot);
+    root.append(el('h1', { text: heading }), input, unlock, error, forgot);
 
     // A wait already running (reopened during the countdown) shows at once.
     const left = lock.waitSeconds();
@@ -224,17 +234,17 @@ export function renderLockScreen({ lock, appName, displayName, onUnlock, onErase
   function showForgot() {
     stopTimer();
     root.innerHTML = '';
-    const erase = el('button', { type: 'button', class: 'btn btn-danger', text: 'Erase this phone\'s copy' });
+    const erase = el('button', { type: 'button', class: 'btn btn-danger', text: 'Erase this browser\'s copy' });
     const back = el('button', { type: 'button', class: 'btn-text', text: 'Back' });
     erase.addEventListener('click', async () => {
-      if (!window.confirm('Erase this phone\'s copy of the book? This cannot be undone.')) return;
+      if (!window.confirm('Erase this browser\'s copy of the book? This cannot be undone.')) return;
       await lock.eraseBook();
       onErased();
     });
     back.addEventListener('click', showPinEntry);
     root.append(
-      el('h1', { text: displayName || appName }),
-      el('p', { text: 'If you forget your PIN, the only way back is to erase this phone\'s copy of the book and restore from a backup. If you have no backup, the book on this phone cannot be recovered.' }),
+      el('h1', { text: heading }),
+      el('p', { text: 'If you forget your PIN, the only way back is to erase this browser\'s copy of the book and restore from a backup. If you have no backup, the book in this browser cannot be recovered.' }),
       erase,
       back);
   }

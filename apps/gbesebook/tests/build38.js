@@ -126,8 +126,8 @@ report('customers strip: count, outstanding, advance from the book',
   const search = view.querySelector('.sk-list-search');
   type(search, 'Obi');
   await until(() => strip() && strip().startsWith('1 of 4'), 'filtered strip');
-  report('surname-only search finds the customer and the strip follows the filter',
-    strip() === '1 of 4 customer · ₦5,000 outstanding · ₦0 advance', strip());
+  report('surname-only search finds the customer and the strip keeps the book totals',
+    strip() === '1 of 4 customer · ₦5,000 outstanding · ₦3,000 advance', strip());
   type(search, '');
   await until(() => strip() && strip().startsWith('4 customers'), 'strip restored');
 }

@@ -160,7 +160,7 @@ async function openAttendance(date) {
   report('(a) Tapping Present writes the record at once', stored.status === 'present');
   await until(() => {
     const line = view.querySelector('.sk-attendance-saved');
-    return line && line.textContent === 'Marks saved on this phone.';
+    return line && line.textContent === 'Marks saved.';
   }, 'saved line shows');
   report('(a) The view says the marks are saved', true);
 
@@ -212,7 +212,7 @@ async function openAttendance(date) {
   await openPupilPage('Tunde Bakare');
   await until(() => view.textContent.includes('Attendance'), 'pupil page with Attendance section');
   const markRow = () => [...view.querySelectorAll('.sk-list-row')]
-    .find(r => r.textContent.includes('2026-01-05'));
+    .find(r => r.textContent.includes('5 Jan 2026'));
   report('(d) The pupil page lists the single mark with its date and status',
     !!markRow() && markRow().textContent.includes('Present'));
 
@@ -237,13 +237,13 @@ async function openAttendance(date) {
   report('(d) Editing the mark’s status persists — same day, one record', true);
   await until(() => {
     const r = [...view.querySelectorAll('.sk-list-row')]
-      .find(x => x.textContent.includes('2026-01-05'));
+      .find(x => x.textContent.includes('5 Jan 2026'));
     return r && r.textContent.includes('Absent');
   }, 'page shows the edited mark');
 
   // Delete this mark from inside its edit form
   const row2 = [...view.querySelectorAll('.sk-list-row')]
-    .find(x => x.textContent.includes('2026-01-05'));
+    .find(x => x.textContent.includes('5 Jan 2026'));
   await menuAction(row2, 'Edit');
   await until(() => view.querySelector('form [data-field="status"] select'), 'mark edit form reopens');
   confirmMessages.length = 0; confirmAnswer = true;
@@ -252,7 +252,7 @@ async function openAttendance(date) {
   await until(async () => (await db.Attendance.list({ pupil: tunde })).length === 0,
     'mark deleted from its form');
   report('(d) Delete inside the edit form removes the record',
-    confirmMessages.some(m => m.includes('Delete the attendance mark for 2026-01-05')),
+    confirmMessages.some(m => m.includes('Delete the attendance mark for 5 Jan 2026')),
     JSON.stringify(confirmMessages));
   await until(() => view.textContent.includes('No attendance marks yet.'), 'empty state shows');
   report('(d) The section falls back to its empty state', true);
@@ -263,9 +263,9 @@ async function openAttendance(date) {
   await until(() => view.textContent.includes('Tunde Bakare'), 'pupils render again');
   await openPupilPage('Tunde Bakare');
   await until(() => [...view.querySelectorAll('.sk-list-row')]
-    .some(r => r.textContent.includes('2026-01-06')), 'fresh mark listed');
+    .some(r => r.textContent.includes('6 Jan 2026')), 'fresh mark listed');
   const row3 = [...view.querySelectorAll('.sk-list-row')]
-    .find(r => r.textContent.includes('2026-01-06'));
+    .find(r => r.textContent.includes('6 Jan 2026'));
   confirmAnswer = true;
   await menuAction(row3, 'Delete');
   await until(async () => (await db.Attendance.get(extra)) === null, 'row delete removes the mark');

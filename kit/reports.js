@@ -8,6 +8,7 @@
  *   formatRunningBalance(value)
  *   fillMoney(el, text)
  *   formatDate(value)
+ *   formatDateDisplay(value)
  *
  * The kit is app-agnostic: every behaviour is driven by the schema object
  * (report definitions, field types, computed rules). No domain words are
@@ -88,6 +89,20 @@ export function formatDate(value) {
   const d = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(d.getTime())) return String(value);
   return d.toISOString().slice(0, 10);
+}
+
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * Human date for the reader: "1 Dec 2026". Display only — comparisons and
+ * filters keep using formatDate() (ISO). Uses UTC parts so it agrees with
+ * formatDate() on which calendar day a value falls on.
+ */
+export function formatDateDisplay(value) {
+  if (!value) return '';
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return `${d.getUTCDate()} ${MONTHS_SHORT[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
 function todayISO() {
@@ -369,10 +384,10 @@ export function createReportEngine(db) {
       if (map && map.has(v)) return map.get(v);
       return `#${v}`;
     }
-    if (col.type === 'date' || v instanceof Date) return formatDate(v);
+    if (col.type === 'date' || v instanceof Date) return formatDateDisplay(v);
     if (col.type === 'money') return formatMoney(v);
     if (col.type === 'computed' && typeof v === 'number' && looksLikeMoney(col.field)) return formatMoney(v);
-    if (col.type === 'computed' && v instanceof Date) return formatDate(v);
+    if (col.type === 'computed' && v instanceof Date) return formatDateDisplay(v);
     return String(v);
   }
 
@@ -443,7 +458,7 @@ export function createReportEngine(db) {
               display = wording.slice(split + 2);
             }
             else if (typeof v === 'number' && looksLikeMoney(comp.name)) display = formatMoney(v);
-            else if (v instanceof Date) display = formatDate(v);
+            else if (v instanceof Date) display = formatDateDisplay(v);
             else display = String(v);
             footerLines.push({ label, value: display });
           }
@@ -564,7 +579,7 @@ export function createReportEngine(db) {
         const td = document.createElement('td');
         td.textContent = renderCellValue(col, row, refDisplay);
         td.className = `col-${col.type}`;
-        if (td.textContent === '—') td.classList.add('is-empty');
+        if (td.textContent === '—' || td.textContent === '') td.classList.add('is-empty');
         td.dataset.label = col.label;
         tr.appendChild(td);
       }

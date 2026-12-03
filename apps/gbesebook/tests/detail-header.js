@@ -196,7 +196,7 @@ check('the unit carries an initials disc with her initials', !!disc && disc.text
 check('the phone is a quiet meta line inside the unit',
   !!head && [...head.querySelectorAll('.detail-meta')].some(m => m.textContent.trim() === '08031112222'));
 check('Last activity is a quiet meta line inside the unit',
-  !!head && [...head.querySelectorAll('.detail-meta')].some(m => m.textContent.includes('Last activity: 2026-12-02')));
+  !!head && [...head.querySelectorAll('.detail-meta')].some(m => m.textContent.includes('Last activity: 2 Dec 2026')));
 const fig = head ? head.querySelector('.detail-figure') : null;
 check('the figure is a pill inside the unit, on its own line — not in the name’s line',
   !!fig && fig.textContent.trim() === 'Outstanding: ₦550,000' && !nameHead.contains(fig));
@@ -291,7 +291,7 @@ check('no Remind on an advance page, and the row shares evenly without it',
 await openDetail('Zara Zero');
 check('no Remind at zero', !document.querySelector('.sk-whatsapp-remind'));
 check('the settled figure still reads plainly in the header unit',
-  document.querySelector('.detail-figure').textContent.trim() === 'Outstanding: ₦0');
+  document.querySelector('.detail-figure').textContent.trim() === 'Settled');
 check('the settled figure wears neither colour',
   !document.querySelector('.detail-figure').classList.contains('detail-figure--owed')
   && !document.querySelector('.detail-figure').classList.contains('detail-figure--advance'));

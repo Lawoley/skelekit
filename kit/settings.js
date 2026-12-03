@@ -131,6 +131,8 @@ export function createSettings({
       type: 'password', inputmode: 'numeric', maxlength: '4', placeholder,
       class: 'sk-input', 'aria-label': placeholder, autocomplete: 'off',
     });
+    // A PIN input under a visible label, in the kit's .sk-field pattern.
+    const pinField = (input, text) => el('div', { class: 'sk-field' }, el('label', { text }), input);
     const isPin = (v) => /^\d{4}$/.test(v);
     // The plain error for a new PIN pair, or '' when it is good.
     const pairError = (a, b) => {
@@ -157,7 +159,7 @@ export function createSettings({
           if (bad) { status.textContent = bad; return; }
           renderLock('PIN set. This app will ask for it when it opens.');
         });
-        lockSection.append(a, b, set, status);
+        lockSection.append(pinField(a, 'New PIN'), pinField(b, 'PIN again'), set, status);
         return;
       }
 
@@ -182,7 +184,7 @@ export function createSettings({
         if (!r.ok) { status.textContent = r.error; return; }
         renderLock('App Lock is off.');
       });
-      lockSection.append(cur, n1, n2, change, off, status);
+      lockSection.append(pinField(cur, 'Current PIN'), pinField(n1, 'New PIN'), pinField(n2, 'New PIN again'), change, off, status);
     }
     renderLock();
   }
@@ -207,7 +209,7 @@ export function createSettings({
     let has = false;
     try { has = await hasRecords(); } catch (_) { has = false; }
     const stamp = readLastBackup(schema);
-    if (has && !(stamp && isToday(stamp)) && !notYetLine) {
+    if (has && stamp && !isToday(stamp) && !notYetLine) {
       notYetLine = el('p', { class: 'sk-not-backed-up', text: 'Not backed up yet today.' });
       lastLine.after(notYetLine);
     }
@@ -319,7 +321,7 @@ export function createSettings({
   });
 
   refreshStamp();
-  backupSection.append(
+  const backupChildren = [
     el('h2', { text: 'Backup & Restore' }),
     el('p', { text: 'Your book lives in this browser on this phone only. Use Backup to keep a copy.' }),
     el('p', { text: 'Close of day is the best time to back up.' }),
@@ -329,7 +331,9 @@ export function createSettings({
     driveBackupBtn,
     driveRestoreBtn,
     driveStatus,
-    driveOn ? null : el('p', { class: 'sk-drive-setup', text: 'Drive backup is being set up.' }));
+  ];
+  if (!driveOn) backupChildren.push(el('p', { class: 'sk-drive-setup', text: 'Drive backup is being set up.' }));
+  backupSection.append(...backupChildren);
   root.append(backupSection);
   showNotYet();
 

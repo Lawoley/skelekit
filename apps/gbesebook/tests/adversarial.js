@@ -227,7 +227,7 @@ check('whale: ₦999,999,999 prints whole on the list', !!longRow && longRow.tex
 const aposRow = rowFor("O'Brien");
 check('apostrophe name renders', !!aposRow && aposRow.textContent.includes('Outstanding: ₦1'));
 const settleRow = rowFor('Settled Sue');
-check('exact settle: the list reads Outstanding: ₦0', !!settleRow && settleRow.textContent.includes('Outstanding: ₦0'));
+check('exact settle: the list reads Settled', !!settleRow && settleRow.textContent.includes('Settled'));
 const pastRow = rowFor('Past By One');
 check('one naira past: the list reads Advance: ₦1', !!pastRow && pastRow.textContent.includes('Advance: ₦1'));
 checkClean('seeded customers list');
@@ -250,8 +250,8 @@ await openRow(rowFor('Settled Sue'));
 await until(() => document.querySelector('h1.detail-name'), 'settled detail');
 check('exact settle: no Remind button (nothing is owed)', !btnByText('Remind on WhatsApp')
   && !document.querySelector('.sk-whatsapp-remind'));
-check('exact settle: the figure reads Outstanding: ₦0',
-  document.querySelector('.detail-figure').textContent.includes('Outstanding: ₦0'));
+check('exact settle: the figure reads Settled',
+  document.querySelector('.detail-figure').textContent.includes('Settled'));
 check('exact settle: the figure wears neither colour',
   !document.querySelector('.detail-figure').classList.contains('detail-figure--owed')
   && !document.querySelector('.detail-figure').classList.contains('detail-figure--advance'));
@@ -270,7 +270,7 @@ await until(() => rowFor('Zero Entries'), 'list again 3');
 await openRow(rowFor('Zero Entries'));
 await until(() => document.querySelector('h1.detail-name'), 'zero detail');
 const zeroFig = document.querySelector('.detail-figure');
-check('zero entries: the figure reads Outstanding: ₦0', zeroFig.textContent.includes('Outstanding: ₦0'));
+check('zero entries: the figure reads Settled', zeroFig.textContent.includes('Settled'));
 check('zero entries: no Last activity line is printed anywhere on the page', !viewText().includes('Last activity'));
 check('zero entries: the entries list says so plainly', viewText().includes('No Entry records yet.'));
 click(btnByText('Statement'));
@@ -359,8 +359,8 @@ click(btnByText('Delete Order'));
 await until(() => viewText().includes('Entries') && !btnByText('Delete Order'), 'delete returns to the entries view');
 await openRow(await findCustomerRow('Solo Order'));
 await until(() => document.querySelector('h1.detail-name'), 'solo detail again');
-check('delete the only entry of an order: the figure falls to ₦0',
-  document.querySelector('.detail-figure').textContent.includes('Outstanding: ₦0'));
+check('delete the only entry of an order: the figure falls to Settled',
+  document.querySelector('.detail-figure').textContent.includes('Settled'));
 check('delete the only entry of an order: no order card remains',
   !viewText().includes('Order #1'));
 
