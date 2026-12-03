@@ -142,6 +142,29 @@ report('view mode states the counted total against the limit, over in plain word
   view().textContent.includes('Total 130 of 100') && view().textContent.includes('over the limit'),
   view().textContent.replace(/\s+/g, ' ').slice(0, 200));
 
+{
+  // Stage H: view mode is rows and a summary strip.
+  const trs = [...view().querySelectorAll('.sk-type-row')];
+  const names = trs.map(r => r.querySelector('.sk-setup-name')?.textContent.trim());
+  report('Stage H: every assessment type is a row with its name left and its maximum right',
+    trs.length === 5 && names.join('|') === 'CA 1|CA 2|Test|Assignment|Exam'
+    && trs.every(r => /^\d+(\.\d+)?$/.test(r.querySelector('.sk-setup-value')?.textContent.trim() || '')
+      && r.firstElementChild.classList.contains('sk-setup-main')), names.join('|'));
+  const bands = [...view().querySelectorAll('.sk-band-row')];
+  report('Stage H: every grade band is a row of letter, threshold and remark',
+    bands.length >= 1 && bands.every(r => r.querySelector('.sk-setup-grade')?.textContent.trim()
+      && /and above$/.test(r.querySelector('.sk-setup-threshold')?.textContent.trim() || '')),
+    bands.map(r => r.textContent).join(' / '));
+  report('Stage H: the grade band with a remark shows it in its row',
+    bands.some(r => r.querySelector('.sk-setup-remark')?.textContent.trim().length > 0));
+  const strip = view().querySelector('.sk-setup-strip');
+  report('Stage H: the counted total is one summary strip, flagged as a warning when over the limit',
+    !!strip && strip.classList.contains('is-over') && strip.getAttribute('role') === 'alert'
+    && strip.textContent === 'Total 130 of 100 — over the limit', strip && strip.textContent);
+  report('Stage H: view mode has no inputs (edit mode unchanged and separate)',
+    view().querySelectorAll('.sk-type-row input, .sk-band-row input, .sk-setup-strip input').length === 0);
+}
+
 await openMarksEdit();
 {
   // Untick Assignment's "Counts towards the total".
@@ -162,6 +185,15 @@ await openMarksEdit();
   btn('Save Marks Setup').click();
   await until(() => view().textContent.includes('Total 120 of 130'), 'saved view mode');
   report('the saved configuration persists into view mode', true);
+  {
+    const strip = view().querySelector('.sk-setup-strip');
+    report('Stage H: within the limit the strip is calm: no warning class, status role, no over-limit words',
+      !!strip && !strip.classList.contains('is-over') && strip.getAttribute('role') === 'status'
+      && strip.textContent === 'Total 120 of 130');
+    const an = [...view().querySelectorAll('.sk-type-row')].find(r => r.textContent.includes('Assignment'));
+    report('Stage H: an excluded type keeps its row and says so under its name',
+      !!an && an.querySelector('.sk-setup-note')?.textContent === 'not counted');
+  }
 }
 
 // The acceptance chain: rename + change max in Settings -> the entry flow follows.

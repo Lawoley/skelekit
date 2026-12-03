@@ -1989,3 +1989,32 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 
 body { min-height: calc(100dvh + var(--hero-range, 0px)); }
 @media print { body { min-height: 0; } }
+
+/* Marks Setup, view mode (Stage H): rows in the standard card treatment, a summary strip for the total. */
+.sk-setup-list { display: flex; flex-direction: column; gap: var(--space-3); margin: var(--space-3) 0; }
+.sk-setup-row {
+  display: flex; align-items: center; gap: var(--space-3);
+  min-height: 48px; padding: 10px 16px;
+  background: var(--color-surface); border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-1);
+  color: var(--color-text);
+}
+.sk-setup-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.sk-setup-name { overflow-wrap: anywhere; }
+.sk-setup-note { font-size: .85rem; color: var(--color-text-secondary); }
+.sk-setup-value { flex: 0 0 auto; margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sk-band-row { flex-wrap: wrap; }
+.sk-setup-grade { flex: 0 0 2.5rem; font-weight: 700; }
+.sk-setup-threshold { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.sk-setup-remark { flex: 1 1 8rem; min-width: 0; margin-left: auto; text-align: right; overflow-wrap: anywhere; }
+.sk-setup-strip {
+  margin: var(--space-3) 0; padding: 12px 16px; min-height: 44px; display: flex; align-items: center;
+  background: var(--color-surface); border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg); font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.sk-setup-strip.is-over {
+  background: var(--color-warn-bg); border-color: var(--color-warn); color: var(--color-warn);
+}
+.sk-setup-strip.is-over::before { content: "⚠"; margin-right: 10px; }
+@media print { .sk-setup-row, .sk-setup-strip { box-shadow: none; } }
+@media (max-width: 479px) { .sk-setup-remark { flex: 1 0 100%; margin-left: 0; text-align: left; padding-left: calc(2.5rem + var(--space-3)); color: var(--color-text-secondary); } }

@@ -935,19 +935,36 @@ function renderCRSettingsSections() {
     wrap.innerHTML = '';
     wrap.appendChild(el('h2', null, 'Marks Setup'));
     wrap.appendChild(el('h3', null, 'Assessment Types'));
+    const typeList = el('div', 'sk-setup-list');
     for (const t of crSettings.types) {
-      let text = t.name + ' — ' + t.max;
-      if (t.auto === 'attendance') text += ' · automatic, from attendance';
-      if (t.counts === false) text += ' · not counted';
-      wrap.appendChild(el('p', null, text));
+      const row = el('div', 'sk-setup-row sk-type-row');
+      const left = el('div', 'sk-setup-main');
+      left.appendChild(el('span', 'sk-setup-name', t.name));
+      const notes = [];
+      if (t.auto === 'attendance') notes.push('automatic, from attendance');
+      if (t.counts === false) notes.push('not counted');
+      if (notes.length) left.appendChild(el('span', 'sk-setup-note', notes.join(' · ')));
+      row.appendChild(left);
+      row.appendChild(el('span', 'sk-setup-value', String(t.max)));
+      typeList.appendChild(row);
     }
-    const total = el('p', 'sk-muted-line');
-    styleTotal(total, counted(crSettings.types), crSettings.limit);
+    wrap.appendChild(typeList);
+    const totalNum = counted(crSettings.types);
+    const over = totalNum > crSettings.limit;
+    const total = el('div', 'sk-setup-strip' + (over ? ' is-over' : ''));
+    total.setAttribute('role', over ? 'alert' : 'status');
+    total.textContent = over ? 'Total ' + totalNum + ' of ' + crSettings.limit + ' — over the limit' : 'Total ' + totalNum + ' of ' + crSettings.limit;
     wrap.appendChild(total);
     wrap.appendChild(el('h3', null, 'Grade Bands'));
+    const bandList = el('div', 'sk-setup-list');
     for (const b of crSettings.bands) {
-      wrap.appendChild(el('p', null, b.grade + ' — ' + b.min + ' and above' + (b.remark ? ' · ' + b.remark : '')));
+      const row = el('div', 'sk-setup-row sk-band-row');
+      row.appendChild(el('span', 'sk-setup-grade', b.grade));
+      row.appendChild(el('span', 'sk-setup-threshold', b.min + ' and above'));
+      if (b.remark) row.appendChild(el('span', 'sk-setup-remark', b.remark));
+      bandList.appendChild(row);
     }
+    wrap.appendChild(bandList);
     const edit = el('button', 'btn', 'Edit');
     edit.type = 'button';
     edit.style.marginTop = '12px';
