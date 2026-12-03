@@ -377,16 +377,6 @@ export function createProfile(schema) {
       greeting = el('div', 'app-hero__greeting');
       header.appendChild(greeting);
     }
-    let gDisc = greeting.querySelector('.app-hero__disc');
-    if (!gDisc) {
-      gDisc = el('span', 'app-hero__disc');
-      gDisc.setAttribute('aria-hidden', 'true');
-      greeting.prepend(gDisc);
-    }
-    const discInitials = initialsOf(name || person);
-    if (discInitials) gDisc.textContent = discInitials;
-    else gDisc.innerHTML = PERSON_SVG;
-
     let names = greeting.querySelector('.app-hero__names');
     if (!names) {
       names = el('div', 'app-hero__names');
@@ -474,6 +464,15 @@ export function createProfile(schema) {
       pencil.innerHTML = PENCIL_SVG;
       let menu = null;
       function closeMenu() { if (menu) { menu.remove(); menu = null; } }
+      function clampPictureMenu(menu) {
+        const r = menu.getBoundingClientRect();
+        if (!r.width) return;
+        const M = 8;
+        let dx = 0, dy = 0;
+        if (r.left < M) dx = M - r.left; else if (r.right > window.innerWidth - M) dx = (window.innerWidth - M) - r.right;
+        if (r.top < M) dy = M - r.top; else if (r.bottom > window.innerHeight - M) dy = (window.innerHeight - M) - r.bottom;
+        if (dx || dy) menu.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
+      }
       function afterChange() {
         refresh();
         window.dispatchEvent(new CustomEvent('skelekit:logo'));
@@ -522,6 +521,7 @@ export function createProfile(schema) {
           menu.appendChild(add);
         }
         box.appendChild(menu);
+        clampPictureMenu(menu);
       });
       box.append(disc, pencil);
     }

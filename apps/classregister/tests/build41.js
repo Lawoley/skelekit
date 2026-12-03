@@ -289,7 +289,7 @@ await enterScores('Maths', 'Assignment', { [ada]: 10 });
 
 async function openPupil(pupilId, namePart) {
   await goHome();
-  [...view().querySelectorAll('.sk-home-pivot')].find(p => p.textContent.includes('Pupils')).click();
+  [...view().querySelectorAll('.sk-home-pivot')].find(p => p.textContent.includes('Students')).click();
   await until(() => [...view().querySelectorAll('.sk-list-row')].some(r => r.textContent.includes(namePart)), 'pupil row');
   [...view().querySelectorAll('.sk-list-row')].find(r => r.textContent.includes(namePart)).querySelector('div').click();
   await until(() => view().querySelector('.sk-row-open'), 'row expansion');
@@ -389,7 +389,7 @@ await openMarksEdit();
 // ---------------------------------------------------------------------------
 await openPupil(ada, 'Adaeze Obi');
 btn('View Report').click();
-await until(() => view().textContent.includes('Pupil Report'), 'pupil report view');
+await until(() => view().textContent.includes('Student Report'), 'pupil report view');
 {
   const t = view().textContent.replace(/\s+/g, ' ');
   report('the pupil report carries subject totals, percentages, bands, remarks, positions',
@@ -441,7 +441,7 @@ report('birthday boundary: born 3 Dec 2014 turns 12 on 3 Dec 2026',
 
 await openPupil(funmi, 'Funmi Ade');
 btn('View Report').click();
-await until(() => view().textContent.includes('Pupil Report'), 'funmi report');
+await until(() => view().textContent.includes('Student Report'), 'funmi report');
 {
   const t = view().textContent.replace(/\s+/g, ' ');
   report('the report carries the date of birth', t.includes('Date of Birth') && t.includes('2015'), t.slice(0, 300));

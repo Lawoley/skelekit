@@ -21,6 +21,7 @@ import { createNav, registerDirtyCheck, confirmDiscard } from '../../kit/nav.js'
 import { composePersonName, migratePersonNames } from '../../kit/person.js';
 import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.js';
 import { createRecordPicture } from '../../kit/record-picture.js';
+import { completeActionRows } from '../../kit/actions.js';
 
 
 // Ask the browser to keep this phone's data after the first successful save.
@@ -412,10 +413,11 @@ async function renderCustomerDetailView(customerId, params = {}) {
     remind.target = '_blank';
     remind.rel = 'noopener';
     remind.href = whatsAppUrl(customer, balN);
-    remind.style.gridColumn = '1 / -1';
+    remind.classList.add('action-full');
     actionsRow.appendChild(remind);
-    if (customer.email) { const mail = el('a', 'btn', 'Remind by Email'); mail.href = emailReminderUrl(customer, balN); mail.style.gridColumn = '1 / -1'; actionsRow.appendChild(mail); }
+    if (customer.email) { const mail = el('a', 'btn', 'Remind by Email'); mail.href = emailReminderUrl(customer, balN); mail.classList.add('action-full'); actionsRow.appendChild(mail); }
   }
+  completeActionRows(actionsRow);
   viewEl.appendChild(actionsRow);
 
   const manageRow = el('div', 'detail-manage');

@@ -88,6 +88,15 @@ export function createRecordPicture({ name, picture = null, onCommit = null } = 
 
   function showError(msg) { errorLine.textContent = msg; errorLine.hidden = false; }
   function clearError() { errorLine.textContent = ''; errorLine.hidden = true; }
+  function clampPictureMenu(menu) {
+    const r = menu.getBoundingClientRect();
+    if (!r.width) return;
+    const M = 8;
+    let dx = 0, dy = 0;
+    if (r.left < M) dx = M - r.left; else if (r.right > window.innerWidth - M) dx = (window.innerWidth - M) - r.right;
+    if (r.top < M) dy = M - r.top; else if (r.bottom > window.innerHeight - M) dy = (window.innerHeight - M) - r.bottom;
+    if (dx || dy) menu.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
+  }
   function closeMenu() { if (menu) { menu.remove(); menu = null; } }
 
   async function commit(next) {
@@ -169,6 +178,7 @@ export function createRecordPicture({ name, picture = null, onCommit = null } = 
         option('Add Picture', chooseFile);
       }
       wrap.appendChild(menu);
+      clampPictureMenu(menu);
     });
     wrap.appendChild(pencil);
   }

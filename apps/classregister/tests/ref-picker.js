@@ -5,7 +5,7 @@
  *   - Score form pupil + subject pickers: type a partial name, only matches
  *     offered, tap sets the value, saving persists the score with the right
  *     pupil and subject.
- *   - Scores filter picker: 'All pupils' pinned first; choosing a pupil
+ *   - Scores filter picker: 'All students' pinned first; choosing a pupil
  *     filters; choosing All restores.
  *   - Global score rows name the pupil and the subject (a record in a
  *     shared list names the person it belongs to).
@@ -213,11 +213,11 @@ check('picker option text takes size and colour from the stylesheet, not inline 
 type(filter.querySelector('.sk-ref-picker-search'), 'bola');
 await until(() => $$('.sk-ref-picker-option', filter).length === 2, 'filter search narrows');
 check('partial pupil name offers All plus the match only',
-  optionTexts(filter).join('|') === 'All pupils|Bola Ahmed', optionTexts(filter).join('|'));
+  optionTexts(filter).join('|') === 'All students|Bola Ahmed', optionTexts(filter).join('|'));
 type(filter.querySelector('.sk-ref-picker-search'), '');
 await until(() => $$('.sk-ref-picker-option', filter).length === 4, 'filter search clears');
 const pinned = filter.querySelector('.sk-ref-picker-option.sk-ref-picker-pinned');
-check('All pupils is the pinned first option', !!pinned && pinned.textContent.trim() === 'All pupils'
+check('All students is the pinned first option', !!pinned && pinned.textContent.trim() === 'All students'
   && filter.querySelector('.sk-ref-picker-option') === pinned);
 click($$('.sk-ref-picker-option', filter).find(b => b.textContent.trim() === 'Adaeze Obi'));
 await until(() => {
@@ -228,7 +228,7 @@ check('choosing a pupil filters the scores to theirs', true);
 await openPicker(filter, 'filter options reload');
 click(filter.querySelector('.sk-ref-picker-option.sk-ref-picker-pinned'));
 await until(() => scoreRowsText().some(t => t.includes('Bola Ahmed')), 'All restores every score');
-check('choosing All pupils restores the full list', true);
+check('choosing All students restores the full list', true);
 
 // ---------------------------------------------------------------------------
 // C — Stylesheet standard + unmarked optional labels (Phase 24)
@@ -248,8 +248,8 @@ check('shell.css picker option rule sets ink colour',
   ruleFor('.sk-ref-picker-option').includes('color: var(--color-text)'));
 
 await tab('pupils');
-await until(() => btnByText('Add Pupil'), 'pupils view renders');
-click(btnByText('Add Pupil'));
+await until(() => btnByText('Add Student'), 'pupils view renders');
+click(btnByText('Add Student'));
 await until(() => document.querySelector('form'), 'pupil form opens');
 const pupilForm = document.querySelector('form');
 const admLabel = pupilForm.querySelector('[data-field="admissionNo"] label');

@@ -75,7 +75,7 @@ report('with no profile set, Home has no identity heading and the setup prompt i
 const stat = (label) => [...view.querySelectorAll('.sk-home-stat')]
   .find(t => t.querySelector('.sk-home-stat__label').textContent === label)
   .querySelector('.sk-home-stat__value').textContent;
-report('a fresh Home shows zero pupils and subjects', stat('Pupils') === '0' && stat('Subjects') === '0');
+report('a fresh Home shows zero pupils and subjects', stat('Students') === '0' && stat('Subjects') === '0');
 report('today’s attendance reads Not marked yet — the hero headline',
   document.querySelector('.app-hero__headline-label').textContent === "Today's Attendance"
   && document.querySelector('.app-hero__headline-value').textContent === 'Not marked yet');

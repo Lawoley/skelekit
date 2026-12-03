@@ -105,6 +105,8 @@ async function tab(view) {
   // Phase 34: there is no tab bar. Home is the hub — sections are reached
   // from its pivot rows, and every spoke returns via '← Home' (deeper
   // views walk their '← Back' chain, which terminates at Home).
+  // Waits are 15s, not 1.5s: with 2,000 customers and 500 entries seeded,
+  // Home's stats take ~1.8s to render under jsdom (Phase 40b root cause).
   const pivotFor = () => document.querySelector(`.sk-home-pivot[data-view-target="${view}"]`);
   const backBtn = () => [...document.querySelectorAll('button')]
     .find(b => ['← Home', '← Back'].includes(b.textContent.trim()));
@@ -114,7 +116,7 @@ async function tab(view) {
       const back = backBtn();
       if (!back) break;
       back.click();
-      await until(() => document.querySelector('.sk-home'), 'home', 1500).catch(() => {});
+      await until(() => document.querySelector('.sk-home'), 'home', 15000).catch(() => {});
     }
     return;
   }
@@ -123,7 +125,7 @@ async function tab(view) {
     const back = backBtn();
     if (!back) break;
     back.click();
-    await until(() => pivotFor() || document.querySelector('.sk-home'), 'pivot for ' + view, 1500).catch(() => {});
+    await until(() => pivotFor() || document.querySelector('.sk-home'), 'pivot for ' + view, 15000).catch(() => {});
     pivot = pivotFor();
   }
   if (!pivot) throw new Error('tab: no Home pivot for view ' + view);

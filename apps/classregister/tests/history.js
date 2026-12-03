@@ -101,7 +101,7 @@ report('browser back walks Pupils → Home', true);
 // Dirty form + browser back: the discard guard runs; cancel stays.
 document.querySelector('.sk-home-pivot[data-view-target="pupils"]').click();
 await until(() => view.querySelector('.sk-list-summary'), 'pupils again');
-[...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add Pupil').click();
+[...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add Student').click();
 await until(() => view.querySelector('form'), 'pupil form');
 const nameInput = view.querySelector('form [data-field="firstName"] input');
 type(nameInput, 'Unsaved Person');
@@ -127,7 +127,7 @@ report('the guard asked once for the confirmed leave', confirmMessages.length ==
 // Clean form + browser back: plain back, no confirmation.
 document.querySelector('.sk-home-pivot[data-view-target="pupils"]').click();
 await until(() => view.querySelector('.sk-list-summary'), 'pupils once more');
-[...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add Pupil').click();
+[...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add Student').click();
 await until(() => view.querySelector('form'), 'clean form');
 confirmMessages.length = 0;
 dom.window.history.back();

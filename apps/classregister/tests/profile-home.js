@@ -126,7 +126,7 @@ report('and the setup prompt row is offered',
   && view.querySelector('.sk-home-setup .sk-home-pivot__label').textContent === 'Set up your school profile');
 
 // --- Figures ---
-report('Pupils tile counts the roster', stat('Pupils').querySelector('.sk-home-stat__value').textContent === '4');
+report('Students tile counts the roster', stat('Students').querySelector('.sk-home-stat__value').textContent === '4');
 report('Subjects tile counts the subjects', stat('Subjects').querySelector('.sk-home-stat__value').textContent === '2');
 report('today’s attendance reads 2 of 3 present — the hero headline',
   document.querySelector('.app-hero__headline-label').textContent === "Today's Attendance"
@@ -141,9 +141,9 @@ report('the Attendance pivot lands on the roster, and Home agreed with it', true
 
 await tab('home');
 await until(() => view.querySelector('.sk-home'), 'home again');
-pivot('Pupils').click();
-await until(() => view.querySelector('h1') && view.querySelector('h1').textContent === 'Pupils', 'pupils pivot');
-report('the Pupils pivot lands on the Pupils view', true);
+pivot('Students').click();
+await until(() => view.querySelector('h1') && view.querySelector('h1').textContent === 'Students', 'pupils pivot');
+report('the Students pivot lands on the Students view', true);
 
 await tab('home');
 await until(() => view.querySelector('.sk-home'), 'home a third time');

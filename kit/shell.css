@@ -551,7 +551,10 @@ p + p { margin-top: var(--space-3); }
   max-width: 100%;
   box-sizing: border-box;
 }
-.detail-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* Rule 59: kit/actions.js marks full-width actions (.action-full) and the
+   half-width one that would sit alone in its row (.action-span). */
+.detail-actions > .action-full,
+.detail-actions > .action-span { grid-column: 1 / -1; }
 
 /* Quiet management row — edit and delete as small text buttons */
 .detail-manage {
@@ -1456,10 +1459,6 @@ p + p { margin-top: var(--space-3); }
 }
 
 .app-hero__greeting { display:flex; align-items:center; gap:12px; margin-top:14px; }
-.app-hero__disc { width:44px; height:44px; border-radius:50%; flex:none;
-  background: rgba(255,255,255,.16); color:#fff; font-weight:700; font-size:1rem;
-  display:flex; align-items:center; justify-content:center; }
-.app-hero__disc svg { width:24px; height:24px; display:block; }
 .app-hero__names { display:flex; flex-direction:column; min-width:0; }
 .app-hero__person { font-size:.82rem; font-weight:600; color: var(--hero-muted); }
 .app-hero__headline { margin-top:16px; }

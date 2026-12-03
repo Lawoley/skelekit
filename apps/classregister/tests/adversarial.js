@@ -172,14 +172,14 @@ await tab('scores');
 await until(() => viewText().includes('records yet'), 'empty scores');
 check('empty scores: a plain no-records line', viewText().includes('No Score records yet.'));
 await tab('attendance');
-await until(() => viewText().includes('No pupils yet'), 'empty attendance');
+await until(() => viewText().includes('No students yet'), 'empty attendance');
 check('empty attendance: tells the teacher where to add pupils',
-  viewText().includes('No pupils yet. Add pupils in the Pupils tab.'));
+  viewText().includes('No students yet. Add students in the Students tab.'));
 check('empty attendance: counts read zero', viewText().includes('Present: 0 · Absent: 0 · Unmarked: 0'));
 await tab('summary');
-await until(() => viewText().includes('No pupils yet'), 'empty summary');
+await until(() => viewText().includes('No students yet'), 'empty summary');
 check('empty summary: the class summary explains itself',
-  viewText().includes('No pupils yet — the class summary fills in as you add pupils.'));
+  viewText().includes('No students yet — the class summary fills in as you add students.'));
 checkClean('empty summary');
 
 // ---------------------------------------------------------------------------

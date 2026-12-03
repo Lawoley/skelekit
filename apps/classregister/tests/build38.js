@@ -138,10 +138,10 @@ async function gotoView(target, what) {
   if (pivot) { pivot.click(); await until(() => view.textContent.includes(what), target + ' view'); return; }
   await until(() => view.textContent.includes(what), target + ' view');
 }
-await gotoView('pupils', 'Pupils');
+await gotoView('pupils', 'Students');
 await until(() => view.querySelector('.sk-list-summary'), 'pupils strip');
 report('pupils strip: count with the boy/girl split from the records',
-  view.querySelector('.sk-list-summary').textContent.trim() === '6 pupils · 4 boys · 2 girls',
+  view.querySelector('.sk-list-summary').textContent.trim() === '6 students · 4 boys · 2 girls',
   view.querySelector('.sk-list-summary').textContent.trim());
 {
   const search = view.querySelector('.sk-list-search');
@@ -150,7 +150,7 @@ report('pupils strip: count with the boy/girl split from the records',
   report('surname-only search finds the pupil; the strip follows the filter',
     view.querySelector('.sk-list-summary').textContent.trim().startsWith('1 of 6'), view.querySelector('.sk-list-summary').textContent.trim());
   type(search, '');
-  await until(() => view.querySelector('.sk-list-summary')?.textContent.startsWith('6 pupils'), 'strip restored');
+  await until(() => view.querySelector('.sk-list-summary')?.textContent.startsWith('6 students'), 'strip restored');
 }
 
 // --- Item 8: three-layer pupil rows; Item 4: email on the detail page ---
@@ -168,15 +168,15 @@ report('no pupil row carries an inline Delete',
   report('the pupil page shows the email when set', view.textContent.includes('adaeze@example.com'));
   const back = [...view.querySelectorAll('button')].find(b => b.textContent.trim() === '← Back');
   back.click();
-  await until(() => view.querySelector('h1')?.textContent === 'Pupils', 'back at pupils');
+  await until(() => view.querySelector('h1')?.textContent === 'Students', 'back at pupils');
 }
 {
   const row = rowFor('Bola Ahmed');
   row.querySelector('.sk-row-actions').click();
   await until(() => document.querySelector('.sk-row-menu'), 'pupil menu');
   const labels = [...document.querySelectorAll('.sk-row-menu__row')].map(b => b.textContent.trim());
-  report('pupil menu: Open, Edit Pupil, Delete Pupil (last)',
-    JSON.stringify(labels) === JSON.stringify(['Open', 'Edit Pupil', 'Delete Pupil']), labels.join(' | '));
+  report('pupil menu: Open, Edit Student, Delete Student (last)',
+    JSON.stringify(labels) === JSON.stringify(['Open', 'Edit Student', 'Delete Student']), labels.join(' | '));
   document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   await sleep(60);
 }

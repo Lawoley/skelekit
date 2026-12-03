@@ -10,6 +10,10 @@
  *    label (Items 2/4).
  *  - Profile picture: the form carries no picture block; the page-top
  *    display with its pencil is the one working picture (Items 5/6).
+ *  - Hero medallion removed (Joseph, 3 Dec ~14:45): the initials disc
+ *    beside the shop name duplicated the corner disc, so it is gone —
+ *    no '.app-hero__disc' renders, with or without a picture set, and
+ *    the corner disc stands as the one identity mark.
  *
  * Run: node apps/gbesebook/tests/build40.js
  */
@@ -245,6 +249,33 @@ await until(() => view.textContent.includes('Ada Provisions Store'), 'profile vi
   const items = [...view.querySelectorAll('.sk-picture-menu button')].map(b => b.textContent.trim());
   report('with no picture set the pencil offers Add Picture', items.join('|') === 'Add Picture', items.join('|'));
   report('no owner-facing "Logo" wording remains on the Profile view', !view.textContent.includes('Logo'));
+}
+
+// ---------------------------------------------------------------------------
+// Hero medallion: removed (Joseph, 3 Dec ~14:45 — "Is it needed when
+// there's one in the top corner already?"). The corner disc is the one
+// identity mark; the greeting's name stands on its own type.
+// ---------------------------------------------------------------------------
+{
+  report('no hero medallion renders anywhere', !document.querySelector('.app-hero__disc'));
+  const greeting = document.querySelector('.app-hero__greeting');
+  report('the greeting still carries the shop name on its own type',
+    !!greeting && greeting.textContent.includes('Ada Provisions Store'));
+  const corner = document.querySelector('.app-header__disc');
+  report('the corner disc stands as the identity mark (initials while no picture is set)',
+    !!corner && corner.textContent.trim() === 'MA' && !corner.querySelector('img'),
+    corner ? corner.textContent.trim() : 'none');
+}
+const PIC1PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+localStorage.setItem('skelekit-gbesebook-profile', JSON.stringify({
+  ownerName: 'Mama Ada', shopName: 'Ada Provisions Store', tagline: '', phone: '', address: '', email: '', logo: PIC1PX,
+}));
+window.dispatchEvent(new CustomEvent('skelekit:logo'));
+await until(() => document.querySelector('.app-header__disc img.sk-disc__img'), 'corner disc picture');
+{
+  const img = document.querySelector('.app-header__disc img.sk-disc__img');
+  report('with a picture set, the corner disc shows it', !!img && img.getAttribute('src') === PIC1PX);
+  report('and still no hero medallion renders', !document.querySelector('.app-hero__disc'));
 }
 
 console.log(`\n${failed === 0 ? 'PASS' : 'FAIL'}: ${passed} passed, ${failed} failed`);

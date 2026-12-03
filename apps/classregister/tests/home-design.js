@@ -126,13 +126,13 @@ report('every pivot row carries a marker, a label and a chevron',
     && p.querySelector('.sk-home-pivot__chev').textContent === '›'));
 report('the pivots are the work sections, in order (Subjects among them, Profile not)',
   JSON.stringify(pivots.map(p => p.querySelector('.sk-home-pivot__label').textContent))
-    === JSON.stringify(['Pupils', 'Subjects', 'Attendance', 'Scores', 'Reports']),
+    === JSON.stringify(['Students', 'Subjects', 'Attendance', 'Scores', 'Reports']),
   JSON.stringify(pivots.map(p => p.querySelector('.sk-home-pivot__label').textContent)));
 report('there is NO Profile pivot', !pivots.some(p => p.dataset.viewTarget === 'profile'));
 
 // --- Every spoke reachable, every spoke returns ------------------------------------------------------
 for (const [label, view_, marker] of [
-  ['Pupils', 'pupils', 'Adaeze Obi'],
+  ['Students', 'pupils', 'Adaeze Obi'],
   ['Subjects', 'subjects', 'Mathematics'],
   ['Attendance', 'attendance', 'Mark All Present'],
   ['Scores', 'scores', ''],

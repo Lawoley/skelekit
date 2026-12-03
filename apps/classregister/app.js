@@ -22,6 +22,7 @@ import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.j
 import { createNav, registerDirtyCheck } from '../../kit/nav.js';
 import { composePersonName, migratePersonNames } from '../../kit/person.js';
 import { createRecordPicture } from '../../kit/record-picture.js';
+import { completeActionRows } from '../../kit/actions.js';
 
 
 // Ask the browser to keep this phone's data after the first successful save.
@@ -142,7 +143,7 @@ function applyAssessmentConfig() {
       const hi = i === 0 ? 100 : Math.round((bands[i - 1].min - 0.1) * 10) / 10;
       return b.grade + ' = ' + b.min + '-' + hi;
     });
-    def.rule = 'from averageScore: ' + parts.join(', ') + '; empty if the pupil has no scores';
+    def.rule = 'from averageScore: ' + parts.join(', ') + '; empty if the student has no scores';
   }
   const avg = pupil.computed.find(c => c.name === 'averageScore');
   if (avg) {
@@ -645,7 +646,7 @@ async function buildSessionReport(session) {
       return v.length ? mean(v) + '%' : '—';
     }),
     avgs.length ? mean(avgs) + '%' : '—', ''];
-  doc.appendChild(reportTable(['Pupil', ...cols.map(c => c[1]), 'Average', 'Position'], rows, footer));
+  doc.appendChild(reportTable(['Student', ...cols.map(c => c[1]), 'Average', 'Position'], rows, footer));
   return doc;
 }
 
@@ -764,7 +765,7 @@ async function renderSessionReportView() {
 async function renderPupilAnnualReportView(pupilId, session) {
   const pupil = await db.Pupil.get(pupilId);
   if (!pupil) {
-    viewEl.appendChild(viewHeader('Pupil not found', () => nav.backTo('session-report')));
+    viewEl.appendChild(viewHeader('Student not found', () => nav.backTo('session-report')));
     return;
   }
   session = session || ctxNow().session;
@@ -826,7 +827,7 @@ function renderSessionSettingsSection() {
     if (!name) return fail('Enter a name for the new session.');
     if (/[;|]/.test(name)) return fail('A session name cannot contain ; or |.');
     if (name === cur.session) return fail('That is already the current session. Enter a new name.');
-    if (!window.confirm(`Start ${name}? ${cur.session || 'The current session'} will close and become viewing-only — its records stay, printable, never deleted. Pupils, subjects and the marks setup carry over.`)) return;
+    if (!window.confirm(`Start ${name}? ${cur.session || 'The current session'} will close and become viewing-only — its records stay, printable, never deleted. Students, subjects and the marks setup carry over.`)) return;
     let o = {};
     try { o = JSON.parse(localStorage.getItem(SESSIONS_KEY) || '{}') || {}; } catch (_) { o = {}; }
     const closed = Array.isArray(o.closed) ? o.closed.map(String) : [];
@@ -852,7 +853,7 @@ async function renderHomeView() {
   const present = marks.filter(m => m.status === 'present').length;
   const unmarked = pupils.length - marks.length;
   const stats = [
-    { label: 'Pupils', value: String(pupils.length) },
+    { label: 'Students', value: String(pupils.length) },
     { label: 'Subjects', value: String(subjects.length) },
   ];
   const attendanceSub = marks.length > 0 && unmarked > 0 ? `${unmarked} unmarked` : '';
@@ -862,7 +863,7 @@ async function renderHomeView() {
     sub: attendanceSub || undefined,
   });
   const pivots = [
-    { label: 'Pupils', view: 'pupils', icon: 'people' },
+    { label: 'Students', view: 'pupils', icon: 'people' },
     { label: 'Subjects', view: 'subjects', icon: 'book' },
     { label: 'Attendance', view: 'attendance', icon: 'check' },
     { label: 'Scores', view: 'scores', icon: 'star' },
@@ -1148,7 +1149,7 @@ function attachFormPicture(formEl, name, initial) {
 }
 
 async function renderPupilsView() {
-  viewEl.appendChild(viewHeader('Pupils', () => nav.backTo('home'), '← Home'));
+  viewEl.appendChild(viewHeader('Students', () => nav.backTo('home'), '← Home'));
 
   const pupilActions = el('div', 'sk-btn-stack');
   pupilActions.style.marginBottom = '20px';
@@ -1163,7 +1164,7 @@ async function renderPupilsView() {
       const table = document.createElement('table');
       const thead = document.createElement('thead');
       const hr = document.createElement('tr');
-      for (const l of ['Pupil', 'Attendance', 'Average', 'Grade']) hr.appendChild(el('th', null, l));
+      for (const l of ['Student', 'Attendance', 'Average', 'Grade']) hr.appendChild(el('th', null, l));
       thead.appendChild(hr);
       table.appendChild(thead);
       const tbody = document.createElement('tbody');
@@ -1187,17 +1188,17 @@ async function renderPupilsView() {
   });
 
   let formEl = null;
-  const addBtn = el('button', 'btn btn-primary btn-block', 'Add Pupil');
+  const addBtn = el('button', 'btn btn-primary btn-block', 'Add Student');
   addBtn.addEventListener('click', () => {
-    if (formEl) { formEl.remove(); formEl = null; addBtn.textContent = 'Add Pupil'; return; }
+    if (formEl) { formEl.remove(); formEl = null; addBtn.textContent = 'Add Student'; return; }
     addBtn.textContent = 'Close Form';
     let addPic = null;
     formEl = formFor('Pupil', {
       stamp: () => ({ picture: addPic.getValue() }),
       onSaved: () => navigate('pupils'),
-      onCancel: () => { formEl.remove(); formEl = null; addBtn.textContent = 'Add Pupil'; },
+      onCancel: () => { formEl.remove(); formEl = null; addBtn.textContent = 'Add Student'; },
     });
-    addPic = attachFormPicture(formEl, 'New Pupil', null);
+    addPic = attachFormPicture(formEl, 'New Student', null);
     pupilActions.after(formEl);
   });
   pupilActions.append(printBtn, addBtn);
@@ -1215,12 +1216,12 @@ async function renderPupilsView() {
     ],
     defaultSort: 'lastName',
     searchFields: ['firstName', 'lastName'],
-    searchPlaceholder: 'Search pupils…',
+    searchPlaceholder: 'Search students…',
     summary: (rows, { total, filtered }) => {
       const boys = rows.filter(r => r.gender === 'male').length;
       const girls = rows.filter(r => r.gender === 'female').length;
       const count = filtered ? rows.length + ' of ' + total : String(rows.length);
-      return count + ' ' + plural(rows.length, 'pupil', 'pupils') + ' · ' + boys + ' ' + plural(boys, 'boy', 'boys') + ' · ' + girls + ' ' + plural(girls, 'girl', 'girls');
+      return count + ' ' + plural(rows.length, 'student', 'students') + ' · ' + boys + ' ' + plural(boys, 'boy', 'boys') + ' · ' + girls + ' ' + plural(girls, 'girl', 'girls');
     },
     expandContent: (record) => {
       const box = document.createElement('div');
@@ -1235,8 +1236,8 @@ async function renderPupilsView() {
     onOpen: (record) => navigate('pupil', { pupilId: record.id }),
     rowActions: (record, helpers) => [
       { label: 'Open', handler: () => navigate('pupil', { pupilId: record.id }) },
-      { label: 'Edit Pupil', handler: () => navigate('pupil', { pupilId: record.id, openEdit: true }) },
-      { label: 'Delete Pupil', danger: true, handler: async () => { if (await deletePupilWithRecords(record)) await helpers.refresh(); } },
+      { label: 'Edit Student', handler: () => navigate('pupil', { pupilId: record.id, openEdit: true }) },
+      { label: 'Delete Student', danger: true, handler: async () => { if (await deletePupilWithRecords(record)) await helpers.refresh(); } },
     ],
     onEdit: (record) => navigate('pupil', { pupilId: record.id }),
     onRemove: async (record, refresh) => {
@@ -1287,7 +1288,7 @@ async function deletePupilWithRecords(pupil) {
       const parts = [];
       if (attendance.length > 0) parts.push(`${attendance.length} attendance record${attendance.length === 1 ? '' : 's'}`);
       if (scores.length > 0) parts.push(`${scores.length} score${scores.length === 1 ? '' : 's'}`);
-      if (!confirm(`${composePersonName(pupil)} has ${parts.join(' and ')}. Deleting this pupil will also delete all of them. This cannot be undone.`)) return false;
+      if (!confirm(`${composePersonName(pupil)} has ${parts.join(' and ')}. Deleting this student will also delete all of them. This cannot be undone.`)) return false;
       for (const row of scores) await db.Score.remove(row.id);
       for (const row of attendance) await db.Attendance.remove(row.id);
     }
@@ -1498,7 +1499,7 @@ function ageFromISO(iso) {
 async function buildPupilReport(pupil, ctx) {
   const doc = el('div');
   doc.appendChild(profile.renderLetterhead());
-  doc.appendChild(el('div', 'sk-print-title', reportTitle('Pupil Report', ctx)));
+  doc.appendChild(el('div', 'sk-print-title', reportTitle('Student Report', ctx)));
 
   const idRow = el('div');
   idRow.style.cssText = 'display:flex;gap:16px;align-items:center;margin:12px 0;';
@@ -1585,7 +1586,7 @@ async function buildClassReport(ctx) {
       return v.length ? mean(v) + '%' : '—';
     }),
     avgs.length ? mean(avgs) + '%' : '—', ''];
-  doc.appendChild(reportTable(['Pupil', ...cols.map(c => c[1]), 'Average', 'Position'], rows, footer));
+  doc.appendChild(reportTable(['Student', ...cols.map(c => c[1]), 'Average', 'Position'], rows, footer));
   return doc;
 }
 function printReportDoc(build, extraStyle = null) {
@@ -1606,10 +1607,10 @@ function printReportDoc(build, extraStyle = null) {
 async function renderPupilReportView(pupilId) {
   const pupil = await db.Pupil.get(pupilId);
   if (!pupil) {
-    viewEl.appendChild(viewHeader('Pupil not found', () => nav.backTo('pupils')));
+    viewEl.appendChild(viewHeader('Student not found', () => nav.backTo('pupils')));
     return;
   }
-  viewEl.appendChild(viewHeader('Pupil Report', () => nav.backTo('pupil', { pupilId }), '← Back'));
+  viewEl.appendChild(viewHeader('Student Report', () => nav.backTo('pupil', { pupilId }), '← Back'));
   viewEl.appendChild(renderTermBanner());
   const ctx = ctxNow();
   viewEl.appendChild(await buildPupilReport(pupil, ctx));
@@ -1635,7 +1636,7 @@ async function renderClassReportView() {
 async function renderPupilDetailView(pupilId, params = {}) {
   const pupil = await db.Pupil.get(pupilId);
   if (!pupil) {
-    viewEl.appendChild(viewHeader('Pupil not found', () => nav.backTo('pupils')));
+    viewEl.appendChild(viewHeader('Student not found', () => nav.backTo('pupils')));
     return;
   }
   const enriched = await db.Pupil.withComputed(pupil);
@@ -1696,7 +1697,7 @@ async function renderPupilDetailView(pupilId, params = {}) {
     info.appendChild(el('p', 'detail-meta', 'Guardian Phone: ' + pupil.guardianPhone));
     let digits = String(pupil.guardianPhone).replace(/\D/g, '');
     if (digits.startsWith('0')) digits = '234' + digits.slice(1);
-    const actions = el('div', 'detail-manage');
+    const actions = el('div', 'detail-actions');
     const call = el('a', 'btn', 'Call');
     call.href = 'tel:' + String(pupil.guardianPhone).replace(/[^\d+]/g, '');
     const wa = el('a', 'btn', 'WhatsApp');
@@ -1705,6 +1706,7 @@ async function renderPupilDetailView(pupilId, params = {}) {
     wa.rel = 'noopener';
     actions.appendChild(call);
     actions.appendChild(wa);
+    completeActionRows(actions);
     info.appendChild(actions);
   }
   if (pupil.notes) {
@@ -1717,8 +1719,8 @@ async function renderPupilDetailView(pupilId, params = {}) {
   // --- Page management: a quiet row of small text buttons ---
   const manageRow = el('div', 'detail-manage');
   manageRow.style.marginTop = '16px';
-  const editBtn = el('button', 'btn-text', 'Edit pupil');
-  const deleteBtn = el('button', 'btn-text btn-text-danger', 'Delete pupil');
+  const editBtn = el('button', 'btn-text', 'Edit student');
+  const deleteBtn = el('button', 'btn-text btn-text-danger', 'Delete student');
   manageRow.appendChild(editBtn);
   manageRow.appendChild(deleteBtn);
   viewEl.appendChild(manageRow);
@@ -1752,18 +1754,19 @@ async function renderPupilDetailView(pupilId, params = {}) {
   viewEl.appendChild(h);
   const scoreAnchor = el('div');
   viewEl.appendChild(scoreAnchor);
+  const scoreActions = el('div', 'detail-actions');
   if (ctxEditable()) {
     const addScoresBtn = el('button', 'btn', 'Add Scores');
     addScoresBtn.type = 'button';
-    addScoresBtn.style.marginBottom = '12px';
     addScoresBtn.addEventListener('click', () => navigate('scores', { openEntry: true }));
-    scoreAnchor.appendChild(addScoresBtn);
+    scoreActions.appendChild(addScoresBtn);
   }
   const viewReportBtn = el('button', 'btn', 'View Report');
   viewReportBtn.type = 'button';
-  viewReportBtn.style.marginBottom = '12px';
   viewReportBtn.addEventListener('click', () => navigate('pupil-report', { pupilId }));
-  scoreAnchor.appendChild(viewReportBtn);
+  scoreActions.appendChild(viewReportBtn);
+  completeActionRows(scoreActions);
+  scoreAnchor.appendChild(scoreActions);
 
   const subjects = await subjectMap();
 
@@ -1991,7 +1994,7 @@ async function renderAttendanceView() {
       doc.appendChild(el('div', null, 'Date: ' + formatDateDisplay(chosen)));
       doc.appendChild(el('h3', null, 'Register'));
       doc.appendChild(el('div', null, `Present: ${P} · Absent: ${A} · Unmarked: ${U}`));
-      doc.appendChild(mkTable(['Pupil', 'Status'], pupilsAll.map(p => {
+      doc.appendChild(mkTable(['Student', 'Status'], pupilsAll.map(p => {
         const st = statusBy.get(p.id);
         return [personName(p), st === 'present' ? 'Present' : st === 'absent' ? 'Absent' : 'Unmarked'];
       })));
@@ -2003,7 +2006,7 @@ async function renderAttendanceView() {
         if (m.status === 'present') t.present++;
         tot.set(m.pupil, t);
       }
-      doc.appendChild(mkTable(['Pupil', 'Days Present', 'Days Recorded', 'Rate'], pupilsAll.map(p => {
+      doc.appendChild(mkTable(['Student', 'Days Present', 'Days Recorded', 'Rate'], pupilsAll.map(p => {
         const t = tot.get(p.id) || { present: 0, recorded: 0 };
         return [personName(p), String(t.present), String(t.recorded), t.recorded ? Math.round(100 * t.present / t.recorded) + '%' : '—'];
       })));
@@ -2095,7 +2098,7 @@ async function renderAttendanceView() {
     saveBtn.disabled = nDrafts === 0;
 
     if (pupils.length === 0) {
-      rosterHolder.appendChild(el('div', 'sk-list-empty', 'No pupils yet. Add pupils in the Pupils tab.'));
+      rosterHolder.appendChild(el('div', 'sk-list-empty', 'No students yet. Add students in the Students tab.'));
       return;
     }
 
@@ -2254,7 +2257,7 @@ async function renderScoresView(params = {}) {
       String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }));
     if (subjectList.length === 0 || pupils.length === 0 || types.length === 0) {
       const missing = [];
-      if (pupils.length === 0) missing.push('a pupil');
+      if (pupils.length === 0) missing.push('a student');
       if (subjectList.length === 0) missing.push('a subject');
       box.appendChild(el('p', 'sk-muted-text', missing.length
         ? 'Add ' + missing.join(' and ') + ' first \u2014 scores need ' + (missing.length === 2 ? 'both.' : 'it.')
@@ -2504,8 +2507,8 @@ async function renderScoresView(params = {}) {
   const picker = forms.createRefPicker({
     schema,
     target: 'Pupil',
-    placeholder: 'All pupils',
-    pinnedOption: { value: '', label: 'All pupils' },
+    placeholder: 'All students',
+    pinnedOption: { value: '', label: 'All students' },
     recentsKey: 'classregister.pickerRecents.scoresFilter',
     onChange: () => renderScoreList(),
   });
@@ -2528,7 +2531,7 @@ async function renderScoresView(params = {}) {
         const pupil = pupils.find(p => p.id === record.pupil);
         const subj = subjects.get(record.subject);
         wrapper.appendChild(el('div', 'sk-row-title',
-          `${pupil ? personName(pupil) : 'Pupil'} · ${record.assessment}`));
+          `${pupil ? personName(pupil) : 'Student'} · ${record.assessment}`));
         wrapper.appendChild(el('div', null, subj ? subj.name : 'subject'));
         const scoreLine = el('div', 'money', record.maxScore != null ? record.score + '/' + record.maxScore : String(record.score));
         if (record.auto === true) scoreLine.appendChild(autoSuffix());
@@ -2563,7 +2566,7 @@ async function renderSummaryView() {
   viewEl.querySelectorAll('.sk-skeleton-card').forEach(s => s.remove());
 
   if (!data.rows || data.rows.length === 0) {
-    viewEl.appendChild(el('div', 'sk-list-empty', 'No pupils yet — the class summary fills in as you add pupils.'));
+    viewEl.appendChild(el('div', 'sk-list-empty', 'No students yet — the class summary fills in as you add students.'));
   } else {
     // Table of pupils in engine order (best average first)
     const wrap = el('div');
@@ -2571,7 +2574,7 @@ async function renderSummaryView() {
     const table = document.createElement('table');
     const thead = document.createElement('thead');
     const headRow = document.createElement('tr');
-    for (const label of ['Pupil', 'Attendance', 'Average', 'Band']) {
+    for (const label of ['Student', 'Attendance', 'Average', 'Band']) {
       headRow.appendChild(el('th', null, label));
     }
     thead.appendChild(headRow);
@@ -2581,7 +2584,7 @@ async function renderSummaryView() {
     for (const row of data.rows) {
       const tr = document.createElement('tr');
       const nameTd = el('td', 'col-text', composePersonName(row));
-      nameTd.dataset.label = 'Pupil';
+      nameTd.dataset.label = 'Student';
       tr.appendChild(nameTd);
       const attTd = el('td', row.attendancePercent != null ? null : 'is-empty',
         row.attendancePercent != null ? `${row.attendancePercent}%` : '—');

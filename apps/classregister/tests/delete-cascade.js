@@ -107,13 +107,13 @@ async function openDetail(name) {
   row.querySelector('div').click();
   await until(() => row.querySelector('.sk-row-open'), 'row expansion');
   row.querySelector('.sk-row-open').click();
-  await until(() => buttonWith('Delete pupil'), `detail view for ${name}`);
+  await until(() => buttonWith('Delete student'), `detail view for ${name}`);
 }
 
 // (a) Detail-view delete of a pupil with NO records
 {
   await openDetail('Emeka Empty');
-  const btn = buttonWith('Delete pupil');
+  const btn = buttonWith('Delete student');
   report('(a) Detail view offers a quiet danger-styled "Delete pupil" button (red text, Phase 30)',
     !!btn && btn.className.includes('btn-text-danger') && !btn.classList.contains('btn-danger'),
     btn ? btn.className : 'missing');
@@ -130,7 +130,7 @@ async function openDetail(name) {
     confirmMessages.length === 1 && confirmMessages[0] === 'Delete "Emeka Empty"? This cannot be undone.',
     JSON.stringify(confirmMessages));
   report('(a) No-record pupil: deleted, no alert', alerts.length === 0, JSON.stringify(alerts));
-  await until(() => view.textContent.includes('Pupils') && !view.textContent.includes('Emeka Empty'),
+  await until(() => view.textContent.includes('Students') && !view.textContent.includes('Emeka Empty'),
     'back on pupils list without Emeka');
   report('(a) View returns to the pupils list without him', true);
 }
@@ -139,7 +139,7 @@ async function openDetail(name) {
 {
   await openDetail('Ngozi');
   confirmMessages.length = 0; alerts.length = 0; confirmAnswer = false;
-  buttonWith('Delete pupil').click();
+  buttonWith('Delete student').click();
   await sleep(300);
   report('(b) Cascade confirm names attendance and score counts',
     confirmMessages.length === 1 &&
@@ -152,13 +152,13 @@ async function openDetail(name) {
     (await db.Attendance.list({ pupil: ngozi })).length === 2 &&
     (await db.Score.list({ pupil: ngozi })).length === 1);
   report('(b) Declined: no alert, still on detail view',
-    alerts.length === 0 && !!buttonWith('Delete pupil'));
+    alerts.length === 0 && !!buttonWith('Delete student'));
 }
 
 // (c) Pupil WITH records — accepting cascades, then removes the pupil
 {
   confirmMessages.length = 0; alerts.length = 0; confirmAnswer = true;
-  buttonWith('Delete pupil').click();
+  buttonWith('Delete student').click();
   await until(async () => (await db.Pupil.get(ngozi)) === null, 'Ngozi deleted');
   report('(c) Accepted: pupil deleted', true);
   report('(c) Accepted: her attendance and scores deleted with her',

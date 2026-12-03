@@ -181,11 +181,11 @@ function resetDialogs(answer) {
   await tab('pupils');
   await until(() => view.textContent.includes('Adaeze Obi'), 'pupils list render again');
   resetDialogs(true);
-  await menuAction(rowFor('Adaeze Obi'), 'Delete Pupil');
+  await menuAction(rowFor('Adaeze Obi'), 'Delete Student');
   await until(async () => (await db.Pupil.get(adaeze)) === null, 'Adaeze deleted from list');
   report('(c) List delete confirm names the cascade counts',
     confirmMessages.length === 1 &&
-    confirmMessages[0] === 'Adaeze Obi has 2 attendance records and 1 score. Deleting this pupil will also delete all of them. This cannot be undone.',
+    confirmMessages[0] === 'Adaeze Obi has 2 attendance records and 1 score. Deleting this student will also delete all of them. This cannot be undone.',
     JSON.stringify(confirmMessages));
   report('(c) Her attendance and scores went with her',
     (await db.Attendance.list({ pupil: adaeze })).length === 0 &&
@@ -198,7 +198,7 @@ function resetDialogs(answer) {
 // (d) A pupil with no records, deleted from the Pupils list
 {
   resetDialogs(true);
-  await menuAction(rowFor('Bello Plain'), 'Delete Pupil');
+  await menuAction(rowFor('Bello Plain'), 'Delete Student');
   await until(async () => (await db.Pupil.get(bello)) === null, 'Bello deleted from list');
   report('(d) No-record pupil: plain confirm, deleted, no alert',
     confirmMessages.length === 1 &&
