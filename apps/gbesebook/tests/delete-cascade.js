@@ -79,14 +79,14 @@ const { db } = await import('../generated/db.js');
 
 // --- Seed --------------------------------------------------------------------
 const today = '2026-01-01';
-const bola = await db.Customer.add({ fullName: 'Bola Empty', phone: '08033330001' });
-const adaeze = await db.Customer.add({ fullName: 'Adaeze', phone: '08033330002' });
+const bola = await db.Customer.add({ firstName: 'Bola', lastName: 'Empty', phone: '08033330001' });
+const adaeze = await db.Customer.add({ firstName: 'Adaeze', phone: '08033330002' });
 await db.Entry.add({ customer: adaeze, kind: 'credit', item: 'Rice', amount: 5000, date: today });
 await db.Entry.add({ customer: adaeze, kind: 'credit', item: 'Beans', amount: 3000, date: today });
 await db.Entry.add({ customer: adaeze, kind: 'payment', amount: 2000, date: today });
-const chidi = await db.Customer.add({ fullName: 'Chidi Keeper', phone: '08033330003' });
+const chidi = await db.Customer.add({ firstName: 'Chidi', lastName: 'Keeper', phone: '08033330003' });
 await db.Entry.add({ customer: chidi, kind: 'credit', item: 'Oil', amount: 1000, date: today });
-const dapo = await db.Customer.add({ fullName: 'Dapo Decline', phone: '08033330004' });
+const dapo = await db.Customer.add({ firstName: 'Dapo', lastName: 'Decline', phone: '08033330004' });
 await db.Entry.add({ customer: dapo, kind: 'credit', item: 'Yam', amount: 4000, date: today });
 
 // --- Boot the real app ---------------------------------------------------------
@@ -104,8 +104,22 @@ function buttonWith(text) {
   return [...view.querySelectorAll('button')].find(b => b.textContent.trim() === text);
 }
 async function openDetail(name) {
-  rowFor(name).firstElementChild.click();
+  // Phase 38: a row tap expands in place; the detail page opens from the
+  // expansion's Open row.
+  const row = rowFor(name);
+  row.firstElementChild.click();
+  await until(() => row.querySelector('.sk-row-open'), `expansion for ${name}`);
+  row.querySelector('.sk-row-open').click();
   await until(() => buttonWith('Delete customer'), `detail view for ${name}`);
+}
+// Phase 38: row actions live behind the row's ⋮ menu.
+async function menuAction(row, label) {
+  row.querySelector('.sk-row-actions').click();
+  await until(() => document.querySelector('.sk-row-menu'), 'row menu');
+  const item = [...document.querySelectorAll('.sk-row-menu__row')]
+    .find(b => b.textContent.trim() === label);
+  if (!item) throw new Error('menu item not found: ' + label);
+  item.click();
 }
 
 // (a) Detail-view delete of a customer with NO entries
@@ -170,9 +184,10 @@ async function openDetail(name) {
 // the data-layer guard with a technical alert)
 {
   confirmMessages.length = 0; alerts.length = 0; confirmAnswer = false;
-  const delBtn = rowFor('Dapo Decline').querySelector('.sk-row-delete');
-  report('(d) The list row carries a Delete button', !!delBtn);
-  delBtn.click();
+  const dapoRow = rowFor('Dapo Decline');
+  report('(d) The list row carries no inline Delete — its actions live behind ⋮ (Phase 38)',
+    !dapoRow.querySelector('.sk-row-delete') && !!dapoRow.querySelector('.sk-row-actions'));
+  await menuAction(dapoRow, 'Delete Customer');
   await sleep(300);
   report('(d) List delete confirm names the entry count, like the page',
     confirmMessages.length === 1 &&
@@ -189,7 +204,7 @@ async function openDetail(name) {
 // (e) Phase 32 — accepting the list delete cascades and removes the customer
 {
   confirmMessages.length = 0; alerts.length = 0; confirmAnswer = true;
-  rowFor('Chidi Keeper').querySelector('.sk-row-delete').click();
+  await menuAction(rowFor('Chidi Keeper'), 'Delete Customer');
   await until(async () => (await db.Customer.get(chidi)) === null, 'Chidi deleted from the list');
   report('(e) List delete: customer deleted', true);
   report('(e) List delete: his entry deleted with him',

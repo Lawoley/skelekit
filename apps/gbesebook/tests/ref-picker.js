@@ -162,14 +162,31 @@ const { db } = await import('../generated/db.js');
 const ids = {};
 for (let i = 1; i <= 35; i++) {
   const name = `Cust ${String(i).padStart(2, '0')}`;
-  ids[name] = await db.Customer.add({ fullName: name, phone: i === 7 ? '08031234567' : '09099998888' });
+  ids[name] = await db.Customer.add({ firstName: name.split(' ')[0], lastName: name.split(' ').slice(1).join(' '), phone: i === 7 ? '08031234567' : '09099998888' });
 }
 await db.Entry.add({ customer: ids['Cust 01'], kind: 'credit', item: 'Rice', amount: 1000, date: '2026-11-20' });
 await db.Entry.add({ customer: ids['Cust 02'], kind: 'credit', item: 'Beans', amount: 2000, date: '2026-11-21' });
 // Two distinctly named customers for the partial-name filter check (a query
 // with digits would also phone-match, so the name check uses letters only).
-await db.Customer.add({ fullName: 'Mariam Bello', phone: '09099998888' });
-await db.Customer.add({ fullName: 'Mario Rossi', phone: '09099998888' });
+await db.Customer.add({ firstName: 'Mariam', lastName: 'Bello', phone: '09099998888' });
+await db.Customer.add({ firstName: 'Mario', lastName: 'Rossi', phone: '09099998888' });
+
+
+// Phase 38: a row tap expands in place; the detail page opens from the
+// expansion's Open row, and row actions live behind the ⋮ menu.
+async function openRow(row) {
+  click(row.querySelector('div'));
+  await until(() => row.querySelector('.sk-row-open'), 'row expansion');
+  click(row.querySelector('.sk-row-open'));
+}
+async function menuAction(row, label) {
+  click(row.querySelector('.sk-row-actions'));
+  await until(() => document.querySelector('.sk-row-menu'), 'row menu');
+  const item = [...document.querySelectorAll('.sk-row-menu__row')]
+    .find(b => b.textContent.trim() === label);
+  if (!item) throw new Error('menu item not found: ' + label);
+  click(item);
+}
 
 await import('../app.js');
 
@@ -267,7 +284,7 @@ await until(() => !document.querySelector('form'), 'edit cancel closes the form'
 
 await tab('customers');
 await until(() => $$('.sk-list-row').length > 0, 'customers list renders');
-click($$('.sk-list-row').find(r => r.textContent.includes('Cust 07')).querySelector('div'));
+await openRow($$('.sk-list-row').find(r => r.textContent.includes('Cust 07')));
 await until(() => btnByText('Add Entries'), 'customer page opens');
 check('the customer page has no single-entry Add entry button (Phase 31)',
   !btnByText('Add entry'));

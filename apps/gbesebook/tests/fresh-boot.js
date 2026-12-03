@@ -79,7 +79,7 @@ report('the setup shows this app’s declared labels', labels.includes('Owner Na
 report('the setup shows none of ClassRegister’s labels',
   !labels.includes('Teacher Name') && !labels.includes('School Name'));
 report('the setup carries no storage-truth note (Phase 37: it lives in Settings)',
-  !view.textContent.includes('Your book lives on this phone only'));
+  !view.textContent.includes('Your book lives in this browser on this phone only'));
 report('the setup offers a way past without filling anything',
   [...view.querySelectorAll('button')].some(b => b.textContent.trim() === 'Skip for now'));
 

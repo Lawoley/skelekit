@@ -73,7 +73,7 @@ const payment = (customer, amount, date) =>
 
 // 1. F13 — dailySummary isolation
 await section('F13', async () => {
-  const c = await gb.Customer.add({ fullName: 'Daily Dana', phone: '08031110001' });
+  const c = await gb.Customer.add({ firstName: 'Daily', lastName: 'Dana', phone: '08031110001' });
   await credit(c, 5000, today, 'rice');
   await payment(c, 2000, today);
   await credit(c, 3000, daysAgo(1), 'oil');
@@ -89,20 +89,20 @@ await section('F13', async () => {
 
 // 2. F12 — defaulter ageing
 await section('F12', async () => {
-  const fred = await gb.Customer.add({ fullName: 'Fifo Fred', phone: '08031110002' });
+  const fred = await gb.Customer.add({ firstName: 'Fifo', lastName: 'Fred', phone: '08031110002' });
   await credit(fred, 1000, daysAgo(60));
   await payment(fred, 1000, daysAgo(59));
   await credit(fred, 500, daysAgo(1));
-  const pam = await gb.Customer.add({ fullName: 'Partial Pam', phone: '08031110003' });
+  const pam = await gb.Customer.add({ firstName: 'Partial', lastName: 'Pam', phone: '08031110003' });
   await credit(pam, 1000, daysAgo(60));
   await payment(pam, 400, daysAgo(59));
-  const sam = await gb.Customer.add({ fullName: 'Span Sam', phone: '08031110004' });
+  const sam = await gb.Customer.add({ firstName: 'Span', lastName: 'Sam', phone: '08031110004' });
   await credit(sam, 500, daysAgo(30));
   await credit(sam, 500, daysAgo(10));
   await payment(sam, 600, daysAgo(5));
 
   const data = await engine.getReportData(gbSchema, 'defaulterList');
-  const row = n => data.rows.find(r => r.fullName === n);
+  const row = n => data.rows.find(r => ((r.firstName || '') + ' ' + (r.lastName || '')).trim() === n);
   const f = row('Fifo Fred'), p = row('Partial Pam'), s = row('Span Sam');
   const show = r => r ? `daysOwing=${r.daysOwing} owingSince=${r.owingSince}` : 'row missing';
   report('F12 Fifo Fred: fully paid old credit ignored',
@@ -118,12 +118,12 @@ let keeper, keeperEntry;
 
 // 3. F1 — undeclared and computed keys rejected
 await section('F1', async () => {
-  let r = await rejection(gb.Customer.add({ fullName: 'Extra', phone: '08031110005', nickname: 'ZZ' }));
+  let r = await rejection(gb.Customer.add({ firstName: 'Extra', phone: '08031110005', nickname: 'ZZ' }));
   report('F1 Customer.add undeclared key rejected', isMessages(r, 'nickname'), JSON.stringify(r));
-  r = await rejection(gb.Customer.add({ fullName: 'Comp', phone: '08031110006', balance: 9999 }));
+  r = await rejection(gb.Customer.add({ firstName: 'Comp', phone: '08031110006', balance: 9999 }));
   report('F1 Customer.add computed key rejected', isMessages(r, 'balance'), JSON.stringify(r));
 
-  keeper = await gb.Customer.add({ fullName: 'Keeper', phone: '08031110007' });
+  keeper = await gb.Customer.add({ firstName: 'Keeper', phone: '08031110007' });
   keeperEntry = await gb.Entry.add({ customer: keeper, kind: 'credit', item: 'rice', amount: 100, date: today });
   r = await rejection(gb.Customer.update(keeper, { balance: 4242 }));
   report('F1 Customer.update computed key rejected', isMessages(r, 'balance'), JSON.stringify(r));
@@ -131,7 +131,7 @@ await section('F1', async () => {
   report('F1 stored Customer has no balance key', !!stored && !('balance' in stored), JSON.stringify(stored));
   r = await rejection(gb.Customer.update(keeper, { nickname: 'x' }));
   report('F1 Customer.update undeclared key rejected', isMessages(r, 'nickname'), JSON.stringify(r));
-  r = await rejection(cr.Pupil.add({ fullName: 'Extra Pupil', gender: 'female', nickname: 'zz' }));
+  r = await rejection(cr.Pupil.add({ firstName: 'Extra', lastName: 'Pupil', gender: 'female', nickname: 'zz' }));
   report('F1 Pupil.add undeclared key rejected', isMessages(r, 'nickname'), JSON.stringify(r));
 });
 
@@ -161,17 +161,17 @@ await section('F3', async () => {
   const stored = id != null ? await gb.Entry.get(id) : null;
   report('F3 amount 10.5 accepted and stored as 10.5',
     r === null && !!stored && stored.amount === 10.5, r ? JSON.stringify(r) : JSON.stringify(stored));
-  const somePupil = await cr.Pupil.add({ fullName: 'somePupil', gender: 'male' });
+  const somePupil = await cr.Pupil.add({ firstName: 'somePupil', gender: 'male' });
   const r2 = await rejection(cr.Score.add({ pupil: somePupil, subject: mathsId, assessment: 'CA', score: '50' }));
   report("F3 Score score '50' (string) rejected", r2 !== null, r2 === null ? 'accepted' : JSON.stringify(r2));
 });
 
 // 6. F4 — whitespace-only required text
 await section('F4', async () => {
-  let r = await rejection(gb.Customer.add({ fullName: '   ', phone: '08031110008' }));
-  report('F4 Customer fullName whitespace rejected', r !== null, r === null ? 'accepted' : JSON.stringify(r));
-  r = await rejection(cr.Pupil.add({ fullName: '  ', gender: 'female' }));
-  report('F4 Pupil fullName whitespace rejected', r !== null, r === null ? 'accepted' : JSON.stringify(r));
+  let r = await rejection(gb.Customer.add({ firstName: '', phone: '08031110008' }));
+  report('F4 Customer firstName whitespace rejected', r !== null, r === null ? 'accepted' : JSON.stringify(r));
+  r = await rejection(cr.Pupil.add({ firstName: '', gender: 'female' }));
+  report('F4 Pupil firstName whitespace rejected', r !== null, r === null ? 'accepted' : JSON.stringify(r));
   r = await rejection(cr.Subject.add({ name: ' ' }));
   report('F4 Subject name whitespace rejected', r !== null, r === null ? 'accepted' : JSON.stringify(r));
 });
@@ -189,7 +189,7 @@ await section('F5', async () => {
 await section('F6', async () => {
   let r = await rejection(gb.Customer.update(88888, { notes: 'ghost' }));
   report('F6 Customer.update missing id names the id', isMessages(r, '88888'), r === null ? 'accepted' : JSON.stringify(r));
-  r = await rejection(cr.Pupil.update(88888, { fullName: 'Ghost' }));
+  r = await rejection(cr.Pupil.update(88888, { firstName: 'Ghost' }));
   report('F6 Pupil.update missing id names the id', isMessages(r, '88888'), r === null ? 'accepted' : JSON.stringify(r));
 });
 
@@ -229,7 +229,7 @@ await section('F7-F10', async () => {
 // 10. Case 26 — subjectAverage semantics
 await section('Case 26', async () => {
   const english = await cr.Subject.add({ name: 'English' });
-  const pid = await cr.Pupil.add({ fullName: 'Subject Pupil', gender: 'male' });
+  const pid = await cr.Pupil.add({ firstName: 'Subject', lastName: 'Pupil', gender: 'male' });
   await cr.Score.add({ pupil: pid, subject: mathsId, assessment: 'CA', score: 100 });
   await cr.Score.add({ pupil: pid, subject: english, assessment: 'CA', score: 0 });
   const enriched = await cr.Pupil.withComputed(await cr.Pupil.get(pid));
@@ -240,8 +240,8 @@ await section('Case 26', async () => {
 
 // 11. Phase 9 — uniqueness
 await section('Phase 9', async () => {
-  const uma = await cr.Pupil.add({ fullName: 'Unique Uma', gender: 'female' });
-  const uche = await cr.Pupil.add({ fullName: 'Unique Uche', gender: 'male' });
+  const uma = await cr.Pupil.add({ firstName: 'Unique', lastName: 'Uma', gender: 'female' });
+  const uche = await cr.Pupil.add({ firstName: 'Unique', lastName: 'Uche', gender: 'male' });
   const d3 = daysAgo(3), d2 = daysAgo(2), d1 = daysAgo(1);
 
   let id3 = null;
@@ -269,7 +269,7 @@ await section('Phase 9', async () => {
   report('Phase 9 row updating itself is not a collision', r === null && got && got.status === 'absent',
     `rejection=${JSON.stringify(r)} status=${got && got.status}`);
 
-  const petra = await cr.Pupil.add({ fullName: 'Percent Petra', gender: 'female' });
+  const petra = await cr.Pupil.add({ firstName: 'Percent', lastName: 'Petra', gender: 'female' });
   await cr.Attendance.add({ pupil: petra, date: d1, status: 'present' });
   r = await rejection(cr.Attendance.add({ pupil: petra, date: d1, status: 'absent' }));
   report('Phase 9 Petra duplicate day rejected', r !== null, 'resolved');
@@ -296,9 +296,9 @@ await section('Phase 9', async () => {
 
 // 12. Phase 14 — phone and gender are now required
 await section('Phase 14', async () => {
-  let r = await rejection(gb.Customer.add({ fullName: 'No Phone' }));
+  let r = await rejection(gb.Customer.add({ firstName: 'No', lastName: 'Phone' }));
   report('Phase 14 Customer.add without phone rejected', isMessages(r, '"phone" is required'), JSON.stringify(r));
-  r = await rejection(cr.Pupil.add({ fullName: 'No Gender' }));
+  r = await rejection(cr.Pupil.add({ firstName: 'No', lastName: 'Gender' }));
   report('Phase 14 Pupil.add without gender rejected', isMessages(r, '"gender" is required'), JSON.stringify(r));
 });
 

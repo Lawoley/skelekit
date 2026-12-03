@@ -139,8 +139,8 @@ const snapshot = async () => {
 const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
 const backup = createBackup(db, schema, 'classregister');
 
-const p1 = await db.Pupil.add({ fullName: 'Amina Yusuf', gender: 'female' });
-const p2 = await db.Pupil.add({ fullName: 'Biodun Ade', gender: 'male' });
+const p1 = await db.Pupil.add({ firstName: 'Amina', lastName: 'Yusuf', gender: 'female' });
+const p2 = await db.Pupil.add({ firstName: 'Biodun', lastName: 'Ade', gender: 'male' });
 const s1 = await db.Subject.add({ name: 'Mathematics' });
 await db.Attendance.add({ pupil: p1, date: '2026-11-01', status: 'present' });
 await db.Attendance.add({ pupil: p1, date: '2026-11-02', status: 'absent' });

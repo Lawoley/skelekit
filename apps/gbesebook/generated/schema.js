@@ -10,14 +10,22 @@ export const schema = {
       "title": "Customer",
       "fields": [
         {
-          "name": "fullName",
+          "name": "firstName",
           "type": "text",
           "required": true
+        },
+        {
+          "name": "lastName",
+          "type": "text"
         },
         {
           "name": "phone",
           "type": "phone",
           "required": true
+        },
+        {
+          "name": "email",
+          "type": "email"
         },
         {
           "name": "notes",
@@ -133,7 +141,11 @@ export const schema = {
     "fields": [
       { "name": "ownerName", "label": "Owner Name" },
       { "name": "shopName", "label": "Shop Name", "display": true },
-      { "name": "currency", "label": "Currency", "type": "select" }
-    ]
+      { "name": "currency", "label": "Currency", "type": "select", "settings": true },
+      { "name": "businessType", "label": "Business Type" },
+      { "name": "shopAddress", "label": "Shop Address" },
+      { "name": "businessPhone", "label": "Business Phone", "type": "tel" }
+    ],
+    "secondLine": ["businessType"]
   }
 };

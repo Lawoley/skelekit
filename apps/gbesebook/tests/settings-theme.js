@@ -112,7 +112,7 @@ report('hero text (white) on the hero’s deep end keeps contrast in both themes
 
 // --- Boot ----------------------------------------------------------------------
 const { db } = await import('../generated/db.js');
-await db.Customer.add({ fullName: 'Theme Case', phone: '0803 000 1111' });
+await db.Customer.add({ firstName: 'Theme', lastName: 'Case', phone: '0803 000 1111' });
 await import('../app.js');
 await until(() => view.querySelector('.sk-home'), 'home on boot');
 
@@ -146,7 +146,7 @@ await until(() => view.querySelector('.sk-settings'), 'settings view');
 report('Settings is reached through the disc menu', true);
 report('Settings holds Backup & Restore, with the phone-only line above it',
   view.textContent.includes('Download Backup') && view.textContent.includes('Restore Backup')
-  && view.textContent.includes('Your book lives on this phone only. Use Backup to keep a copy.'));
+  && view.textContent.includes('Your book lives in this browser on this phone only. Use Backup to keep a copy.'));
 
 // --- Theme switching ------------------------------------------------------------------
 const themeRow = (label) => $$('.sk-theme-row').find(r => r.textContent.includes(label));

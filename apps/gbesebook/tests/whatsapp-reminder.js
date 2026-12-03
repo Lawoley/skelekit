@@ -129,7 +129,8 @@ const rowTitles = () => $$('.sk-list-row .sk-row-title').map(t => t.textContent.
 
 const { db } = await import('../generated/db.js');
 const seed = async (fullName, phone, amount) => {
-  const id = await db.Customer.add({ fullName, phone });
+  const parts = fullName.split(' ');
+  const id = await db.Customer.add({ firstName: parts[0], lastName: parts.slice(1).join(' '), phone });
   if (amount) await db.Entry.add({ customer: id, kind: 'credit', item: 'Goods', amount, date: '2026-12-01' });
   return id;
 };
@@ -137,6 +138,23 @@ await seed('Adaeze Obi', '0803 123 4567', 5000);
 await seed('Bola Ahmed', '+234 803 999 8888', 2000);
 await seed('Chidi Eze', '2347011112222', 3000);
 await seed('Dana Zero', '0805 000 0000', 0);
+
+// Phase 38: a row tap expands in place; the detail page opens from the
+// expansion's Open row, and row actions live behind the ⋮ menu.
+async function openRow(row) {
+  click(row.querySelector('div'));
+  await until(() => row.querySelector('.sk-row-open'), 'row expansion');
+  click(row.querySelector('.sk-row-open'));
+}
+async function menuAction(row, label) {
+  click(row.querySelector('.sk-row-actions'));
+  await until(() => document.querySelector('.sk-row-menu'), 'row menu');
+  const item = [...document.querySelectorAll('.sk-row-menu__row')]
+    .find(b => b.textContent.trim() === label);
+  if (!item) throw new Error('menu item not found: ' + label);
+  click(item);
+}
+
 await import('../app.js');
 // Phase 32: the app boots to Home now — settle there, then open the list.
 await until(() => document.querySelector('.sk-home'), 'home on boot');
@@ -146,7 +164,7 @@ await until(() => rowTitles().length === 4, 'customers list renders');
 async function openDetail(name) {
   await tab('customers');
   await until(() => $$('.sk-list-row').some(r => r.textContent.includes(name)), 'row ' + name);
-  click($$('.sk-list-row').find(r => r.textContent.includes(name)).querySelector('div'));
+  await openRow($$('.sk-list-row').find(r => r.textContent.includes(name)));
   await until(() => btnByText('Add Entries'), 'detail for ' + name);
 }
 

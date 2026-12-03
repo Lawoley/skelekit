@@ -140,22 +140,30 @@ async function tab(view) {
 }
 const viewText = () => document.querySelector('#view').textContent;
 const rowFor = name => $$('.sk-list-row').find(r => r.textContent.includes(name));
+// Phase 38: a row tap expands in place; the detail page opens from the
+// expansion's Open row.
+async function openCustomer(name) {
+  const row = rowFor(name);
+  click(row.querySelector('div'));
+  await until(() => row.querySelector('.sk-row-open'), 'expansion for ' + name);
+  click(row.querySelector('.sk-row-open'));
+}
 
 // ---------------------------------------------------------------------------
 // Seed — James paid ahead ₦1,000,000; Dan owes; Zara is settled; Ola overpaid
 // ---------------------------------------------------------------------------
 
 const { db } = await import('../generated/db.js');
-const james = await db.Customer.add({ fullName: 'James Abiola', phone: '08030000001' });
+const james = await db.Customer.add({ firstName: 'James', lastName: 'Abiola', phone: '08030000001' });
 await db.Entry.add({ customer: james, kind: 'payment', item: 'Paid ahead', amount: 1000000, date: '2026-12-02' });
-const dan = await db.Customer.add({ fullName: 'Dan Debtor', phone: '08030000002' });
+const dan = await db.Customer.add({ firstName: 'Dan', lastName: 'Debtor', phone: '08030000002' });
 await db.Entry.add({ customer: dan, kind: 'credit', item: 'Rice', amount: 20000, date: '2026-11-15' });
-const musa = await db.Customer.add({ fullName: 'Musa Debtor', phone: '08030000005' });
+const musa = await db.Customer.add({ firstName: 'Musa', lastName: 'Debtor', phone: '08030000005' });
 await db.Entry.add({ customer: musa, kind: 'credit', item: 'Garri', amount: 30000, date: '2026-11-18' });
-const zara = await db.Customer.add({ fullName: 'Zara Zero', phone: '08030000003' });
+const zara = await db.Customer.add({ firstName: 'Zara', lastName: 'Zero', phone: '08030000003' });
 await db.Entry.add({ customer: zara, kind: 'credit', item: 'Oil', amount: 5000, date: '2026-11-10' });
 await db.Entry.add({ customer: zara, kind: 'payment', item: 'Payment', amount: 5000, date: '2026-11-12' });
-const ola = await db.Customer.add({ fullName: 'Ola Over', phone: '08030000004' });
+const ola = await db.Customer.add({ firstName: 'Ola', lastName: 'Over', phone: '08030000004' });
 await db.Entry.add({ customer: ola, kind: 'credit', item: 'Yam', amount: 50000, date: '2026-11-05' });
 await db.Entry.add({ customer: ola, kind: 'payment', item: 'Payment', amount: 100000, date: '2026-11-20' });
 
@@ -186,7 +194,7 @@ check('the advance line on the list renders in the payment green',
 // B — Customer page header wording
 // ---------------------------------------------------------------------------
 
-click(rowFor('James Abiola').querySelector('div'));
+await openCustomer('James Abiola');
 await until(() => viewText().includes('Advance: ₦1,000,000'), 'James page renders');
 check('header reads "Advance: ₦1,000,000"',
   viewText().includes('Advance: ₦1,000,000'));
@@ -197,7 +205,7 @@ check('the header advance wears the advance style (green pill, Phase 31)',
   && headerAdvance.classList.contains('detail-figure--advance'));
 await tab('customers');
 await until(() => rowFor('Dan Debtor'), 'back to the list');
-click(rowFor('Dan Debtor').querySelector('div'));
+await openCustomer('Dan Debtor');
 await until(() => viewText().includes('Outstanding: ₦20,000'), 'Dan page renders');
 check('debtor header is the plain outstanding figure, no advance wording', !viewText().includes('Advance'));
 

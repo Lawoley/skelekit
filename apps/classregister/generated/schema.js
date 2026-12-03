@@ -10,9 +10,13 @@ export const schema = {
       "title": "Pupil",
       "fields": [
         {
-          "name": "fullName",
+          "name": "firstName",
           "type": "text",
           "required": true
+        },
+        {
+          "name": "lastName",
+          "type": "text"
         },
         {
           "name": "gender",
@@ -26,6 +30,10 @@ export const schema = {
         {
           "name": "admissionNo",
           "type": "text"
+        },
+        {
+          "name": "email",
+          "type": "email"
         }
       ],
       "computed": [
@@ -37,7 +45,7 @@ export const schema = {
         {
           "name": "averageScore",
           "from": "Score",
-          "rule": "mean of Score.score over all Score rows for this pupil; empty if the pupil has no scores"
+          "rule": "score percentage: 100 x (sum of Score.score over all Score rows for this pupil) / (sum of Score.maxScore over all Score rows for this pupil); empty if the pupil has no scores"
         },
         {
           "name": "gradeBand",
@@ -59,6 +67,11 @@ export const schema = {
           "name": "name",
           "type": "text",
           "required": true
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "showOptional": true
         }
       ]
     },
@@ -122,6 +135,10 @@ export const schema = {
           "required": true,
           "min": 0,
           "max": 100
+        },
+        {
+          "name": "maxScore",
+          "type": "number"
         }
       ]
     }
@@ -159,7 +176,12 @@ export const schema = {
   "profile": {
     "fields": [
       { "name": "teacherName", "label": "Teacher Name" },
-      { "name": "schoolName", "label": "School Name", "display": true }
-    ]
+      { "name": "schoolName", "label": "School Name", "display": true },
+      { "name": "className", "label": "Class" },
+      { "name": "classArm", "label": "Class Arm", "showOptional": true, "attach": true },
+      { "name": "session", "label": "Academic Session" },
+      { "name": "term", "label": "Term", "type": "select", "values": ["First", "Second", "Third"], "lineSuffix": " Term" }
+    ],
+    "secondLine": ["className", "classArm", "term", "session"]
   }
 };

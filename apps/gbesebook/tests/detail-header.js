@@ -139,7 +139,7 @@ const rowFor = name => $$('.sk-list-row').find(r => r.textContent.includes(name)
 async function openDetail(name) {
   await tab('customers');
   await until(() => rowFor(name), 'row for ' + name);
-  click(rowFor(name).querySelector('div'));
+  await openRow(rowFor(name));
   await until(() => document.querySelector('h1.detail-name'), 'detail for ' + name);
 }
 
@@ -149,14 +149,23 @@ async function openDetail(name) {
 // ---------------------------------------------------------------------------
 
 const { db } = await import('../generated/db.js');
-const ebun = await db.Customer.add({ fullName: 'Ebunoluwa Ojo', phone: '08031112222' });
+const ebun = await db.Customer.add({ firstName: 'Ebunoluwa', lastName: 'Ojo', phone: '08031112222' });
 await db.Entry.add({ customer: ebun, kind: 'credit', item: 'Rice', amount: 650000, date: '2026-12-02' });
 await db.Entry.add({ customer: ebun, kind: 'payment', item: 'Payment', amount: 100000, date: '2026-12-02' });
-const james = await db.Customer.add({ fullName: 'James Abiola', phone: '08030000001' });
+const james = await db.Customer.add({ firstName: 'James', lastName: 'Abiola', phone: '08030000001' });
 await db.Entry.add({ customer: james, kind: 'payment', item: 'Paid ahead', amount: 1000000, date: '2026-12-02' });
-const zara = await db.Customer.add({ fullName: 'Zara Zero', phone: '08030000003' });
+const zara = await db.Customer.add({ firstName: 'Zara', lastName: 'Zero', phone: '08030000003' });
 await db.Entry.add({ customer: zara, kind: 'credit', item: 'Oil', amount: 5000, date: '2026-11-10' });
 await db.Entry.add({ customer: zara, kind: 'payment', item: 'Payment', amount: 5000, date: '2026-11-12' });
+
+
+// Phase 38: a row tap expands in place; the detail page opens from the
+// expansion's Open row.
+async function openRow(row) {
+  click(row.querySelector('div'));
+  await until(() => row.querySelector('.sk-row-open'), 'row expansion');
+  click(row.querySelector('.sk-row-open'));
+}
 
 await import('../app.js');
 
@@ -227,7 +236,12 @@ check('no shouting danger block remains anywhere on the page',
 // ---------------------------------------------------------------------------
 
 await until(() => $$('.sk-list-row').length > 0, 'entries list paints');
-click($$('.sk-list-row')[0].querySelector('div'));
+{
+  const entryRow = $$('.sk-list-row')[0];
+  entryRow.querySelector('.sk-row-actions').click();
+  await until(() => document.querySelector('.sk-row-menu'), 'entry row menu');
+  [...document.querySelectorAll('.sk-row-menu__row')].find(x => /^(Edit)/.test(x.textContent.trim())).click();
+}
 await until(() => document.querySelector('#view form'), 'entry edit form opens');
 check('opening an entry opens its edit form', true);
 const orderDangerBtn = btnByText('Delete Order') || btnByText('Delete Entry') || btnByText('Delete payment');
@@ -242,7 +256,8 @@ await openDetail('Ebunoluwa Ojo');
 click(btnByText('Edit customer'));
 await until(() => document.querySelector('#view form'), 'edit form opens');
 check('Edit customer opens the edit form with her name in it',
-  [...document.querySelectorAll('#view form input')].some(i => i.value === 'Ebunoluwa Ojo'));
+  document.querySelector('[data-field="firstName"] input')?.value === 'Ebunoluwa'
+  && document.querySelector('[data-field="lastName"] input')?.value === 'Ojo');
 await openDetail('Ebunoluwa Ojo');
 click(btnByText('Statement'));
 await until(() => document.querySelector('#view .report.statement'), 'statement opens');

@@ -128,7 +128,16 @@ async function tab(view) {
 const rowTitles = () => $$('.sk-list-row .sk-row-title').map(t => t.textContent.trim());
 
 const { db } = await import('../generated/db.js');
-const custId = await db.Customer.add({ fullName: 'Form Tester', phone: '0803 000 1111' });
+const custId = await db.Customer.add({ firstName: 'Form', lastName: 'Tester', phone: '0803 000 1111' });
+
+// Phase 38: a row tap expands in place; the detail page opens from the
+// expansion's Open row.
+async function openRow(row) {
+  click(row.querySelector('div'));
+  await until(() => row.querySelector('.sk-row-open'), 'row expansion');
+  click(row.querySelector('.sk-row-open'));
+}
+
 await import('../app.js');
 // Phase 32: the app boots to Home now — settle there, then open the list.
 await until(() => document.querySelector('.sk-home'), 'home on boot');
@@ -140,7 +149,8 @@ click(btnByText('Add Customer'));
 await until(() => document.querySelector('#view form'), 'add customer form');
 {
   const form = document.querySelector('#view form');
-  type(form.querySelector('[data-field="fullName"] input'), 'Test Person');
+  type(form.querySelector('[data-field="firstName"] input'), 'Test');
+  type(form.querySelector('[data-field="lastName"] input'), 'Person');
   const wrap = form.querySelector('[data-field="phone"]');
   const phone = wrap.querySelector('input');
   phone.dispatchEvent(new window.Event('blur'));
@@ -161,7 +171,7 @@ await until(() => document.querySelector('#view form'), 'add customer form');
   const suffix = notesLabel ? notesLabel.querySelector('span') : null;
   check('the (optional) suffix is a muted span inside the label',
     !!suffix && suffix.textContent.includes('(optional)'));
-  const nameLabel = form.querySelector('[data-field="fullName"] label');
+  const nameLabel = form.querySelector('[data-field="firstName"] label');
   const phoneLabel = form.querySelector('[data-field="phone"] label');
   check('required fields stay unmarked',
     !!nameLabel && !nameLabel.textContent.includes('(optional)')
@@ -173,7 +183,7 @@ await until(() => document.querySelector('#view form'), 'add customer form');
 async function openDetail() {
   await tab('customers');
   await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Form Tester')), 'row');
-  click($$('.sk-list-row').find(r => r.textContent.includes('Form Tester')).querySelector('div'));
+  await openRow($$('.sk-list-row').find(r => r.textContent.includes('Form Tester')));
   await until(() => btnByText('Add Entries'), 'detail');
 }
 await openDetail();

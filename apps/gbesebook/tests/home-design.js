@@ -87,9 +87,18 @@ const today = new Date().toISOString().slice(0, 10);
 
 // Seed the screenshot's shape: ₦650,000 of goods out today, ₦100,000 paid.
 const { db } = await import('../generated/db.js');
-const custId = await db.Customer.add({ fullName: 'Ebunoluwa Ojo', phone: '0803 111 2222' });
+const custId = await db.Customer.add({ firstName: 'Ebunoluwa', lastName: 'Ojo', phone: '0803 111 2222' });
 await db.Entry.add({ customer: custId, kind: 'credit', item: 'Rice', quantity: 1, unitPrice: 650000, amount: 650000, date: today });
 await db.Entry.add({ customer: custId, kind: 'payment', amount: 100000, date: today });
+
+
+// Phase 38: a row tap expands in place; the detail page opens from the
+// expansion's Open row.
+async function openRow(row) {
+  click(row.querySelector('div'));
+  await until(() => row.querySelector('.sk-row-open'), 'row expansion');
+  click(row.querySelector('.sk-row-open'));
+}
 
 await import('../app.js');
 await until(() => view.querySelector('.sk-home'), 'home on boot');
@@ -173,7 +182,7 @@ await until(() => view.querySelector('.sk-home'), 'home after payment pivot');
 // --- Profile: unset view is the form; the disc works from a deep view ------------------
 click(view.querySelector('.sk-home-pivot[data-view-target="customers"]'));
 await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Ebunoluwa Ojo')), 'customer row');
-click($$('.sk-list-row').find(r => r.textContent.includes('Ebunoluwa Ojo')).querySelector('div'));
+await openRow($$('.sk-list-row').find(r => r.textContent.includes('Ebunoluwa Ojo')));
 await until(() => btnByText('Record Payment'), 'customer page (deep view)');
 click(disc());
 await until(() => { const m = document.querySelector('.sk-disc-menu'); return m && !m.hidden; }, 'disc menu from deep view');
@@ -210,7 +219,7 @@ report('and the setup prompt is gone', !view.querySelector('.sk-home-setup'));
 // --- Statement totals carry the structured ₦ ------------------------------------------
 click(view.querySelector('.sk-home-pivot[data-view-target="customers"]'));
 await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Ebunoluwa Ojo')), 'customer row again');
-click($$('.sk-list-row').find(r => r.textContent.includes('Ebunoluwa Ojo')).querySelector('div'));
+await openRow($$('.sk-list-row').find(r => r.textContent.includes('Ebunoluwa Ojo')));
 await until(() => btnByText('Statement'), 'customer page again');
 click(btnByText('Statement'));
 await until(() => view.querySelector('.report-totals'), 'statement totals');

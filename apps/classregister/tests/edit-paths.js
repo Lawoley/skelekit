@@ -84,8 +84,8 @@ const { db } = await import('../generated/db.js');
 // --- Seed --------------------------------------------------------------------
 const maths = await db.Subject.add({ name: 'Maths' });
 const art = await db.Subject.add({ name: 'Art' });
-const adaeze = await db.Pupil.add({ fullName: 'Adaeze Obi', gender: 'female' });
-const bello = await db.Pupil.add({ fullName: 'Bello Plain', gender: 'male' });
+const adaeze = await db.Pupil.add({ firstName: 'Adaeze', lastName: 'Obi', gender: 'female' });
+const bello = await db.Pupil.add({ firstName: 'Bello', lastName: 'Plain', gender: 'male' });
 const score1 = await db.Score.add({ pupil: adaeze, subject: maths, assessment: 'Test 1', score: 70 });
 const score2 = await db.Score.add({ pupil: bello, subject: maths, assessment: 'Quiz', score: 50 });
 
@@ -125,6 +125,19 @@ async function tab(view) {
 function rowFor(text) {
   return [...view.querySelectorAll('.sk-list-row')].find(r => r.textContent.includes(text));
 }
+async function openRow(row) {
+  row.querySelector('div').click();
+  await until(() => row.querySelector('.sk-row-open'), 'row expansion');
+  row.querySelector('.sk-row-open').click();
+}
+async function menuAction(row, label) {
+  row.querySelector('.sk-row-actions').click();
+  await until(() => document.querySelector('.sk-row-menu'), 'row menu');
+  const item = [...document.querySelectorAll('.sk-row-menu__row')]
+    .find(b => b.textContent.trim() === label);
+  if (!item) throw new Error('menu item not found: ' + label);
+  item.click();
+}
 function tapRow(row) { row.firstElementChild.click(); }
 function btnIn(scope, text) {
   return [...scope.querySelectorAll('button')].find(b => b.textContent.trim() === text);
@@ -135,7 +148,7 @@ function resetDialogs(answer) {
 async function openPupil(name) {
   await tab('pupils');
   await until(() => rowFor(name), 'pupils list render');
-  tapRow(rowFor(name));
+  await openRow(rowFor(name));
   await until(() => {
     const h = view.querySelector('h1.detail-name');
     return h && h.textContent === name;
@@ -146,25 +159,25 @@ async function openPupil(name) {
 {
   await tab('scores');
   await until(() => rowFor('Test 1'), 'scores list render');
-  tapRow(rowFor('Test 1'));
-  await until(() => view.querySelector('form [data-field="score"] input'), 'score edit form opens');
+  await menuAction(rowFor('Test 1'), 'Edit');
+  await until(() => view.querySelector('form input[type="number"]'), 'score edit form opens');
   const form = view.querySelector('form');
-  report('(a) Tapping a Score row opens its edit form (score pre-filled 70)',
-    form.querySelector('[data-field="score"] input').value === '70');
-  report('(a) The assessment is pre-filled',
-    form.querySelector('[data-field="assessment"] input').value === 'Test 1');
-  report('(a) The pupil picker carries the score\u2019s pupil',
-    form.querySelector('[data-field="pupil"] .sk-ref-picker').value === String(adaeze));
+  report('(a) The Score row menu Edit opens its edit form (score pre-filled 70)',
+    form.querySelector('input[type="number"]').value === '70');
+  report('(a) The assessment picker is pre-filled with the recorded type',
+    form.querySelector('select.sk-input').value === 'Test 1');
+  report('(a) In edit mode the pupil is fixed by the record (no pupil picker)',
+    form.querySelectorAll('.sk-ref-picker').length === 1);
   report('(a) The subject picker carries the score\u2019s subject',
-    form.querySelector('[data-field="subject"] .sk-ref-picker').value === String(maths));
+    form.querySelector('.sk-ref-picker').value === String(maths));
   const del = btnIn(form, 'Delete score');
-  report('(a) The edit form carries a quiet Delete score',
-    !!del && del.classList.contains('btn-text-danger'));
+  report('(a) The edit form carries a Delete score',
+    !!del && del.classList.contains('btn-danger'));
 
-  const scoreInput = form.querySelector('[data-field="score"] input');
+  const scoreInput = form.querySelector('input[type="number"]');
   scoreInput.value = '60';
   scoreInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-  btnIn(form, 'Save changes').click();
+  btnIn(form, 'Save Score').click();
   await until(async () => (await db.Score.get(score1)).score === 60, 'score updated');
   report('(a) Saving updates the same record in place (70 -> 60)',
     (await db.Score.list({ pupil: adaeze })).length === 1);
@@ -190,17 +203,22 @@ async function openPupil(name) {
 {
   await openPupil('Adaeze Obi');
   await until(() => rowFor('Test 1'), 'pupil page score row');
-  tapRow(rowFor('Test 1'));
-  await until(() => view.querySelector('form [data-field="score"] input'), 'inline score form opens');
+  await menuAction(rowFor('Test 1'), 'Edit');
+  await until(() => view.querySelector('form input[type="number"]'), 'inline score form opens');
   report('(b) The form opens inline on the pupil\u2019s page (her name still heads the page)',
     !!view.querySelector('h1.detail-name'));
   const form = view.querySelector('form');
-  const assess = form.querySelector('[data-field="assessment"] input');
-  assess.value = 'Test 1 Corrected';
-  assess.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-  btnIn(form, 'Save changes').click();
-  await until(async () => (await db.Score.get(score1)).assessment === 'Test 1 Corrected',
-    'assessment updated');
+  const typeSel = form.querySelector('select.sk-input');
+  typeSel.value = 'CA 1';
+  typeSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  const bScore = form.querySelector('input[type="number"]');
+  bScore.value = '18';
+  bScore.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  btnIn(form, 'Save Score').click();
+  await until(async () => {
+    const s = await db.Score.get(score1);
+    return s.assessment === 'CA 1' && s.maxScore === 20 && s.score === 18;
+  }, 'assessment updated');
   report('(b) Saving the inline edit updates the record and returns to her page',
     !!view.querySelector('h1.detail-name'));
 }
@@ -209,8 +227,8 @@ async function openPupil(name) {
 {
   await tab('scores');
   await until(() => rowFor('Quiz'), 'scores list render');
-  tapRow(rowFor('Quiz'));
-  await until(() => view.querySelector('form [data-field="score"] input'), 'quiz edit form opens');
+  await menuAction(rowFor('Quiz'), 'Edit');
+  await until(() => view.querySelector('form input[type="number"]'), 'quiz edit form opens');
   resetDialogs(true);
   btnIn(view.querySelector('form'), 'Delete score').click();
   await until(async () => (await db.Score.get(score2)) === null, 'score deleted from its form');
@@ -224,7 +242,7 @@ async function openPupil(name) {
 {
   await tab('subjects');
   await until(() => rowFor('Maths'), 'subjects list render');
-  tapRow(rowFor('Maths'));
+  await menuAction(rowFor('Maths'), 'Edit');
   await until(() => view.querySelector('form [data-field="name"] input'), 'subject edit form opens');
   const form = view.querySelector('form');
   report('(d) Tapping a Subject row opens its edit form (name pre-filled)',
@@ -239,10 +257,10 @@ async function openPupil(name) {
   report('(d) The rename saves in place under the same id', true);
 
   await tab('scores');
-  await until(() => rowFor('Test 1 Corrected'), 'scores list after rename');
+  await until(() => rowFor('CA 1'), 'scores list after rename');
   report('(d) Her score still resolves to the renamed subject',
-    rowFor('Test 1 Corrected').textContent.includes('Mathematics'),
-    rowFor('Test 1 Corrected').textContent);
+    rowFor('CA 1').textContent.includes('Mathematics'),
+    rowFor('CA 1').textContent);
 }
 
 // (e) Tap audit: Pupils row; attendance mark Edit on the pupil page
@@ -251,7 +269,7 @@ async function openPupil(name) {
   await openPupil('Bello Plain');
   report('(e) Tapping a Pupils row opens that pupil\u2019s page', true);
   await until(() => rowFor('2026-01-07'), 'attendance mark listed on the pupil page');
-  btnIn(rowFor('2026-01-07'), 'Edit').click();
+  await menuAction(rowFor('2026-01-07'), 'Edit');
   await until(() => view.querySelector('form [data-field="status"] select'), 'mark edit form opens');
   report('(e) The mark\u2019s Edit opens its record form', true);
   btnIn(view.querySelector('form'), 'Cancel').click();
@@ -261,7 +279,7 @@ async function openPupil(name) {
 {
   await tab('subjects');
   await until(() => rowFor('Mathematics'), 'subjects list render');
-  tapRow(rowFor('Mathematics'));
+  await menuAction(rowFor('Mathematics'), 'Edit');
   await until(() => view.querySelector('form [data-field="name"] input'), 'subject form reopens');
   resetDialogs(true);
   btnIn(view.querySelector('form'), 'Delete subject').click();
@@ -278,7 +296,7 @@ async function openPupil(name) {
 {
   await tab('subjects');
   await until(() => rowFor('Art'), 'subjects list render');
-  tapRow(rowFor('Art'));
+  await menuAction(rowFor('Art'), 'Edit');
   await until(() => view.querySelector('form [data-field="name"] input'), 'art edit form opens');
   resetDialogs(true);
   btnIn(view.querySelector('form'), 'Delete subject').click();

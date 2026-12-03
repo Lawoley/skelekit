@@ -15,16 +15,18 @@ entities:
   - name: Pupil
     title: Pupil
     fields:
-      - { name: fullName, type: text, required: true }
+      - { name: firstName, type: text, required: true }
+      - { name: lastName, type: text }
       - { name: gender, type: enum, values: [female, male], required: true }
       - { name: admissionNo, type: text }
+      - { name: email, type: email }
     computed:
       - name: attendancePercent
         from: Attendance
         rule: "100 x (Attendance rows for this pupil with status = present) / (all Attendance rows for this pupil); empty if the pupil has no attendance rows"
       - name: averageScore
         from: Score
-        rule: "mean of Score.score over all Score rows for this pupil; empty if the pupil has no scores"
+        rule: 'score percentage: 100 x (sum of Score.score over all Score rows for this pupil) / (sum of Score.maxScore over all Score rows for this pupil); empty if the pupil has no scores'
       - name: gradeBand
         from: Score
         rule: "from averageScore: A = 70-100, B = 60-69, C = 50-59, D = 45-49, E = 40-44, F = 0-39; empty if the pupil has no scores"
@@ -36,6 +38,7 @@ entities:
     title: Subject
     fields:
       - { name: name, type: text, required: true }
+      - { name: description, type: text, showOptional: true }
 
   - name: Attendance
     title: Attendance
@@ -53,6 +56,7 @@ entities:
       - { name: subject, type: ref, target: Subject, required: true }
       - { name: assessment, type: text, required: true }
       - { name: score, type: number, required: true, min: 0, max: 100 }
+      - { name: maxScore, type: number }
 
 relations:
   - { from: Attendance.pupil, to: Pupil }
@@ -63,6 +67,11 @@ profile:
   fields:
     - { name: teacherName, label: "Teacher Name" }
     - { name: schoolName, label: "School Name", display: true }
+    - { name: className, label: "Class" }
+    - { name: classArm, label: "Class Arm", showOptional: true, attach: true }
+    - { name: session, label: "Academic Session" }
+    - { name: term, label: "Term", type: select, values: [First, Second, Third], lineSuffix: " Term" }
+  secondLine: [className, classArm, term, session]
 reports:
   - name: classSummary
     title: "Class summary"

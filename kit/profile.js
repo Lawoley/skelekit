@@ -12,11 +12,15 @@
  * and the header line. Values live in localStorage only.
  */
 
+const MAX_LOGO_LENGTH = 150000;
+
 function storage() {
   try { return globalThis.localStorage || null; } catch (_) { return null; }
 }
 
 export function createProfile(schema) {
+  let lastHeaderArgs = null;
+  let logoListenerAdded = false;
   const decl = (schema && schema.profile && Array.isArray(schema.profile.fields))
     ? schema.profile.fields : [];
   const app = (schema && schema.app) || 'app';
@@ -38,6 +42,7 @@ export function createProfile(schema) {
       const v = parsed && typeof parsed[f.name] === 'string' ? parsed[f.name] : '';
       out[f.name] = v;
     }
+    if (parsed && typeof parsed.logo === 'string') out.logo = parsed.logo;
     return out;
   }
 
@@ -47,6 +52,7 @@ export function createProfile(schema) {
       const v = values && values[f.name] != null ? String(values[f.name]).trim() : '';
       clean[f.name] = v;
     }
+    if (values && typeof values.logo === 'string' && values.logo) clean.logo = values.logo;
     try {
       const s = storage();
       if (s) s.setItem(valuesKey, JSON.stringify(clean));
@@ -55,6 +61,59 @@ export function createProfile(schema) {
   }
 
   function displayField() { return decl.find(f => f.display) || null; }
+
+  function getLogo() {
+    const v = load().logo;
+    return (typeof v === 'string' && v.startsWith('data:image/')) ? v : '';
+  }
+
+  function setLogo(dataUrl) {
+    if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return 'That file is not an image.';
+    if (dataUrl.length > MAX_LOGO_LENGTH) return 'That image is too large to keep in this book. Try a smaller one.';
+    const values = load();
+    values.logo = dataUrl;
+    save(values);
+    return '';
+  }
+
+  function clearLogo() {
+    const values = load();
+    delete values.logo;
+    save(values);
+  }
+
+  async function processLogoFile(file) {
+    let original = '';
+    try {
+      original = await new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result));
+        r.onerror = () => reject(r.error);
+        r.readAsDataURL(file);
+      });
+    } catch (_) { return ''; }
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const i = new Image();
+        i.onload = () => resolve(i);
+        i.onerror = () => reject(new Error('image'));
+        i.src = original;
+      });
+      const w = img.naturalWidth || img.width;
+      const h = img.naturalHeight || img.height;
+      if (!w || !h) return original;
+      const scale = Math.min(1, 256 / Math.max(w, h));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(w * scale));
+      canvas.height = Math.max(1, Math.round(h * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return original;
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      let url = canvas.toDataURL('image/png');
+      if (url.length > MAX_LOGO_LENGTH) url = canvas.toDataURL('image/jpeg', 0.85);
+      return (typeof url === 'string' && url.startsWith('data:image/')) ? url : original;
+    } catch (_) { return original; }
+  }
 
   function displayName() {
     const f = displayField();
@@ -97,13 +156,75 @@ export function createProfile(schema) {
     form.noValidate = true;
     const current = load();
     const inputs = {};
+    const logoBlock = el('div', 'sk-logo-block');
+    function renderLogoBlock() {
+      logoBlock.textContent = '';
+      const logo = getLogo();
+      if (logo) {
+        const img = el('img', 'sk-logo-preview');
+        img.src = logo;
+        img.alt = '';
+        const rm = el('button', 'btn btn-danger', 'Remove Logo');
+        rm.type = 'button';
+        rm.addEventListener('click', () => {
+          clearLogo();
+          renderLogoBlock();
+          window.dispatchEvent(new CustomEvent('skelekit:logo'));
+        });
+        logoBlock.append(img, rm);
+      } else {
+        const lab = el('label', 'btn', 'Upload Logo');
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/*';
+        input.className = 'sk-logo-file';
+        input.style.position = 'absolute';
+        input.style.opacity = '0';
+        input.style.width = '1px';
+        input.style.height = '1px';
+        input.addEventListener('change', async () => {
+          const file = input.files && input.files[0];
+          if (!file) return;
+          const url = await processLogoFile(file);
+          const err = setLogo(url);
+          if (err) {
+            let p = logoBlock.querySelector('.sk-logo-error');
+            if (!p) { p = el('p', 'sk-logo-error'); logoBlock.appendChild(p); }
+            p.textContent = err;
+          } else {
+            renderLogoBlock();
+            window.dispatchEvent(new CustomEvent('skelekit:logo'));
+          }
+        });
+        lab.appendChild(input);
+        logoBlock.appendChild(lab);
+      }
+    }
+    renderLogoBlock();
+    form.appendChild(logoBlock);
     for (const f of decl) {
-      if (f.type === 'select') continue;
+      if (f.settings === true) continue;
       const wrap = el('div', 'sk-field');
       wrap.setAttribute('data-field', f.name);
       const label = el('label', null, f.label);
-      const input = document.createElement('input');
-      input.type = 'text';
+      if (f.showOptional === true) label.appendChild(el('span', 'sk-label-suffix', ' (optional)'));
+      let input;
+      if (f.type === 'select') {
+        input = document.createElement('select');
+        const blank = document.createElement('option');
+        blank.value = '';
+        blank.textContent = '— Select ' + f.label + ' —';
+        input.appendChild(blank);
+        for (const v of (Array.isArray(f.values) ? f.values : [])) {
+          const o = document.createElement('option');
+          o.value = String(v);
+          o.textContent = String(v);
+          input.appendChild(o);
+        }
+      } else {
+        input = document.createElement('input');
+        input.type = f.type === 'tel' ? 'tel' : 'text';
+      }
       input.id = `profile-${f.name}`;
       input.name = f.name;
       input.value = current[f.name] || '';
@@ -127,11 +248,32 @@ export function createProfile(schema) {
       e.preventDefault();
       const entered = {};
       for (const name of Object.keys(inputs)) entered[name] = inputs[name].value;
-      const clean = save({ ...load(), ...entered });
+      const values = { ...entered };
+      const existing = load();
+      if (existing.logo) values.logo = existing.logo;
+      const clean = save(values);
       markSeen();
       if (onSaved) onSaved(clean);
     });
     return form;
+  }
+
+  // The ordered second line declared in schema.profile.secondLine.
+  function secondLine() {
+    const order = schema && schema.profile && schema.profile.secondLine;
+    if (!Array.isArray(order)) return '';
+    const values = load();
+    const parts = [];
+    for (const name of order) {
+      const d = decl.find(f => f.name === name);
+      if (!d) continue;
+      const raw = typeof values[name] === 'string' ? values[name].trim() : '';
+      if (raw === '') continue;
+      const text = typeof d.lineSuffix === 'string' ? raw + d.lineSuffix : raw;
+      if (d.attach === true && parts.length > 0) parts[parts.length - 1] += text;
+      else parts.push(text);
+    }
+    return parts.join(' · ');
   }
 
   // The one-time fresh-install setup screen.
@@ -164,6 +306,11 @@ export function createProfile(schema) {
   // Mount the hero header: the profile disc in the top row, and the
   // greeting row (decorative disc, display name, person name).
   function mountHeader({ onProfile = null, onSettings = null } = {}) {
+    lastHeaderArgs = { onProfile, onSettings };
+    if (!logoListenerAdded && typeof window !== 'undefined') {
+      logoListenerAdded = true;
+      window.addEventListener('skelekit:logo', () => { if (lastHeaderArgs) mountHeader(lastHeaderArgs); });
+    }
     const header = document.querySelector('.app-header');
     if (!header) return;
     const top = header.querySelector('.app-hero__top') || header;
@@ -202,7 +349,13 @@ export function createProfile(schema) {
         const identity = el('div', 'sk-disc-menu__identity');
         const mDisc = el('span', 'sk-disc-menu__disc');
         const mInitials = initialsOf(disp || pers);
-        if (mInitials) mDisc.textContent = mInitials;
+        const mLogo = getLogo();
+        if (mLogo) {
+          const im = el('img', 'sk-disc__img');
+          im.src = mLogo;
+          im.alt = '';
+          mDisc.appendChild(im);
+        } else if (mInitials) mDisc.textContent = mInitials;
         else mDisc.innerHTML = PERSON_SVG;
         identity.appendChild(mDisc);
         const text = el('div');
@@ -243,7 +396,17 @@ export function createProfile(schema) {
     if (onProfile) btn._skOnProfile = onProfile;
     if (onSettings) btn._skOnSettings = onSettings;
     const ownerName = person || name;
-    if (ownerName) {
+    const logoUrl = getLogo();
+    if (logoUrl) {
+      btn.textContent = '';
+      const im = el('img', 'sk-disc__img');
+      im.src = logoUrl;
+      im.alt = '';
+      btn.appendChild(im);
+      btn.classList.add('app-header__disc--set');
+      btn.classList.remove('app-header__disc--empty');
+      btn.setAttribute('aria-label', ownerName || 'Profile');
+    } else if (ownerName) {
       btn.textContent = initialsOf(ownerName);
       btn.classList.add('app-header__disc--set');
       btn.classList.remove('app-header__disc--empty');
@@ -286,35 +449,85 @@ export function createProfile(schema) {
     if (person && name) {
       if (!small) {
         small = el('div', 'app-hero__person');
-        names.appendChild(small);
+        names.insertBefore(small, names.querySelector('.app-hero__subline'));
       }
       small.textContent = person;
     } else if (small) {
       small.remove();
     }
 
-    greeting.style.display = (name || person) ? '' : 'none';
+    const second = secondLine();
+    let sub = names.querySelector('.app-hero__subline');
+    if (second) {
+      if (!sub) {
+        sub = el('div', 'app-hero__subline');
+        names.appendChild(sub);
+      }
+      sub.textContent = second;
+    } else if (sub) {
+      sub.remove();
+    }
+
+    greeting.style.display = (name || person || second) ? '' : 'none';
   }
 
   // The designed header unit for the Profile view; null when nothing is set.
   function renderProfileHeader() {
     const person = personName();
     const disp = displayName();
-    if (!person && !disp) return null;
+    const second = secondLine();
+    if (!person && !disp && !second) return null;
     const head = el('div', 'sk-profile-head');
     const disc = el('div', 'sk-profile-disc');
     const initials = initialsOf(person || disp);
-    if (initials) disc.textContent = initials;
+    const hLogo = getLogo();
+    if (hLogo) {
+      const im = el('img', 'sk-disc__img');
+      im.src = hLogo;
+      im.alt = '';
+      disc.appendChild(im);
+    } else if (initials) disc.textContent = initials;
     else disc.innerHTML = PERSON_SVG;
     head.appendChild(disc);
     if (person) head.appendChild(el('div', 'sk-profile-person', person));
     if (disp) head.appendChild(el('div', 'sk-profile-display', disp));
+    if (second) head.appendChild(el('div', 'sk-profile-subline', second));
     return head;
+  }
+
+  // The printed letterhead: display name, person, second line, then any
+  // other declared field that holds a value.
+  function renderLetterhead() {
+    const box = el('div', 'sk-letterhead');
+    const disp = displayName();
+    const person = personName();
+    const second = secondLine();
+    const lhLogo = getLogo();
+    if (lhLogo) {
+      const im = el('img', 'sk-letterhead__logo');
+      im.src = lhLogo;
+      im.alt = '';
+      box.appendChild(im);
+    }
+    if (disp) box.appendChild(el('div', 'sk-letterhead__name', disp));
+    if (person) box.appendChild(el('div', 'sk-letterhead__person', person));
+    if (second) box.appendChild(el('div', 'sk-letterhead__line', second));
+    const skip = new Set(Array.isArray(schema && schema.profile && schema.profile.secondLine)
+      ? schema.profile.secondLine : []);
+    const pf = personFieldDecl();
+    const values = load();
+    for (const f of decl) {
+      if (f.display || (pf && f.name === pf.name) || skip.has(f.name) || f.settings === true) continue;
+      const v = (values[f.name] || '').trim();
+      if (v) box.appendChild(el('div', 'sk-letterhead__line', v));
+    }
+    return box;
   }
 
   return {
     isDeclared, load, save, displayName, seen, markSeen,
     shouldOfferSetup, renderProfileForm, renderSetupView, mountHeader,
-    renderProfileHeader,
+    renderProfileHeader, secondLine, renderLetterhead,
+    getLogo, setLogo, clearLogo, processLogoFile,
   };
 }

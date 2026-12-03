@@ -139,8 +139,8 @@ const snapshot = async () => {
 const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
 const backup = createBackup(db, schema, 'gbesebook');
 
-const a = await db.Customer.add({ fullName: 'Adaeze Obi', phone: '0803 123 4567' });
-const b = await db.Customer.add({ fullName: 'Bola Ahmed', phone: '0906 555 6666' });
+const a = await db.Customer.add({ firstName: 'Adaeze', lastName: 'Obi', phone: '0803 123 4567' });
+const b = await db.Customer.add({ firstName: 'Bola', lastName: 'Ahmed', phone: '0906 555 6666' });
 await db.Entry.add({ customer: a, kind: 'credit', item: 'Rice', amount: 5000, date: '2026-11-01' });
 await db.Entry.add({ customer: a, kind: 'payment', amount: 2000, date: '2026-11-02' });
 await db.Entry.add({ customer: b, kind: 'credit', item: 'Oil', amount: 1500, date: '2026-11-03' });

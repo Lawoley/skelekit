@@ -16,6 +16,12 @@
  */
 
 import { formatMoney as moneyFormatMoney, currencySymbol } from './money.js';
+import { composePersonName } from './person.js';
+
+function hasSplitNames(entityDef) {
+  const names = ((entityDef && entityDef.fields) || []).map(f => (typeof f === 'string' ? f : f.name));
+  return names.includes('firstName') && names.includes('lastName');
+}
 
 // ---------------------------------------------------------------------------
 // Pure formatting helpers (duplicated locally; kit modules stay independent)
@@ -490,9 +496,14 @@ export function createReportEngine(db) {
     for (const rf of refFields) {
       refDisplay[rf.name] = new Map();
       const targetEntity = entityMap[rf.target];
+      const splitTarget = hasSplitNames(targetEntity);
       const labelField = firstTextFieldOf(targetEntity);
       const targetRows = await db[rf.target].list();
       for (const t of targetRows) {
+        if (splitTarget) {
+          refDisplay[rf.name].set(t.id, composePersonName(t) || `#${t.id}`);
+          continue;
+        }
         refDisplay[rf.name].set(t.id, labelField ? (t[labelField.name] || `#${t.id}`) : `#${t.id}`);
       }
     }
@@ -519,6 +530,7 @@ export function createReportEngine(db) {
 
     const el = document.createElement('div');
     el.className = 'report';
+    if (columns.length > 6) el.classList.add('report--wide');
 
     const h2 = document.createElement('h2');
     h2.textContent = report.title || reportName;

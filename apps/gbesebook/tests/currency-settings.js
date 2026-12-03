@@ -95,9 +95,18 @@ report('the ₦ lives in kit/money.js’s currency table', readFileSync(join(rep
 // --- Seed: one customer, ₦70,000 of credit (a single + a stamped order) -----
 const { db } = await import('../generated/db.js');
 const { schema } = await import('../generated/schema.js');
-const custId = await db.Customer.add({ fullName: 'Currency Case', phone: '0803 123 4567' });
+const custId = await db.Customer.add({ firstName: 'Currency', lastName: 'Case', phone: '0803 123 4567' });
 await db.Entry.add({ customer: custId, kind: 'credit', item: 'Rice', quantity: 1, unitPrice: 50000, amount: 50000, date: '2026-12-01' });
 await db.Entry.add({ customer: custId, kind: 'credit', item: 'Beans', quantity: 1, unitPrice: 20000, amount: 20000, date: '2026-12-01', orderId: 'ord-cur1', orderNo: 1 });
+
+
+// Phase 38: a row tap expands in place; the detail page opens from the
+// expansion's Open row.
+async function openRow(row) {
+  click(row.querySelector('div'));
+  await until(() => row.querySelector('.sk-row-open'), 'row expansion');
+  click(row.querySelector('.sk-row-open'));
+}
 
 await import('../app.js');
 await until(() => view.querySelector('.sk-home'), 'home on boot');
@@ -114,7 +123,7 @@ async function goHome() {
 async function openCustomer() {
   click(view.querySelector('.sk-home-pivot[data-view-target="customers"]'));
   await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Currency Case')), 'customer row');
-  click($$('.sk-list-row').find(r => r.textContent.includes('Currency Case')).querySelector('div'));
+  await openRow($$('.sk-list-row').find(r => r.textContent.includes('Currency Case')));
   await until(() => view.querySelector('.detail-figure'), 'customer page');
 }
 async function openSettings() {

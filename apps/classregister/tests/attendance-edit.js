@@ -76,8 +76,8 @@ async function until(fn, what, timeout = 5000) {
 
 const { db } = await import('../generated/db.js');
 
-const funmi = await db.Pupil.add({ fullName: 'Funmi Ade', gender: 'female' });
-const tunde = await db.Pupil.add({ fullName: 'Tunde Bakare', gender: 'male' });
+const funmi = await db.Pupil.add({ firstName: 'Funmi', lastName: 'Ade', gender: 'female' });
+const tunde = await db.Pupil.add({ firstName: 'Tunde', lastName: 'Bakare', gender: 'male' });
 
 await import('../app.js');
 const view = document.getElementById('view');
@@ -117,6 +117,21 @@ async function tab(view) {
 const today = new Date().toISOString().slice(0, 10);
 function rosterRow(name) {
   return [...view.querySelectorAll('.sk-list-row')].find(r => r.textContent.includes(name));
+}
+async function menuAction(row, label) {
+  row.querySelector('.sk-row-actions').click();
+  await until(() => document.querySelector('.sk-row-menu'), 'row menu');
+  const item = [...document.querySelectorAll('.sk-row-menu__row')]
+    .find(b => b.textContent.trim() === label);
+  if (!item) throw new Error('menu item not found: ' + label);
+  item.click();
+}
+async function openPupilPage(name) {
+  const row = [...view.querySelectorAll('.sk-list-row')]
+    .find(r => r.textContent.includes(name));
+  row.querySelector('div').click();
+  await until(() => row.querySelector('.sk-row-open'), 'row expansion');
+  row.querySelector('.sk-row-open').click();
 }
 function btnIn(row, text) {
   return [...row.querySelectorAll('button')].find(b => b.textContent.trim() === text);
@@ -194,15 +209,14 @@ async function openAttendance(date) {
 {
   await tab('pupils');
   await until(() => view.textContent.includes('Tunde Bakare'), 'pupils render for detail');
-  [...view.querySelectorAll('.sk-list-row')]
-    .find(r => r.textContent.includes('Tunde Bakare')).firstElementChild.click();
+  await openPupilPage('Tunde Bakare');
   await until(() => view.textContent.includes('Attendance'), 'pupil page with Attendance section');
   const markRow = () => [...view.querySelectorAll('.sk-list-row')]
     .find(r => r.textContent.includes('2026-01-05'));
   report('(d) The pupil page lists the single mark with its date and status',
     !!markRow() && markRow().textContent.includes('Present'));
 
-  btnIn(markRow(), 'Edit').click();
+  await menuAction(markRow(), 'Edit');
   await until(() => view.querySelector('form [data-field="status"] select'), 'mark edit form opens');
   const form = view.querySelector('form');
   const statusSelect = form.querySelector('[data-field="status"] select');
@@ -230,7 +244,7 @@ async function openAttendance(date) {
   // Delete this mark from inside its edit form
   const row2 = [...view.querySelectorAll('.sk-list-row')]
     .find(x => x.textContent.includes('2026-01-05'));
-  btnIn(row2, 'Edit').click();
+  await menuAction(row2, 'Edit');
   await until(() => view.querySelector('form [data-field="status"] select'), 'mark edit form reopens');
   confirmMessages.length = 0; confirmAnswer = true;
   [...view.querySelectorAll('form button')]
@@ -247,14 +261,13 @@ async function openAttendance(date) {
   const extra = await db.Attendance.add({ pupil: tunde, date: '2026-01-06', status: 'present' });
   await tab('pupils');
   await until(() => view.textContent.includes('Tunde Bakare'), 'pupils render again');
-  [...view.querySelectorAll('.sk-list-row')]
-    .find(r => r.textContent.includes('Tunde Bakare')).firstElementChild.click();
+  await openPupilPage('Tunde Bakare');
   await until(() => [...view.querySelectorAll('.sk-list-row')]
     .some(r => r.textContent.includes('2026-01-06')), 'fresh mark listed');
   const row3 = [...view.querySelectorAll('.sk-list-row')]
     .find(r => r.textContent.includes('2026-01-06'));
   confirmAnswer = true;
-  btnIn(row3, 'Delete').click();
+  await menuAction(row3, 'Delete');
   await until(async () => (await db.Attendance.get(extra)) === null, 'row delete removes the mark');
   report('(d) The row Delete removes the mark too', true);
 }

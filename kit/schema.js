@@ -330,7 +330,7 @@ export function parseSchema(markdownText) {
 
 /** All legal field types. */
 const VALID_TYPES = new Set([
-  'text', 'phone', 'number', 'money', 'date', 'boolean', 'enum', 'ref'
+  'text', 'phone', 'email', 'number', 'money', 'date', 'boolean', 'enum', 'ref'
 ]);
 
 /** Allowed keys on a field object (anything else is a likely typo). */

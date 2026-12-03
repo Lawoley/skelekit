@@ -12,6 +12,14 @@
  */
 
 import { formatMoney as moneyFormatMoney } from './money.js';
+import { registerDirtyCheck } from './nav.js';
+import { composePersonName } from './person.js';
+
+/** True when an entity carries both a firstName and a lastName field */
+function hasSplitNames(entityDef) {
+  const names = (entityDef.fields || []).map(f => f.name);
+  return names.includes('firstName') && names.includes('lastName');
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -135,6 +143,62 @@ function showSummaryErrors(form, messages) {
  * @returns {{ renderForm, renderList, createRefPicker }}
  */
 export function createFormEngine(db) {
+  // Row-action menu (one open at a time).
+  let openMenuState = null;
+
+  function closeActionMenu() {
+    if (!openMenuState) return;
+    const { menu, onDoc, onKey } = openMenuState;
+    menu.remove();
+    document.removeEventListener('pointerdown', onDoc);
+    document.removeEventListener('keydown', onKey);
+    openMenuState = null;
+  }
+
+  function showActionMenu(anchor, actions) {
+    if (openMenuState && openMenuState.anchor === anchor) { closeActionMenu(); return; }
+    closeActionMenu();
+    const menu = document.createElement('div');
+    menu.className = 'sk-row-menu';
+    menu.setAttribute('role', 'menu');
+    for (const action of actions) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sk-row-menu__row' + (action.danger ? ' sk-row-menu__row--danger' : '');
+      b.textContent = action.label;
+      b.addEventListener('click', () => { closeActionMenu(); action.handler(); });
+      menu.appendChild(b);
+    }
+    document.body.appendChild(menu);
+    menu.style.position = 'fixed';
+    const r = anchor.getBoundingClientRect();
+    menu.style.top = (r.bottom + 4) + 'px';
+    menu.style.left = Math.max(8, r.right - 208) + 'px';
+    if (r.bottom + 4 + menu.offsetHeight > window.innerHeight && r.top - 4 - menu.offsetHeight >= 0) {
+      menu.style.top = (r.top - 4 - menu.offsetHeight) + 'px';
+    }
+    const onDoc = (e) => { if (!menu.contains(e.target) && !anchor.contains(e.target)) closeActionMenu(); };
+    const onKey = (e) => { if (e.key === 'Escape') closeActionMenu(); };
+    document.addEventListener('pointerdown', onDoc);
+    document.addEventListener('keydown', onKey);
+    openMenuState = { menu, anchor, onDoc, onKey };
+  }
+
+  function createMenuButton(getActions) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'sk-row-actions';
+    btn.textContent = '⋮';
+    btn.setAttribute('aria-label', 'More actions');
+    btn.setAttribute('aria-haspopup', 'true');
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const actions = (typeof getActions === 'function') ? getActions() : getActions;
+      if (Array.isArray(actions) && actions.length) showActionMenu(btn, actions);
+    });
+    return btn;
+  }
+
 
   // -------------------------------------------------------------------------
   // createRefPicker
@@ -160,6 +224,7 @@ export function createFormEngine(db) {
     const targetEntity = entityMap[target];
     const labelField = targetEntity ? firstTextField(targetEntity) : null;
     const labelFieldName = labelField ? labelField.name : 'id';
+    const targetSplit = targetEntity ? hasSplitNames(targetEntity) : false;
     const phoneField = targetEntity ? (targetEntity.fields || []).find(f => f.type === 'phone') : null;
     const phoneFieldName = phoneField ? phoneField.name : null;
     const storageKey = recentsKey || `${schema.app || 'app'}.pickerRecents.${target}`;
@@ -197,6 +262,7 @@ export function createFormEngine(db) {
     root.appendChild(panel);
 
     function labelOf(row) {
+      if (targetSplit) return composePersonName(row) || `#${row.id}`;
       const v = row[labelFieldName];
       return (v === undefined || v === null || v === '') ? `#${row.id}` : String(v);
     }
@@ -319,7 +385,7 @@ export function createFormEngine(db) {
 
     db[target].list().then(list => {
       rows = [...list].sort((a, b) =>
-        String(a[labelFieldName] ?? '').localeCompare(String(b[labelFieldName] ?? ''), undefined, { sensitivity: 'base' }));
+        labelOf(a).localeCompare(labelOf(b), undefined, { sensitivity: 'base' }));
       loaded = true;
       updateButton();
       if (isOpen) paint();
@@ -479,7 +545,7 @@ export function createFormEngine(db) {
       // --- text / phone / fallback → text input ----------------------------
       else {
         control = document.createElement('input');
-        control.type = type === 'phone' ? 'tel' : 'text';
+        control.type = type === 'phone' ? 'tel' : (type === 'email' ? 'email' : 'text');
         styleControl(control);
         if (initialValues && initialValues[name] !== undefined) control.value = initialValues[name];
       }
@@ -582,6 +648,21 @@ export function createFormEngine(db) {
     }
 
     // ---- submit handler ----------------------------------------------------
+    const rawOf = (control) => (control.type === 'checkbox') ? control.checked : String(control.value ?? '');
+    const snapshotValues = () => {
+      const snap = {};
+      for (const [name, control] of Object.entries(controlMap)) snap[name] = rawOf(control);
+      return snap;
+    };
+    let snapshot = snapshotValues();
+    function formDirty() {
+      for (const [name, control] of Object.entries(controlMap)) {
+        if (rawOf(control) !== snapshot[name]) return true;
+      }
+      return false;
+    }
+    registerDirtyCheck(() => form.isConnected && formDirty());
+
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       clearFieldErrors(form);
@@ -626,6 +707,7 @@ export function createFormEngine(db) {
         } else {
           savedId = await db[entityName].add(values);
         }
+        snapshot = snapshotValues();
         if (onSaved) onSaved(savedId);
       } catch (failures) {
         submitBtn.disabled = false;
@@ -700,7 +782,7 @@ export function createFormEngine(db) {
    *                                            helpers.edit(record) invokes options.onEdit.
    */
   function renderList(schema, entityName, options = {}) {
-    const { onEdit = null, onRemove = null, renderItem = null, filter = null, sort = null, searchFields = null, searchPlaceholder = null, sorts = null, defaultSort = null, groupBy = null, groupRepresentative = null, renderGroup = null } = options;
+    const { onEdit = null, onRemove = null, renderItem = null, filter = null, sort = null, searchFields = null, searchPlaceholder = null, sorts = null, defaultSort = null, groupBy = null, groupRepresentative = null, renderGroup = null, summary = null, rowActions = null, groupActions = null, expandContent = null, onOpen = null } = options;
 
     const entityMap = {};
     for (const e of (schema.entities || [])) entityMap[e.name] = e;
@@ -710,9 +792,18 @@ export function createFormEngine(db) {
     const fields = entity.fields || [];
     const computedDefs = entity.computed || [];
     const titleField = firstTextField(entity);
+    const splitNames = hasSplitNames(entity);
+    function recordTitle(record) {
+      if (splitNames) return composePersonName(record) || ('#' + record.id);
+      return titleField ? (record[titleField.name] || ('#' + record.id)) : ('#' + record.id);
+    }
 
     const container = document.createElement('div');
     container.className = 'sk-list';
+
+    const summaryEl = document.createElement('div');
+    summaryEl.className = 'sk-list-summary';
+    container.appendChild(summaryEl);
 
     let allRecords = [];
     const refMaps = {};
@@ -791,6 +882,12 @@ export function createFormEngine(db) {
         if (String(v).toLowerCase().includes(query)) return true;
         if (qDigits && String(v).replace(/\D/g, '').includes(qDigits)) return true;
       }
+      // Split-name records also match on the composed name, so typing a
+      // full 'First Last' finds the person, not just a single part.
+      if (splitNames) {
+        const composed = composePersonName(record);
+        if (composed && composed.toLowerCase().includes(query)) return true;
+      }
       return false;
     }
 
@@ -827,6 +924,22 @@ export function createFormEngine(db) {
       await paint();
     }
 
+    function updateSummary(enrichedRows) {
+      if (!summary) { summaryEl.style.display = 'none'; return; }
+      const content = summary(enrichedRows, { total: allRecords.length, filtered: enrichedRows.length !== allRecords.length });
+      if (content === null || content === undefined || content === '') {
+        summaryEl.style.display = 'none';
+        summaryEl.textContent = '';
+      } else if (typeof content === 'string') {
+        summaryEl.style.display = '';
+        summaryEl.textContent = content;
+      } else {
+        summaryEl.style.display = '';
+        summaryEl.textContent = '';
+        summaryEl.appendChild(content);
+      }
+    }
+
     async function paint() {
       const token = ++paintToken;
       const visible = allRecords.filter(matchesSearch);
@@ -834,6 +947,7 @@ export function createFormEngine(db) {
       footerHolder.innerHTML = '';
 
       if (visible.length === 0) {
+        updateSummary([]);
         const empty = document.createElement('p');
         empty.className = 'sk-list-empty';
         empty.textContent = allRecords.length === 0
@@ -853,6 +967,7 @@ export function createFormEngine(db) {
         }
       }
       if (token !== paintToken) return;
+      updateSummary(enriched);
 
       let comparator = null;
       if (Array.isArray(sorts) && sorts.length > 0) {
@@ -865,7 +980,7 @@ export function createFormEngine(db) {
       // per-row Delete button and by grouped cards' per-line deletes.
       async function removeRecord(rec) {
         if (onRemove) return onRemove(rec, refresh);
-        const title = titleField ? (rec[titleField.name] || `#${rec.id}`) : `#${rec.id}`;
+        const title = recordTitle(rec);
         if (!confirm(`Delete "${title}"? This cannot be undone.`)) return false;
         try {
           await db[entityName].remove(rec.id);
@@ -877,6 +992,13 @@ export function createFormEngine(db) {
           alert(plain.startsWith('This ') ? plain : `Delete failed: ${plain}`);
           return false;
         }
+      }
+
+      const listHelpers = { refresh, remove: (rec) => removeRecord(rec) };
+
+      let openExpansion = null;
+      function closeExpansion() {
+        if (openExpansion) { openExpansion.expEl.remove(); openExpansion = null; }
       }
 
       function buildRecordRow(record) {
@@ -897,10 +1019,10 @@ export function createFormEngine(db) {
           } else {
             // Default renderer
             // Title from first text field
-            if (titleField) {
+            if (titleField || splitNames) {
               const title = document.createElement('div');
               title.className = 'sk-row-title';
-              title.textContent = record[titleField.name] || `#${record.id}`;
+              title.textContent = recordTitle(record);
               inner.appendChild(title);
             }
 
@@ -908,6 +1030,7 @@ export function createFormEngine(db) {
             const systemKeys = new Set(['id', 'createdAt', 'updatedAt', '_entityName']);
             for (const field of fields) {
               if (titleField && field.name === titleField.name) continue;
+              if (splitNames && (field.name === 'firstName' || field.name === 'lastName')) continue;
               if (field.system) continue;
               const v = record[field.name];
               if (v === undefined || v === null || v === '') continue;
@@ -929,22 +1052,34 @@ export function createFormEngine(db) {
           }
 
           // Tap target for editing
-          row.addEventListener('click', () => {
-            if (onEdit) onEdit(record);
-          });
+          if (expandContent) {
+            row.addEventListener('click', () => {
+              if (openExpansion && openExpansion.rowEl === row) { closeExpansion(); return; }
+              closeExpansion();
+              const expEl = document.createElement('div');
+              expEl.className = 'sk-row-expansion';
+              const content = expandContent(record, listHelpers);
+              if (typeof content === 'string') expEl.textContent = content;
+              else if (content) expEl.appendChild(content);
+              if (onOpen) {
+                const openBtn = document.createElement('button');
+                openBtn.type = 'button';
+                openBtn.className = 'sk-row-open';
+                openBtn.textContent = 'Open';
+                openBtn.addEventListener('click', (e) => { e.stopPropagation(); onOpen(record); });
+                expEl.appendChild(openBtn);
+              }
+              expEl.addEventListener('click', (e) => e.stopPropagation());
+              row.appendChild(expEl);
+              openExpansion = { rowEl: row, expEl };
+            });
+          } else {
+            row.addEventListener('click', () => {
+              if (onEdit) onEdit(record);
+            });
+          }
 
-          // Delete button
-          const deleteBtn = document.createElement('button');
-          deleteBtn.type = 'button';
-          deleteBtn.className = 'sk-row-delete';
-          deleteBtn.textContent = 'Delete';
-
-          deleteBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            removeRecord(record);
-          });
-
-          const chipText = titleField ? initialsOf(record[titleField.name]) : '';
+          const chipText = (titleField || splitNames) ? initialsOf(recordTitle(record)) : '';
           if (chipText) {
             const chip = document.createElement('div');
             chip.className = 'sk-row-chip';
@@ -952,7 +1087,7 @@ export function createFormEngine(db) {
             row.appendChild(chip);
           }
           row.appendChild(inner);
-          row.appendChild(deleteBtn);
+          if (rowActions) row.appendChild(createMenuButton(() => rowActions(record, listHelpers)));
         return row;
       }
 
@@ -972,6 +1107,7 @@ export function createFormEngine(db) {
           inner.appendChild(result);
         }
         row.appendChild(inner);
+        if (groupActions) row.appendChild(createMenuButton(() => groupActions(records, listHelpers)));
         return row;
       }
 
@@ -1057,7 +1193,7 @@ export function createFormEngine(db) {
     return container;
   }
 
-  return { renderForm, renderList, createRefPicker };
+  return { renderForm, renderList, createRefPicker, showActionMenu, createMenuButton };
 }
 
 // ---------------------------------------------------------------------------

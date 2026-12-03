@@ -69,11 +69,20 @@ function type(input, value) {
 
 const { db } = await import('../generated/db.js');
 const today = new Date().toISOString().slice(0, 10);
-const adaeze = await db.Customer.add({ fullName: 'Adaeze Obi', phone: '08031112222' });
+const adaeze = await db.Customer.add({ firstName: 'Adaeze', lastName: 'Obi', phone: '08031112222' });
 await db.Entry.add({ customer: adaeze, kind: 'credit', item: 'Rice', amount: 5000, date: today });
 await db.Entry.add({ customer: adaeze, kind: 'payment', amount: 1000, date: today });
-const bala = await db.Customer.add({ fullName: 'Bala Advance', phone: '08033334444' });
+const bala = await db.Customer.add({ firstName: 'Bala', lastName: 'Advance', phone: '08033334444' });
 await db.Entry.add({ customer: bala, kind: 'payment', amount: 2000, date: '2026-11-01' });
+
+
+// Phase 38: a row tap expands in place; the detail page opens from the
+// expansion's Open row.
+async function openRow(row) {
+  row.querySelector('div').click();
+  await until(() => row.querySelector('.sk-row-open'), 'row expansion');
+  row.querySelector('.sk-row-open').click();
+}
 
 await import('../app.js');
 const view = document.getElementById('view');
@@ -174,7 +183,7 @@ const form = view.querySelector('.sk-profile-form');
 report('the Profile view shows this app’s declared labels',
   [...form.querySelectorAll('label')].some(l => l.textContent.trim() === 'Shop Name'));
 report('the Profile view carries no storage-truth note (Phase 37: it lives in Settings)',
-  !form.textContent.includes('Your book lives on this phone only'));
+  !form.textContent.includes('Your book lives in this browser on this phone only'));
 type(form.querySelector('[data-field="ownerName"] input'), 'Adaeze Obi');
 type(form.querySelector('[data-field="shopName"] input'), "Adaeze's Provisions");
 [...form.querySelectorAll('button')].find(b => b.textContent.trim() === 'Save Profile').click();
@@ -191,8 +200,8 @@ report('the hero greeting identity is now the shop name',
 await tab('customers');
 await until(() => [...view.querySelectorAll('.sk-list-row')]
   .some(r => r.textContent.includes('Adaeze Obi')), 'customers list');
-[...view.querySelectorAll('.sk-list-row')]
-  .find(r => r.textContent.includes('Adaeze Obi')).querySelector('div').click();
+await openRow([...view.querySelectorAll('.sk-list-row')]
+  .find(r => r.textContent.includes('Adaeze Obi')));
 await until(() => [...view.querySelectorAll('button')]
   .some(b => b.textContent.trim() === 'Statement'), 'customer page');
 [...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Statement').click();

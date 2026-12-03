@@ -95,13 +95,30 @@ report('the app source contains no "Paid Now" anywhere', !appSource.includes('Pa
 
 // --- Seed one customer, no entries -------------------------------------------
 const { db } = await import('../generated/db.js');
-const custId = await db.Customer.add({ fullName: 'Separation Case', phone: '0803 999 0000' });
+const custId = await db.Customer.add({ firstName: 'Separation', lastName: 'Case', phone: '0803 999 0000' });
+
+
+// Phase 38: a row tap expands in place; the detail page opens from the
+// expansion's Open row, and row actions live behind the ⋮ menu.
+async function openRow(row) {
+  click(row.querySelector('div'));
+  await until(() => row.querySelector('.sk-row-open'), 'row expansion');
+  click(row.querySelector('.sk-row-open'));
+}
+async function menuAction(row, label) {
+  click(row.querySelector('.sk-row-actions'));
+  await until(() => document.querySelector('.sk-row-menu'), 'row menu');
+  const item = [...document.querySelectorAll('.sk-row-menu__row')]
+    .find(b => b.textContent.trim() === label);
+  if (!item) throw new Error('menu item not found: ' + label);
+  click(item);
+}
 
 await import('../app.js');
 await until(() => view.querySelector('.sk-home'), 'home on boot');
 click(view.querySelector('.sk-home-pivot[data-view-target="customers"]'));
 await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Separation Case')), 'customer row');
-click($$('.sk-list-row').find(r => r.textContent.includes('Separation Case')).querySelector('div'));
+await openRow($$('.sk-list-row').find(r => r.textContent.includes('Separation Case')));
 await until(() => btnByText('Add Entries'), 'customer page');
 
 // --- Create an order: the invoice form is goods only --------------------------
@@ -147,7 +164,7 @@ const ownPayment = payments[0];
 const legacyId = await db.Entry.add({ customer: custId, kind: 'payment', amount: 300, date: credit.date, orderId: credit.orderId, orderNo: credit.orderNo });
 click($$('button').find(b => b.textContent.trim() === '← Back'));
 await until(() => $$('.sk-list-row').length > 0, 'customers list');
-click($$('.sk-list-row').find(r => r.textContent.includes('Separation Case')).querySelector('div'));
+await openRow($$('.sk-list-row').find(r => r.textContent.includes('Separation Case')));
 await until(() => groups().some(g => g.textContent.includes('Order #1')), 'goods card renders');
 const goodsCard = () => groups().find(g => g.textContent.includes('Order #1'));
 report('the order card still displays the legacy Paid line',

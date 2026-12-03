@@ -14,7 +14,11 @@ import { createReportEngine, formatMoney as kitFormatMoney, formatDate as kitFor
 import { createProfile } from '../../kit/profile.js';
 import { createTheme } from '../../kit/theme.js';
 import { createSettings } from '../../kit/settings.js';
+import { createLock, renderLockScreen } from '../../kit/lock.js';
+import { DRIVE_CLIENT_ID } from './config.js';
 import { setCurrency } from '../../kit/money.js';
+import { createNav, registerDirtyCheck, confirmDiscard } from '../../kit/nav.js';
+import { composePersonName, migratePersonNames } from '../../kit/person.js';
 import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.js';
 
 
@@ -47,7 +51,7 @@ import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.j
   } catch (e) { /* never break the app */ }
 })();
 
-const BUILD = 'Build 37 · 2 Dec 2026';
+const BUILD = 'Build 38 · 3 Dec 2026';
 
 const reports = createReportEngine(db);
 const profile = createProfile(schema);
@@ -172,7 +176,7 @@ function showRegenerationShimmer() {
 
 let currentView = 'home';
 
-async function navigate(viewName, params = {}) {
+async function renderView(viewName, params = {}) {
   currentView = viewName;
   clearHeroHeadline();
   clearView();
@@ -183,7 +187,7 @@ async function navigate(viewName, params = {}) {
     case 'settings':    return renderSettingsView();
     case 'setup':       return renderSetupView();
     case 'customers':   return renderCustomersView();
-    case 'customer':    return renderCustomerDetailView(params.customerId);
+    case 'customer':    return renderCustomerDetailView(params.customerId, params);
     case 'entries':     return renderEntriesView(params);
     case 'owing':       return renderOwingView();
     case 'reports':     return renderReportsView(params);
@@ -191,26 +195,39 @@ async function navigate(viewName, params = {}) {
   }
 }
 
+const nav = createNav({ render: (view, params) => renderView(view, params) });
+function navigate(viewName, params = {}) { nav.go(viewName, params); }
+
 // ---------------------------------------------------------------------------
 // Customers view
 // ---------------------------------------------------------------------------
 
-const byFullName = (a, b) => String(a.fullName || '').localeCompare(String(b.fullName || ''), undefined, { sensitivity: 'base' });
+const personName = (r) => composePersonName(r);
+const byPersonName = (a, b) => personName(a).localeCompare(personName(b), undefined, { sensitivity: 'base' });
+const byLastName = (a, b) => String(a.lastName || '').localeCompare(String(b.lastName || ''), undefined, { sensitivity: 'base' })
+  || String(a.firstName || '').localeCompare(String(b.firstName || ''), undefined, { sensitivity: 'base' });
+const plural = (n, one, many) => (n === 1 ? one : many);
 const byDateDesc = (a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.id - a.id);
-const byBalanceDesc = (a, b) => ((Number(b.balance) || 0) - (Number(a.balance) || 0)) || byFullName(a, b);
+const byBalanceDesc = (a, b) => ((Number(b.balance) || 0) - (Number(a.balance) || 0)) || byPersonName(a, b);
 const byRecentDesc = (a, b) => b.id - a.id;
 const byDateAsc = (a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (a.id - b.id);
 const byAmountDesc = (a, b) => ((Number(b.amount) || 0) - (Number(a.amount) || 0)) || byDateDesc(a, b);
 
+function totalsFromEnriched(enrichedCustomers) { let outstanding = 0, owingCount = 0, advanceTotal = 0, advanceCount = 0; for (const e of enrichedCustomers) { const b = Number(e.balance) || 0; if (b > 0) { outstanding += b; owingCount++; } if (b < 0) { advanceTotal += -b; advanceCount++; } } return { outstanding, owingCount, advanceTotal, advanceCount }; }
+
+function reminderMessage(customer, balance) { const first = customer.firstName || composePersonName(customer).split(' ')[0] || ''; return 'Good day ' + first + ', this is a reminder that you have ' + formatMoney(balance) + ' outstanding for goods taken on credit. Thank you.'; }
+
+function whatsAppUrl(customer, balance) { let digits = String(customer.phone || '').replace(/\D/g, ''); if (digits.startsWith('0')) digits = '234' + digits.slice(1); return 'https://wa.me/' + digits + '?text=' + encodeURIComponent(reminderMessage(customer, balance)); }
+
+function emailReminderUrl(customer, balance) { return 'mailto:' + customer.email + '?subject=' + encodeURIComponent('Your balance at ' + (profile.displayName() || 'GbeseBook')) + '&body=' + encodeURIComponent(reminderMessage(customer, balance)); }
+
+async function deleteCustomerWithEntries(customer) { try { const entries = await db.Entry.list({ customer: customer.id }); const name = composePersonName(customer); if (entries.length === 0) { if (!confirm('Delete "' + name + '"? This cannot be undone.')) return false; } else { const n = entries.length; if (!confirm(name + ' has ' + n + ' ' + (n === 1 ? 'entry' : 'entries') + '. Deleting this customer will also delete all ' + n + ' ' + (n === 1 ? 'entry' : 'entries') + '. This cannot be undone.')) return false; for (const entry of entries) await db.Entry.remove(entry.id); } await db.Customer.remove(customer.id); return true; } catch (err) { alert('Delete failed: ' + err); return false; } }
+
 async function renderHomeView() {
   const customers = await db.Customer.list();
-  let outstanding = 0, owingCount = 0, advanceTotal = 0, advanceCount = 0;
-  for (const c of customers) {
-    const e = await db.Customer.withComputed(c);
-    const b = Number(e.balance) || 0;
-    if (b > 0) { outstanding += b; owingCount++; }
-    if (b < 0) { advanceTotal += -b; advanceCount++; }
-  }
+  const enrichedAll = [];
+  for (const c of customers) enrichedAll.push(await db.Customer.withComputed(c));
+  const { outstanding, owingCount, advanceTotal, advanceCount } = totalsFromEnriched(enrichedAll);
   const todays = await db.Entry.list({ date: todayISO() });
   let goodsOut = 0, paidToday = 0;
   for (const e of todays) {
@@ -246,7 +263,7 @@ async function renderHomeView() {
 }
 
 function renderProfileView() {
-  viewEl.appendChild(viewHeader('Profile', () => navigate('home'), '← Home'));
+  viewEl.appendChild(viewHeader('Profile', () => nav.backTo('home'), '← Home'));
   const profileHead = profile.renderProfileHeader();
   if (profileHead) viewEl.appendChild(profileHead);
   viewEl.appendChild(profile.renderProfileForm({
@@ -261,7 +278,7 @@ function renderSetupView() {
 }
 
 async function renderCustomersView() {
-  viewEl.appendChild(viewHeader('Customers', () => navigate('home'), '← Home'));
+  viewEl.appendChild(viewHeader('Customers', () => nav.backTo('home'), '← Home'));
 
   // --- Add customer form (toggle) ---
   let formEl = null;
@@ -280,37 +297,26 @@ async function renderCustomersView() {
   viewEl.appendChild(addBtn);
 
   // --- Customer list with computed balances ---
+  const entryTotals = new Map();
+  for (const e of await db.Entry.list()) { const t = entryTotals.get(e.customer) || { taken: 0, paid: 0, last: '' }; if (e.kind === 'credit') t.taken += Number(e.amount) || 0; if (e.kind === 'payment') t.paid += Number(e.amount) || 0; if (String(e.date || '') > t.last) t.last = String(e.date || ''); entryTotals.set(e.customer, t); }
   const list = listFor('Customer', {
     sorts: [
-      { key: 'name', label: 'Name', compare: byFullName },
+      { key: 'name', label: 'Name', compare: byPersonName },
+      { key: 'lastName', label: 'Last Name', compare: byLastName },
       { key: 'balance', label: 'Biggest Outstanding', compare: byBalanceDesc },
       { key: 'recent', label: 'Recently Added', compare: byRecentDesc },
     ],
     defaultSort: 'name',
-    searchFields: ['fullName', 'phone'],
+    searchFields: ['firstName', 'lastName', 'phone'],
     searchPlaceholder: 'Search customers…',
-    onEdit: (record) => navigate('customer', { customerId: record.id }),
-    onRemove: async (record, refresh) => {
-      try {
-        const entries = await db.Entry.list({ customer: record.id });
-        if (entries.length === 0) {
-          if (!confirm(`Delete "${record.fullName}"? This cannot be undone.`)) return false;
-        } else {
-          const n = entries.length;
-          if (!confirm(`${record.fullName} has ${n} ${n === 1 ? 'entry' : 'entries'}. Deleting this customer will also delete all ${n} ${n === 1 ? 'entry' : 'entries'}. This cannot be undone.`)) return false;
-          for (const entry of entries) { await db.Entry.remove(entry.id); }
-        }
-        await db.Customer.remove(record.id);
-        await refresh();
-        return true;
-      } catch (err) {
-        alert(`Delete failed: ${err}`);
-        return false;
-      }
-    },
+    onRemove: async (record, refresh) => { const ok = await deleteCustomerWithEntries(record); if (ok) await refresh(); return ok; },
+    summary: (rows, { total, filtered }) => { const t = totalsFromEnriched(rows); const count = filtered ? rows.length + ' of ' + total : String(rows.length); return count + ' ' + plural(rows.length, 'customer', 'customers') + ' · ' + formatMoney(t.outstanding) + ' outstanding · ' + formatMoney(t.advanceTotal) + ' advance'; },
+    expandContent: (record) => { const box = document.createElement('div'); if (record.phone) box.appendChild(el('div', null, 'Phone: ' + record.phone)); if (record.email) box.appendChild(el('div', null, 'Email: ' + record.email)); box.appendChild(el('div', null, formatBalance(record.balance ?? 0))); const t = entryTotals.get(record.id); if (t) { box.appendChild(el('div', null, 'Total taken: ' + formatMoney(t.taken))); box.appendChild(el('div', null, 'Total paid: ' + formatMoney(t.paid))); if (t.last) box.appendChild(el('div', null, 'Last activity: ' + kitFormatDate(t.last))); } if (record.notes) box.appendChild(el('div', null, 'Notes: ' + record.notes)); return box; },
+    onOpen: (record) => navigate('customer', { customerId: record.id }),
+    rowActions: (record, helpers) => { const bal = Number(record.balance) || 0; const actions = [ { label: 'Open', handler: () => navigate('customer', { customerId: record.id }) }, { label: 'Add Entries', handler: () => navigate('customer', { customerId: record.id, openForm: 'entries' }) }, { label: 'Record Payment', handler: () => navigate('customer', { customerId: record.id, openForm: 'payment' }) }, { label: 'Statement', handler: () => navigate('customer', { customerId: record.id, openForm: 'statement' }) } ]; if (bal > 0) { actions.push({ label: 'Remind on WhatsApp', handler: () => window.open(whatsAppUrl(record, bal), '_blank') }); if (record.email) actions.push({ label: 'Remind by Email', handler: () => { window.location.href = emailReminderUrl(record, bal); } }); } actions.push({ label: 'Edit Customer', handler: () => navigate('customer', { customerId: record.id, openForm: 'edit' }) }); actions.push({ label: 'Delete Customer', danger: true, handler: async () => { if (await deleteCustomerWithEntries(record)) await helpers.refresh(); } }); return actions; },
     renderItem: (record) => {
       const wrapper = document.createElement('div');
-      const title = el('div', 'sk-row-title', record.fullName);
+      const title = el('div', 'sk-row-title', personName(record));
       const balanceLine = el('div', null, formatBalance(record.balance ?? 0));
       balanceLine.classList.add('money');
       // An advance renders in the payment green, like the page header.
@@ -331,27 +337,28 @@ async function renderCustomersView() {
 // Customer detail view
 // ---------------------------------------------------------------------------
 
-async function renderCustomerDetailView(customerId) {
+async function renderCustomerDetailView(customerId, params = {}) {
   const customer = await db.Customer.get(customerId);
   if (!customer) {
-    viewEl.appendChild(viewHeader('Customer not found', () => navigate('customers')));
+    viewEl.appendChild(viewHeader('Customer not found', () => nav.backTo('customers')));
     return;
   }
   const enriched = await db.Customer.withComputed(customer);
 
   // --- Header: a quiet back link, then the name standing alone ---
   const backBtn = el('button', 'btn-text', '← Back');
-  backBtn.addEventListener('click', () => navigate('customers'));
+  backBtn.addEventListener('click', () => nav.backTo('customers'));
   viewEl.appendChild(backBtn);
   const balN = Number(enriched.balance) || 0;
-  const words = String(customer.fullName || '').trim().split(/\s+/).filter(Boolean);
-  const initials = (words[0] ? words[0][0] : '') + (words[1] ? words[1][0] : '');
+  let initials = ((customer.firstName || '')[0] || '') + ((customer.lastName || '')[0] || '');
+  if (!initials) { const words = personName(customer).trim().split(/\s+/).filter(Boolean); initials = (words[0] ? words[0][0] : '') + (words[1] ? words[1][0] : ''); }
   const head = el('section', 'detail-head');
   const headTop = el('div', 'detail-head-top');
   headTop.appendChild(el('div', 'detail-disc', initials.toUpperCase()));
   const nameWrap = el('div');
-  nameWrap.appendChild(el('h1', 'detail-name', customer.fullName));
+  nameWrap.appendChild(el('h1', 'detail-name', personName(customer)));
   if (customer.phone) nameWrap.appendChild(el('p', 'detail-meta', customer.phone));
+  if (customer.email) nameWrap.appendChild(el('p', 'detail-meta', customer.email));
   headTop.appendChild(nameWrap);
   head.appendChild(headTop);
   if (enriched.lastActivity) {
@@ -361,6 +368,7 @@ async function renderCustomerDetailView(customerId) {
   const figClass = 'detail-figure' + (balN > 0 ? ' detail-figure--owed' : balN < 0 ? ' detail-figure--advance' : '');
   const fig = el('div', figClass); fillMoney(fig, formatBalance(enriched.balance)); head.appendChild(fig);
   viewEl.appendChild(head);
+  if (customer.notes) { const notes = el('section', 'sk-detail-notes'); notes.appendChild(el('div', 'sk-detail-notes__label', 'Notes')); notes.appendChild(el('div', null, customer.notes)); viewEl.appendChild(notes); }
 
   // --- Actions: one primary, one even row, one quiet management row ---
   const addEntriesBtn = el('button', 'btn btn-primary', 'Add Entries');
@@ -370,15 +378,12 @@ async function renderCustomerDetailView(customerId) {
   const statementBtn = el('button', 'btn', 'Statement');
   actionsRow.append(addEntriesBtn, recordPaymentBtn, statementBtn);
   if (balN > 0) {
-    let digits = String(customer.phone || '').replace(/\D/g, '');
-    if (digits.startsWith('0')) digits = '234' + digits.slice(1);
-    const firstName = String(customer.fullName || '').trim().split(/\s+/)[0] || '';
-    const message = `Good day ${firstName}, this is a reminder that you have ${formatMoney(enriched.balance)} outstanding for goods taken on credit. Thank you.`;
     const remind = el('a', 'btn sk-whatsapp-remind', 'Remind on WhatsApp');
     remind.target = '_blank';
     remind.rel = 'noopener';
-    remind.href = `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+    remind.href = whatsAppUrl(customer, balN);
     actionsRow.appendChild(remind);
+    if (customer.email) { const mail = el('a', 'btn', 'Remind by Email'); mail.href = emailReminderUrl(customer, balN); actionsRow.appendChild(mail); }
   }
   viewEl.appendChild(actionsRow);
 
@@ -399,7 +404,7 @@ async function renderCustomerDetailView(customerId) {
     printBtn.style.margin = '0 0 16px 0';
     printBtn.addEventListener('click', () => window.print());
     viewEl.appendChild(printBtn);
-    const doc = await renderStatementDocument(customerId, customer.fullName);
+    const doc = await renderStatementDocument(customerId, personName(customer));
     viewEl.appendChild(doc);
   });
 
@@ -426,7 +431,7 @@ async function renderCustomerDetailView(customerId) {
     if (paymentForm) { paymentForm.remove(); paymentForm = null; }
     batchForm = makeBatchEntryForm({
       customerId,
-      customerName: customer.fullName,
+      customerName: personName(customer),
       onCancel: () => { if (batchForm) { batchForm.remove(); batchForm = null; } },
     });
     formAnchor.after(batchForm);
@@ -440,7 +445,7 @@ async function renderCustomerDetailView(customerId) {
     if (editForm) { editForm.remove(); editForm = null; }
     paymentForm = makePaymentForm({
       customerId,
-      customerName: customer.fullName,
+      customerName: personName(customer),
       onCancel: () => { if (paymentForm) { paymentForm.remove(); paymentForm = null; } },
       onSaved: () => navigate('customer', { customerId }),
     });
@@ -450,23 +455,49 @@ async function renderCustomerDetailView(customerId) {
 
   // --- Delete customer ---
   deleteCustomerBtn.addEventListener('click', async () => {
-    try {
-      const entries = await db.Entry.list({ customer: customerId });
-      if (entries.length === 0) {
-        if (!confirm(`Delete "${customer.fullName}"? This cannot be undone.`)) return;
-      } else {
-        const n = entries.length;
-        if (!confirm(`${customer.fullName} has ${n} ${n === 1 ? 'entry' : 'entries'}. Deleting this customer will also delete all ${n} ${n === 1 ? 'entry' : 'entries'}. This cannot be undone.`)) return;
-        for (const entry of entries) { await db.Entry.remove(entry.id); }
-      }
-      await db.Customer.remove(customerId);
-      navigate('customers');
-    } catch (err) {
-      alert(`Delete failed: ${err}`);
-    }
+    if (await deleteCustomerWithEntries(customer)) navigate('customers');
   });
 
+  if (params.openForm === 'entries') addEntriesBtn.click();
+  else if (params.openForm === 'payment') recordPaymentBtn.click();
+  else if (params.openForm === 'statement') statementBtn.click();
+  else if (params.openForm === 'edit') editCustomerBtn.click();
+
   // --- Their entries, filtered by customer ---
+  const editEntry = async (record) => {
+    const records = record.orderId
+      ? (await db.Entry.list({ customer: record.customer }))
+          .filter(e => e.orderId === record.orderId)
+      : [record];
+    const title = record.orderNo != null ? `Edit Order #${record.orderNo}` : 'Edit Entry';
+    const BACK = () => navigate('customer', { customerId });
+    const SAVED = () => navigate('entries', { customerId });
+    const closeOverlay = async () => { if (await confirmDiscard()) { nav.setOverlayCloser(null); BACK(); } };
+    const wrapCb = (fn) => () => { nav.setOverlayCloser(null); fn(); };
+    if (record.kind === 'payment') {
+      clearView();
+      viewEl.appendChild(viewHeader('Edit Payment', closeOverlay));
+      viewEl.appendChild(makePaymentForm({
+        editPayment: record,
+        customerName: personName(customer),
+        onCancel: wrapCb(BACK),
+        onSaved: wrapCb(SAVED),
+        onDeleted: wrapCb(SAVED),
+      }));
+      nav.setOverlayCloser(closeOverlay);
+      return;
+    }
+    clearView();
+    viewEl.appendChild(viewHeader(title, closeOverlay));
+    viewEl.appendChild(makeBatchEntryForm({
+      customerId: record.customer,
+      editOrder: records,
+      onCancel: wrapCb(BACK),
+      onSaved: wrapCb(SAVED),
+      onDeleted: wrapCb(SAVED),
+    }));
+    nav.setOverlayCloser(closeOverlay);
+  };
   const entryList = listFor('Entry', {
     sorts: [
       { key: 'newest', label: 'Newest', compare: byDateDesc },
@@ -475,36 +506,11 @@ async function renderCustomerDetailView(customerId) {
     ],
     defaultSort: 'newest',
     filter: { customer: customerId },
-    onEdit: async (record) => {
-      const records = record.orderId
-        ? (await db.Entry.list({ customer: record.customer }))
-            .filter(e => e.orderId === record.orderId)
-        : [record];
-      const title = record.orderNo != null ? `Edit Order #${record.orderNo}` : 'Edit Entry';
-      const BACK = () => navigate('customer', { customerId });
-      const SAVED = () => navigate('entries', { customerId });
-      if (record.kind === 'payment') {
-        clearView();
-        viewEl.appendChild(viewHeader('Edit Payment', BACK));
-        viewEl.appendChild(makePaymentForm({
-          editPayment: record,
-          customerName: customer.fullName,
-          onCancel: BACK,
-          onSaved: SAVED,
-          onDeleted: SAVED,
-        }));
-        return;
-      }
-      clearView();
-      viewEl.appendChild(viewHeader(title, BACK));
-      viewEl.appendChild(makeBatchEntryForm({
-        customerId: record.customer,
-        editOrder: records,
-        onCancel: BACK,
-        onSaved: SAVED,
-        onDeleted: SAVED,
-      }));
-    },
+    summary: entriesSummary,
+    groupActions: (records, helpers) => { const credits = records.filter(r => r.kind === 'credit'); const payments = records.filter(r => r.kind === 'payment'); if (credits.length) return [ { label: 'Edit Order', handler: () => editEntry(records[0]) }, { label: 'Delete Order', danger: true, handler: async () => { if (await deleteOrderRecords(credits, payments)) await helpers.refresh(); } } ]; if (payments.length) return [ { label: 'Edit Payment', handler: () => editEntry(payments[0]) }, { label: 'Delete Payment', danger: true, handler: async () => { if (await deletePaymentRecord(payments[0])) await helpers.refresh(); } } ]; return []; },
+    rowActions: (record, helpers) => record.kind === 'payment' ? [ { label: 'Edit Payment', handler: () => editEntry(record) }, { label: 'Delete Payment', danger: true, handler: async () => { if (await deletePaymentRecord(record)) await helpers.refresh(); } } ] : [ { label: 'Edit Entry', handler: () => editEntry(record) }, { label: record.orderId ? 'Delete Order' : 'Delete Entry', danger: true, handler: async () => { if (await deleteOrderRecords([record], [])) await helpers.refresh(); } } ],
+    expandContent: (record) => { const box = document.createElement('div'); if (record.kind === 'payment') { box.appendChild(el('div', null, 'Payment · ' + record.date)); } else { box.appendChild(el('div', null, entryItemText(record, 'goods'))); box.appendChild(el('div', null, 'Date: ' + record.date)); } box.appendChild(el('div', null, 'Amount: ' + formatMoney(record.amount))); return box; },
+    onEdit: editEntry,
     groupBy: entryGroupBy,
     groupRepresentative: entryGroupRepresentative,
     renderGroup: (records, helpers) => entryGroupContent(records, helpers),
@@ -605,12 +611,21 @@ async function renderStatementDocument(customerId, customerName) {
   // Letterhead
   const head = el('div', 'statement-head');
   head.appendChild(el('div', 'statement-head__business', profile.displayName() || 'GbeseBook'));
+  const prof = profile.load();
+  if (prof.shopAddress) head.appendChild(el('div', 'statement-head__meta', prof.shopAddress));
+  if (prof.businessPhone) head.appendChild(el('div', 'statement-head__meta', prof.businessPhone));
   head.appendChild(el('div', 'statement-head__title', 'Customer Statement'));
   head.appendChild(el('div', 'statement-head__meta', `${customerName} · ${todayISO()}`));
 
   const wrap = el('div');
+  wrap.className = 'statement-wrap';
   wrap.appendChild(head);
   wrap.appendChild(reportEl);
+  const lh = profile.renderLetterhead();
+  lh.classList.add('sk-letterhead--printonly');
+  wrap.insertBefore(lh, wrap.firstChild);
+  const pt = el('div', 'sk-print-title', customerName + ' — Customer Statement · ' + todayISO());
+  wrap.insertBefore(pt, lh.nextSibling);
   return wrap;
 }
 
@@ -619,7 +634,7 @@ async function renderStatementDocument(customerId, customerName) {
 // ---------------------------------------------------------------------------
 
 async function renderEntriesView(params = {}) {
-  viewEl.appendChild(viewHeader('Entries', () => navigate('home'), '← Home'));
+  viewEl.appendChild(viewHeader('Entries', () => nav.backTo('home'), '← Home'));
 
   // --- Customer filter select ---
   const selectRow = el('div');
@@ -638,8 +653,8 @@ async function renderEntriesView(params = {}) {
   });
   picker.style.cssText = 'flex:1;min-width:180px;';
 
-  const customers = [...(await db.Customer.list())].sort(byFullName);
-  const customerNameById = new Map(customers.map((c) => [c.id, c.fullName]));
+  const customers = [...(await db.Customer.list())].sort(byPersonName);
+  const customerNameById = new Map(customers.map((c) => [c.id, personName(c)]));
   if (params.customerId) picker.value = String(params.customerId);
 
   selectRow.appendChild(label);
@@ -656,7 +671,42 @@ async function renderEntriesView(params = {}) {
 
   function renderList() {
     listHolder.innerHTML = '';
+    const editEntry = async (record) => {
+      const records = record.orderId
+        ? (await db.Entry.list({ customer: record.customer }))
+            .filter(e => e.orderId === record.orderId)
+        : [record];
+      const title = record.orderNo != null ? `Edit Order #${record.orderNo}` : 'Edit Entry';
+      const BACK = () => navigate('entries', { customerId: params.customerId });
+      const SAVED = BACK;
+      const closeOverlay = async () => { if (await confirmDiscard()) { nav.setOverlayCloser(null); BACK(); } };
+      const wrapCb = (fn) => () => { nav.setOverlayCloser(null); fn(); };
+      if (record.kind === 'payment') {
+        clearView();
+        viewEl.appendChild(viewHeader('Edit Payment', closeOverlay));
+        viewEl.appendChild(makePaymentForm({
+          editPayment: record,
+          customerName: customerNameById.get(record.customer),
+          onCancel: wrapCb(BACK),
+          onSaved: wrapCb(SAVED),
+          onDeleted: wrapCb(SAVED),
+        }));
+        nav.setOverlayCloser(closeOverlay);
+        return;
+      }
+      clearView();
+      viewEl.appendChild(viewHeader(title, closeOverlay));
+      viewEl.appendChild(makeBatchEntryForm({
+        customerId: record.customer,
+        editOrder: records,
+        onCancel: wrapCb(BACK),
+        onSaved: wrapCb(SAVED),
+        onDeleted: wrapCb(SAVED),
+      }));
+      nav.setOverlayCloser(closeOverlay);
+    };
     listHolder.appendChild(listFor('Entry', {
+      summary: entriesSummary,
       sorts: [
       { key: 'newest', label: 'Newest', compare: byDateDesc },
       { key: 'oldest', label: 'Oldest', compare: byDateAsc },
@@ -664,36 +714,10 @@ async function renderEntriesView(params = {}) {
     ],
     defaultSort: 'newest',
       filter: currentFilter(),
-      onEdit: async (record) => {
-        const records = record.orderId
-          ? (await db.Entry.list({ customer: record.customer }))
-              .filter(e => e.orderId === record.orderId)
-          : [record];
-        const title = record.orderNo != null ? `Edit Order #${record.orderNo}` : 'Edit Entry';
-        const BACK = () => navigate('entries', { customerId: params.customerId });
-        const SAVED = BACK;
-        if (record.kind === 'payment') {
-          clearView();
-          viewEl.appendChild(viewHeader('Edit Payment', BACK));
-          viewEl.appendChild(makePaymentForm({
-            editPayment: record,
-            customerName: customerNameById.get(record.customer),
-            onCancel: BACK,
-            onSaved: SAVED,
-            onDeleted: SAVED,
-          }));
-          return;
-        }
-        clearView();
-        viewEl.appendChild(viewHeader(title, BACK));
-        viewEl.appendChild(makeBatchEntryForm({
-          customerId: record.customer,
-          editOrder: records,
-          onCancel: BACK,
-          onSaved: SAVED,
-          onDeleted: SAVED,
-        }));
-      },
+    groupActions: (records, helpers) => { const credits = records.filter(r => r.kind === 'credit'); const payments = records.filter(r => r.kind === 'payment'); if (credits.length) return [ { label: 'Edit Order', handler: () => editEntry(records[0]) }, { label: 'Delete Order', danger: true, handler: async () => { if (await deleteOrderRecords(credits, payments)) await helpers.refresh(); } } ]; if (payments.length) return [ { label: 'Edit Payment', handler: () => editEntry(payments[0]) }, { label: 'Delete Payment', danger: true, handler: async () => { if (await deletePaymentRecord(payments[0])) await helpers.refresh(); } } ]; return []; },
+    rowActions: (record, helpers) => record.kind === 'payment' ? [ { label: 'Edit Payment', handler: () => editEntry(record) }, { label: 'Delete Payment', danger: true, handler: async () => { if (await deletePaymentRecord(record)) await helpers.refresh(); } } ] : [ { label: 'Edit Entry', handler: () => editEntry(record) }, { label: record.orderId ? 'Delete Order' : 'Delete Entry', danger: true, handler: async () => { if (await deleteOrderRecords([record], [])) await helpers.refresh(); } } ],
+    expandContent: (record) => { const box = document.createElement('div'); if (customerNameById.get(record.customer)) box.appendChild(el('div', null, 'Customer: ' + customerNameById.get(record.customer))); if (record.kind === 'payment') { box.appendChild(el('div', null, 'Payment · ' + record.date)); } else { box.appendChild(el('div', null, entryItemText(record, 'goods'))); box.appendChild(el('div', null, 'Date: ' + record.date)); } box.appendChild(el('div', null, 'Amount: ' + formatMoney(record.amount))); return box; },
+      onEdit: editEntry,
       groupBy: entryGroupBy,
       groupRepresentative: entryGroupRepresentative,
       renderGroup: (records, helpers) => entryGroupContent(records, helpers, customerNameById.get(records[0].customer)),
@@ -776,8 +800,6 @@ function entryContent(record, customerName) {
     wrapper.appendChild(el('div', 'sk-entry-detail', entryItemText(record, 'goods')));
   }
   wrapper.appendChild(el('div', 'money', formatMoney(record.amount)));
-  const editHint = el('span', 'sk-row-edit', 'Edit');
-  wrapper.appendChild(editHint);
   return wrapper;
 }
 
@@ -868,6 +890,11 @@ function entryGroupRepresentative(records, comparator) {
   return { ...rep, amount: goods };
 }
 
+async function deletePaymentRecord(payment) { if (!confirm('Delete this payment of ' + formatMoney(payment.amount) + '? This cannot be undone.')) return false; try { await db.Entry.remove(payment.id); } catch (err) { alert('Delete failed: ' + err); return false; } return true; }
+async function deleteOrderRecords(credits, payments) { const n = credits.length; const entriesWord = n === 1 ? 'entry' : 'entries'; const stampedRec = credits.find(r => r.orderId) || payments.find(r => r.orderId); let msg; if (payments.length) { const totalPayments = payments.reduce((sum, r) => sum + (Number(r.amount) || 0), 0); const numPart = stampedRec ? ' #' + stampedRec.orderNo : ''; msg = 'Delete Order' + numPart + ' (' + n + ' ' + entriesWord + ')? Its payment of ' + formatMoney(totalPayments) + ' is not deleted — delete it from the payment itself. This cannot be undone.'; } else if (stampedRec || n > 1) { msg = 'Delete Order #' + (stampedRec ? stampedRec.orderNo : '') + ' (' + n + ' ' + entriesWord + ')? This cannot be undone.'; } else { msg = 'Delete this entry? This cannot be undone.'; } if (!confirm(msg)) return false; try { for (const r of credits) await db.Entry.remove(r.id); } catch (err) { alert('Delete failed: ' + err); return false; } return true; }
+
+function entriesSummary(rows, { total, filtered }) { let credit = 0, payments = 0; for (const r of rows) { if (r.kind === 'credit') credit += Number(r.amount) || 0; else if (r.kind === 'payment') payments += Number(r.amount) || 0; } const count = filtered ? rows.length + ' of ' + total : String(rows.length); return count + ' ' + plural(rows.length, 'entry', 'entries') + ' · ' + formatMoney(credit) + ' credit · ' + formatMoney(payments) + ' payments'; }
+
 function makePaymentForm({ customerId = null, customerName = null, onCancel, onSaved = null, editPayment = null, onDeleted = null }) {
   const editing = editPayment != null;
   if (editing) customerId = editPayment.customer;
@@ -945,6 +972,10 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
     errorBox.style.display = problems.length ? '' : 'none';
   }
 
+  const snapPay = () => [amountInput.value, dateInput.value, customerPicker ? String(customerPicker.value || '') : String(customerId || '')].join('|');
+  let cleanPay = snapPay();
+  registerDirtyCheck(() => wrap.isConnected && snapPay() !== cleanPay);
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     showErrors([]);
@@ -967,6 +998,7 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
       showErrors([String(err && err.message ? err.message : err)]);
       return;
     }
+    cleanPay = snapPay();
     if (onSaved) onSaved(targetCustomerId);
     else navigate('customer', { customerId: targetCustomerId });
   });
@@ -975,13 +1007,7 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
     const deletePayBtn = el('button', 'btn-text btn-text-danger', 'Delete payment');
     deletePayBtn.type = 'button';
     deletePayBtn.addEventListener('click', async () => {
-      if (!confirm(`Delete this payment of ${formatMoney(editPayment.amount)}? This cannot be undone.`)) return;
-      try {
-        await db.Entry.remove(editPayment.id);
-      } catch (err) {
-        alert(`Delete failed: ${err}`);
-        return;
-      }
+      if (!(await deletePaymentRecord(editPayment))) return;
       if (onDeleted) onDeleted(customerId);
       else if (onSaved) onSaved(customerId);
       else navigate('customer', { customerId });
@@ -1199,6 +1225,9 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     goodsEl.textContent = formatMoney(goods);
   }
   updateSummary();
+  const snapBatch = () => [dateInput.value, customerPicker ? String(customerPicker.value || '') : String(orderCustomerId || customerId || ''), ...rows.map(r => [r.itemInput.value, r.qtyInput.value, r.priceInput.value].join('~'))].join('|');
+  let cleanBatch = snapBatch();
+  registerDirtyCheck(() => wrap.isConnected && snapBatch() !== cleanBatch);
 
   /** All problem messages for one row (empty array when it passes). */
   function rowProblemsFor(row, n) {
@@ -1241,6 +1270,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
         showErrors([String(err && err.message ? err.message : err)]);
         return;
       }
+      cleanBatch = snapBatch();
       if (onSaved) onSaved(orderCustomerId);
       else navigate('customer', { customerId: orderCustomerId });
       return;
@@ -1289,6 +1319,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       showErrors([String(err && err.message ? err.message : err)]);
       return;
     }
+    cleanBatch = snapBatch();
     if (onSaved) onSaved(targetCustomerId);
     else navigate('customer', { customerId: targetCustomerId });
   });
@@ -1299,25 +1330,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     const deleteBtn = el('button', 'btn-text btn-text-danger', label);
     deleteBtn.type = 'button';
     deleteBtn.addEventListener('click', async () => {
-      const n = originalCredits.length;
-      const entriesWord = n === 1 ? 'entry' : 'entries';
-      let msg;
-      if (originalPayments.length) {
-        const totalPayments = originalPayments.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
-        const numPart = stampedRec ? ` #${stampedRec.orderNo}` : '';
-        msg = `Delete Order${numPart} (${n} ${entriesWord})? Its payment of ${formatMoney(totalPayments)} is not deleted — delete it from the payment itself. This cannot be undone.`;
-      } else if (stampedRec || n > 1) {
-        msg = `Delete Order #${stampedRec ? stampedRec.orderNo : ''} (${n} ${entriesWord})? This cannot be undone.`;
-      } else {
-        msg = 'Delete this entry? This cannot be undone.';
-      }
-      if (!confirm(msg)) return;
-      try {
-        for (const r of originalCredits) await db.Entry.remove(r.id);
-      } catch (err) {
-        alert(`Delete failed: ${err}`);
-        return;
-      }
+      if (!(await deleteOrderRecords(originalCredits, originalPayments))) return;
       if (onDeleted) onDeleted(orderCustomerId);
       else if (onSaved) onSaved(orderCustomerId);
       else navigate('customer', { customerId: orderCustomerId });
@@ -1348,7 +1361,7 @@ function ageingBadge(daysOwing) {
 
 
 async function renderOwingView() {
-  viewEl.appendChild(viewHeader('Who Owes Me', () => navigate('home'), '← Home'));
+  viewEl.appendChild(viewHeader('Who Owes Me', () => nav.backTo('home'), '← Home'));
 
   // --- Skeleton shimmer while data loads ---
   for (let i = 0; i < 2; i++) {
@@ -1414,7 +1427,7 @@ async function renderOwingView() {
   let owingShown = 50;
   function orderOwing(rows) {
     if (owingSort === 'biggest') return [...rows].sort((a, b) => ((Number(b.balance) || 0) - (Number(a.balance) || 0)) || ((b.daysOwing ?? 0) - (a.daysOwing ?? 0)));
-    if (owingSort === 'name') return [...rows].sort(byFullName);
+    if (owingSort === 'name') return [...rows].sort(byPersonName);
     return rows; // 'oldest' = engine order untouched
   }
 
@@ -1489,7 +1502,7 @@ async function renderOwingView() {
     advanceHolder.style.display = '';
     // The total is the sum over every advance, not just the search's matches.
     advanceTotal.textContent = `Total in advance: ${formatMoney(aheadRows.reduce((s, r) => s - (Number(r.balance) || 0), 0))}`;
-    const list = owingQuery ? aheadRows.filter(r => String(r.fullName || '').toLowerCase().includes(owingQuery)) : [...aheadRows];
+    const list = owingQuery ? aheadRows.filter(r => personName(r).toLowerCase().includes(owingQuery)) : [...aheadRows];
     list.sort((a, b) => (Number(a.balance) || 0) - (Number(b.balance) || 0));
     advanceHolder.innerHTML = '';
     if (list.length === 0) {
@@ -1499,7 +1512,7 @@ async function renderOwingView() {
     for (const row of list) {
       const card = el('div', 'balance-card balance-card--advance sk-advance-card');
       card.style.cursor = 'pointer';
-      card.appendChild(el('div', 'balance-card__name', row.fullName));
+      card.appendChild(el('div', 'balance-card__name', personName(row)));
       const amt = el('div', 'balance-card__amount'); fillMoney(amt, formatMoney(-row.balance)); card.appendChild(amt);
       card.appendChild(el('div', 'balance-card__sub', row.aheadSince ? `Advance since ${row.aheadSince}` : ''));
       card.addEventListener('click', () => navigate('customer', { customerId: row.id }));
@@ -1524,7 +1537,7 @@ async function renderOwingView() {
       // Name row with ageing badge
       const nameRow = el('div');
       nameRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;';
-      nameRow.appendChild(el('div', 'balance-card__name', row.fullName));
+      nameRow.appendChild(el('div', 'balance-card__name', personName(row)));
       nameRow.appendChild(ageingBadge(row.daysOwing));
       card.appendChild(nameRow);
 
@@ -1561,7 +1574,7 @@ async function renderOwingView() {
     wrap.style.display = hasOwing ? '' : 'none';
     owingTotal.textContent = `Total owed: ${formatMoney(allRows.reduce((s, r) => s + (Number(r.balance) || 0), 0))}`;
     if (hasOwing) {
-      const filtered = owingQuery ? allRows.filter(r => String(r.fullName || '').toLowerCase().includes(owingQuery)) : allRows;
+      const filtered = owingQuery ? allRows.filter(r => personName(r).toLowerCase().includes(owingQuery)) : allRows;
       paintCards(orderOwing(filtered));
     } else {
       cardsHolder.innerHTML = '';
@@ -1583,7 +1596,12 @@ async function renderOwingView() {
 // ---------------------------------------------------------------------------
 
 async function renderReportsView() {
-  viewEl.appendChild(viewHeader('Reports', () => navigate('home'), '← Home'));
+  const reportsHeader = viewHeader('Reports', () => nav.backTo('home'), '← Home');
+  reportsHeader.classList.add('sk-no-print');
+  viewEl.appendChild(reportsHeader);
+  const lh = profile.renderLetterhead();
+  lh.classList.add('sk-letterhead--printonly');
+  viewEl.appendChild(lh);
 
   const printBtn = el('button', 'btn', 'Print');
   printBtn.style.margin = '0 0 16px 0';
@@ -1595,6 +1613,7 @@ async function renderReportsView() {
   // --- Customer statement picker (search on top of a full alphabetical list) ---
   const pickerRow = el('div');
   pickerRow.style.cssText = 'display:flex;flex-direction:column;gap:10px;margin-bottom:16px;';
+  pickerRow.classList.add('sk-no-print');
 
   const pickerLabel = el('span', 'sk-picker-title', 'Customer statement:');
 
@@ -1605,7 +1624,11 @@ async function renderReportsView() {
 
   const chooser = el('div', 'sk-report-chooser sk-chooser');
 
-  const customers = [...(await db.Customer.list())].sort(byFullName);
+  const customers = [...(await db.Customer.list())].sort(byPersonName);
+  const allEntries = await db.Entry.list();
+  const lastByCustomer = new Map();
+  for (const e of allEntries) { const cur = lastByCustomer.get(e.customer); if (!cur || String(e.date || '') > cur.date || (String(e.date || '') === cur.date && e.id > cur.id)) lastByCustomer.set(e.customer, { date: String(e.date || ''), id: e.id }); }
+  const eligible = customers.filter(c => lastByCustomer.has(c.id)).sort((a, b) => { const la = lastByCustomer.get(a.id), lb = lastByCustomer.get(b.id); if (la.date !== lb.date) return la.date < lb.date ? 1 : -1; if (la.id !== lb.id) return lb.id - la.id; return byPersonName(a, b); });
   pickerRow.append(pickerLabel, searchInput, chooser);
 
   const holder = el('div');
@@ -1621,30 +1644,16 @@ async function renderReportsView() {
     const d = el('div', cls + ' sk-chooser-note', text);
     return d;
   };
-  const RECENTS_KEY = 'gbesebook.statementRecents';
-  const readRecents = () => {
-    try {
-      const v = JSON.parse(localStorage.getItem(RECENTS_KEY) || '[]');
-      return Array.isArray(v) ? v : [];
-    } catch (e) { return []; }
-  };
-  const recordRecent = (id) => {
-    try {
-      const next = [id, ...readRecents().filter(x => x !== id)].slice(0, 5);
-      localStorage.setItem(RECENTS_KEY, JSON.stringify(next));
-    } catch (e) { /* storage failure must not break the view */ }
-  };
   const customerButton = (c, cls) => {
     const btn = el('button', cls + ' sk-chooser-row');
     btn.type = 'button';
-    btn.textContent = c.fullName;
+    btn.textContent = personName(c);
     btn.addEventListener('click', async () => {
-      recordRecent(c.id);
       choices.forEach(b => { b.style.background = ''; });
       btn.style.background = '#EAF4EE';
       holder.innerHTML = '';
       holder.appendChild(printBtn);
-      holder.appendChild(await renderStatementDocument(c.id, c.fullName));
+      holder.appendChild(await renderStatementDocument(c.id, personName(c)));
     });
     choices.push(btn);
     return btn;
@@ -1657,29 +1666,10 @@ async function renderReportsView() {
       chooser.appendChild(el('div', 'sk-list-empty', 'No customers yet.'));
       return;
     }
-    if (q === '') {
-      const recents = readRecents()
-        .map(id => customers.find(c => c.id === id))
-        .filter(Boolean)
-        .slice(0, 5);
-      if (recents.length > 0) {
-        const label = el('div', 'sk-report-recents-label sk-chooser-note', 'Recent');
-        chooser.appendChild(label);
-        for (const c of recents) chooser.appendChild(customerButton(c, 'sk-report-recent'));
-        return;
-      }
-      chooser.appendChild(mutedLine('sk-report-prompt', 'Type a name to search'));
-      return;
-    }
-    const matches = customers.filter(c => c.fullName.toLowerCase().includes(q));
-    if (matches.length === 0) {
-      chooser.appendChild(mutedLine('sk-report-none', 'No one matches that name.'));
-      return;
-    }
+    const matches = q ? eligible.filter(c => personName(c).toLowerCase().includes(q)) : eligible;
+    if (matches.length === 0) { chooser.appendChild(mutedLine('sk-report-none', q ? 'No one matches that name.' : 'No customers with entries yet.')); return; }
     for (const c of matches.slice(0, 30)) chooser.appendChild(customerButton(c, 'sk-report-choice'));
-    if (matches.length > 30) {
-      chooser.appendChild(mutedLine('sk-report-more', `Showing 30 of ${matches.length} matches`));
-    }
+    if (matches.length > 30) chooser.appendChild(mutedLine('sk-report-more', 'Showing 30 of ' + matches.length));
   };
 
   searchInput.addEventListener('input', paint);
@@ -1692,12 +1682,16 @@ async function renderReportsView() {
 
 const backup = createBackup(db, schema, 'gbesebook');
 const theme = createTheme(schema);
+const lock = createLock({ app: schema.app, db, schema });
 
 function renderSettingsView() {
-  viewEl.appendChild(viewHeader('Settings', () => navigate('home'), '← Home'));
+  viewEl.appendChild(viewHeader('Settings', () => nav.backTo('home'), '← Home'));
   viewEl.appendChild(createSettings({
-    schema, profile, backup, theme,
-    downloadName: 'gbesebook-backup.json',
+    schema, profile, backup, theme, lock,
+    downloadName: 'GbeseBook Backup.json',
+    driveClientId: DRIVE_CLIENT_ID,
+    appDisplayName: 'GbeseBook',
+    hasRecords: () => backup.hasData(),
     onRestored: () => {
       setCurrency(profile.load().currency || 'NGN');
       profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') });
@@ -1713,6 +1707,14 @@ function renderSettingsView() {
 // ---------------------------------------------------------------------------
 // Boot — with the regeneration shimmer when the schema changed
 // ---------------------------------------------------------------------------
+
+async function startApp(landOnSettings = false) {
+  setCurrency(profile.load().currency || 'NGN');
+  profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') });
+  await migratePersonNames(db, schema);
+  const hasRecords = (await db.Customer.list()).length > 0 || (await db.Entry.list()).length > 0;
+  nav.start(landOnSettings ? 'settings' : (profile.shouldOfferSetup(hasRecords) ? 'setup' : 'home'));
+}
 
 async function boot() {
   const currentHash = hashString(JSON.stringify(schema));
@@ -1731,11 +1733,17 @@ async function boot() {
   document.body.appendChild(footer);
 
   theme.apply();
-  setCurrency(profile.load().currency || 'NGN');
-  profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') });
-  const hasRecords = (await db.Customer.list()).length > 0 || (await db.Entry.list()).length > 0;
-  if (profile.shouldOfferSetup(hasRecords)) navigate('setup');
-  else navigate('home');
+  if (lock.isSet()) {
+    // Nothing of the book renders behind the lock screen.
+    viewEl.innerHTML = '';
+    viewEl.appendChild(renderLockScreen({
+      lock, appName: schema.app, displayName: profile.displayName(),
+      onUnlock: () => { viewEl.innerHTML = ''; startApp(); },
+      onErased: () => { viewEl.innerHTML = ''; startApp(true); },
+    }));
+    return;
+  }
+  await startApp();
 }
 boot();
 

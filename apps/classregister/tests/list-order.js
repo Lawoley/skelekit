@@ -159,9 +159,9 @@ const rowTitles = () => $$('.sk-list-row .sk-row-title').map(t => t.textContent.
 // ---------------------------------------------------------------------------
 
 const { db } = await import('../generated/db.js');
-const zainab = await db.Pupil.add({ fullName: 'Zainab Bello', gender: 'female' });
-const adaeze = await db.Pupil.add({ fullName: 'adaeze Obi', gender: 'female' });
-const bola = await db.Pupil.add({ fullName: 'Bola Ahmed', gender: 'male' });
+const zainab = await db.Pupil.add({ firstName: 'Zainab', lastName: 'Bello', gender: 'female' });
+const adaeze = await db.Pupil.add({ firstName: 'adaeze', lastName: 'Obi', gender: 'female' });
+const bola = await db.Pupil.add({ firstName: 'Bola', lastName: 'Ahmed', gender: 'male' });
 check('seed pupils created', [zainab, adaeze, bola].every(Number.isInteger));
 
 const science = await db.Subject.add({ name: 'Science' });
@@ -184,8 +184,8 @@ await tab('pupils');
 // ---------------------------------------------------------------------------
 
 await until(() => rowTitles().length === 3, 'pupils list renders');
-check('pupils default order is alphabetical, case-insensitive',
-  JSON.stringify(rowTitles()) === JSON.stringify(['adaeze Obi', 'Bola Ahmed', 'Zainab Bello']));
+check('pupils default order is by Last Name (register convention), case-insensitive',
+  JSON.stringify(rowTitles()) === JSON.stringify(['Bola Ahmed', 'Zainab Bello', 'adaeze Obi']));
 
 const pupilSearch = document.querySelector('.sk-list-search');
 check('pupils search bar present', !!pupilSearch);
@@ -196,17 +196,17 @@ type(pupilSearch, '');
 await until(() => rowTitles().length === 3, 'pupil search clear restores');
 check('clearing pupil search restores all pupils', rowTitles().length === 3);
 
-check('sort button rests as "Sort by: Name ▾"', sortButtonText() === 'Sort by: Name ▾');
+check('sort button rests as "Sort by: Name ▾"', sortButtonText() === 'Sort by: Last Name ▾');
 {
   const opts = openSortMenu();
   const ticked = opts.filter(o => o.textContent.startsWith('✓'));
-  check('open menu ticks exactly one option, the current order (Name)',
-    ticked.length === 1 && ticked[0].textContent === '✓ Name');
+  check('open menu ticks exactly one option, the current order (Last Name)',
+    ticked.length === 1 && ticked[0].textContent === '✓ Last Name');
   click(document.body);
   check('clicking elsewhere closes the menu', !menuIsOpen());
   check('closing without choosing leaves the order and label unchanged',
-    sortButtonText() === 'Sort by: Name ▾'
-    && JSON.stringify(rowTitles()) === JSON.stringify(['adaeze Obi', 'Bola Ahmed', 'Zainab Bello']));
+    sortButtonText() === 'Sort by: Last Name ▾'
+    && JSON.stringify(rowTitles()) === JSON.stringify(['Bola Ahmed', 'Zainab Bello', 'adaeze Obi']));
 }
 chooseSort('Highest Average');
 await until(() => rowTitles()[0] === 'adaeze Obi' && rowTitles()[2] === 'Zainab Bello',
@@ -242,14 +242,14 @@ check('Oldest order reverses the scores list',
 
 click(btnByText('Add Score'));
 await until(() => document.querySelector('#view form'), 'score form opens');
-const pupilPicker = document.querySelector('[data-field="pupil"] .sk-ref-picker');
+const pupilPicker = document.querySelectorAll('#view form .sk-ref-picker')[0];
 click(pupilPicker.querySelector('.sk-ref-picker-button'));
 await until(() => pupilPicker.querySelectorAll('.sk-ref-picker-option').length === 3,
   'pupil picker options load');
 check('score form pupil picker is alphabetical',
   JSON.stringify([...pupilPicker.querySelectorAll('.sk-ref-picker-option')].map(o => o.textContent))
     === JSON.stringify(['adaeze Obi', 'Bola Ahmed', 'Zainab Bello']));
-const subjectPicker = document.querySelector('[data-field="subject"] .sk-ref-picker');
+const subjectPicker = document.querySelectorAll('#view form .sk-ref-picker')[1];
 click(subjectPicker.querySelector('.sk-ref-picker-button'));
 await until(() => subjectPicker.querySelectorAll('.sk-ref-picker-option').length === 3,
   'subject picker options load');

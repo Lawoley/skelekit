@@ -6,6 +6,8 @@
  *         checkBackupPayload(payload) → throws if the shape is wrong
  */
 
+import { migratePersonNames, splitFullName } from './person.js';
+
 const SHAPE_ERROR = 'That file is not a backup from this app.';
 
 function isPlainObject(v) {
@@ -52,8 +54,20 @@ export function createBackup(db, schema, appName) {
     // Re-add in schema order so referenced records exist first.
     for (const name of names) {
       const rows = Array.isArray(payload.data[name]) ? payload.data[name] : [];
-      for (const row of rows) await db[name].add(row);
+      for (let row of rows) {
+        const entityDef = (schema.entities || []).find(e => e.name === name);
+        const fieldNames = entityDef ? (entityDef.fields || []).map(f => f.name) : [];
+        if (fieldNames.includes('firstName') && fieldNames.includes('lastName') && typeof row.fullName === 'string' && row.fullName.trim() !== '' && !row.firstName) {
+          const parts = splitFullName(row.fullName);
+          row = { ...row, firstName: parts.firstName, lastName: parts.lastName };
+          delete row.fullName;
+        }
+        await db[name].add(row);
+      }
     }
+
+    // Rows written by older backups may still carry one-field names; split them under the same rule the boot migration uses.
+    await migratePersonNames(db, schema);
 
     // A backup that carries a profile restores the copy's identity too,
     // and counts as seen — the setup screen is for fresh installs.
@@ -66,5 +80,13 @@ export function createBackup(db, schema, appName) {
     } catch (_) { /* storage blocked: records still restored */ }
   }
 
-  return { exportData, importData };
+  async function hasData() {
+    for (const name of names) {
+      const rows = await db[name].list();
+      if (rows.length > 0) return true;
+    }
+    return false;
+  }
+
+  return { exportData, importData, hasData };
 }

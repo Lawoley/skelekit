@@ -69,10 +69,10 @@ function type(input, value) {
 
 const { db } = await import('../generated/db.js');
 const today = new Date().toISOString().slice(0, 10);
-const p1 = await db.Pupil.add({ fullName: 'Pupil One', gender: 'female' });
-const p2 = await db.Pupil.add({ fullName: 'Pupil Two', gender: 'male' });
-const p3 = await db.Pupil.add({ fullName: 'Pupil Three', gender: 'female' });
-await db.Pupil.add({ fullName: 'Pupil Four', gender: 'male' });
+const p1 = await db.Pupil.add({ firstName: 'Pupil', lastName: 'One', gender: 'female' });
+const p2 = await db.Pupil.add({ firstName: 'Pupil', lastName: 'Two', gender: 'male' });
+const p3 = await db.Pupil.add({ firstName: 'Pupil', lastName: 'Three', gender: 'female' });
+await db.Pupil.add({ firstName: 'Pupil', lastName: 'Four', gender: 'male' });
 await db.Subject.add({ name: 'Maths' });
 await db.Subject.add({ name: 'English' });
 await db.Attendance.add({ pupil: p1, date: today, status: 'present' });
@@ -169,7 +169,7 @@ report('the Profile view shows this app’s declared labels',
   [...form.querySelectorAll('label')].some(l => l.textContent.trim() === 'School Name')
   && ![...form.querySelectorAll('label')].some(l => l.textContent.trim() === 'Shop Name'));
 report('the Profile view carries no storage-truth note (Phase 37: it lives in Settings)',
-  !form.textContent.includes('Your book lives on this phone only'));
+  !form.textContent.includes('Your book lives in this browser on this phone only'));
 type(form.querySelector('[data-field="teacherName"] input'), 'Mrs Bello');
 type(form.querySelector('[data-field="schoolName"] input'), 'Bright Future School');
 [...form.querySelectorAll('button')].find(b => b.textContent.trim() === 'Save Profile').click();

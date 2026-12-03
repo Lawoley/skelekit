@@ -169,9 +169,26 @@ const viewText = () => document.getElementById('view').textContent;
 // ---------------------------------------------------------------------------
 
 const { db } = await import('../generated/db.js');
-const custId = await db.Customer.add({ fullName: 'Ebunoluwa Ojo', phone: '0807 000 0000' });
+const custId = await db.Customer.add({ firstName: 'Ebunoluwa', lastName: 'Ojo', phone: '0807 000 0000' });
 await db.Entry.add({ customer: custId, kind: 'credit', item: 'Rice', amount: 20000, date: '2026-11-20' });
 await db.Entry.add({ customer: custId, kind: 'payment', amount: 5000, date: '2026-11-21' });
+
+
+// Phase 38: a row tap expands in place; the detail page opens from the
+// expansion's Open row, and row actions live behind the ⋮ menu.
+async function openRow(row) {
+  click(row.querySelector('div'));
+  await until(() => row.querySelector('.sk-row-open'), 'row expansion');
+  click(row.querySelector('.sk-row-open'));
+}
+async function menuAction(row, label) {
+  click(row.querySelector('.sk-row-actions'));
+  await until(() => document.querySelector('.sk-row-menu'), 'row menu');
+  const item = [...document.querySelectorAll('.sk-row-menu__row')]
+    .find(b => b.textContent.trim() === label);
+  if (!item) throw new Error('menu item not found: ' + label);
+  click(item);
+}
 
 await import('../app.js');
 
@@ -191,7 +208,8 @@ check('the kind word carries the credit colour',
 const detailEl = legacyCredit.querySelector('.sk-entry-detail');
 check('the item detail carries no colour',
   !!detailEl && detailEl.style.color === '' && detailEl.textContent === 'Rice');
-check('single cards keep their Delete button', !!legacyCredit.querySelector('.sk-row-delete'));
+check('single cards carry a ⋮ menu and no inline Delete (Phase 38)',
+  !!legacyCredit.querySelector('.sk-row-actions') && !legacyCredit.querySelector('.sk-row-delete'));
 
 // ---------------------------------------------------------------------------
 // B — one batch save becomes Order #1, one card
@@ -200,7 +218,7 @@ check('single cards keep their Delete button', !!legacyCredit.querySelector('.sk
 await tab('customers');
 await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Ebunoluwa Ojo')),
   'customers list renders');
-click($$('.sk-list-row').find(r => r.textContent.includes('Ebunoluwa Ojo')).querySelector('div'));
+await openRow($$('.sk-list-row').find(r => r.textContent.includes('Ebunoluwa Ojo')));
 await until(() => btnByText('Add Entries'), 'customer detail renders');
 
 click(btnByText('Add Entries'));
@@ -239,7 +257,7 @@ await db.Entry.add({ customer: custId, kind: 'payment', amount: 200000, date: bO
 await tab('customers');
 await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Ebunoluwa Ojo')),
   'customers list returns');
-click($$('.sk-list-row').find(r => r.textContent.includes('Ebunoluwa Ojo')).querySelector('div'));
+await openRow($$('.sk-list-row').find(r => r.textContent.includes('Ebunoluwa Ojo')));
 await until(() => $$('.sk-list-row.sk-list-group').length === 1, 'the order card renders with its legacy payment');
 card = $$('.sk-list-row.sk-list-group')[0];
 check('the card shows the legacy Paid line', card.textContent.includes('Paid — ₦200,000'));
@@ -251,7 +269,8 @@ check('the three saved entries share one orderId and orderNo 1',
   orderEntries.length === 3 && new Set(orderEntries.map(e => e.orderId)).size === 1
   && orderEntries.every(e => e.orderNo === 1));
 
-check('the grouped card carries no Delete buttons at all', $$('button', card).length === 0);
+check('the grouped card carries no Delete buttons at all — only its ⋮ menu button (Phase 38)',
+  $$('button', card).every(btn => btn.classList.contains('sk-row-actions')));
 const linesEl = card.querySelector('.sk-order-lines');
 check('the order starts collapsed: its lines container is hidden',
   !!linesEl && linesEl.style.display === 'none');
@@ -326,7 +345,7 @@ check('balance after the line delete is -60000 (advance)',
 await tab('customers');
 await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Ebunoluwa Ojo')),
   'customers list returns');
-click($$('.sk-list-row').find(r => r.textContent.includes('Ebunoluwa Ojo')).querySelector('div'));
+await openRow($$('.sk-list-row').find(r => r.textContent.includes('Ebunoluwa Ojo')));
 await until(() => btnByText('Add Entries'), 'customer detail renders');
 
 click(btnByText('Add Entries'));
@@ -354,7 +373,7 @@ check('the one-row entry is stamped orderNo 2 with its own orderId',
 await tab('customers');
 await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Ebunoluwa Ojo')),
   'customers list returns');
-click($$('.sk-list-row').find(r => r.textContent.includes('Ebunoluwa Ojo')).querySelector('div'));
+await openRow($$('.sk-list-row').find(r => r.textContent.includes('Ebunoluwa Ojo')));
 await until(() => btnByText('Statement'), 'customer detail renders again');
 click(btnByText('Statement'));
 await until(() => document.querySelector('#view .report.statement table'), 'statement renders');
@@ -426,7 +445,7 @@ const amountInputOf = (form) => $$('label', form)
   .querySelector('input');
 const rowsOf = (form) => $$('.sk-batch-rows > div', form);
 
-const gCust = await db.Customer.add({ fullName: 'Edit Case', phone: '08031110000' });
+const gCust = await db.Customer.add({ firstName: 'Edit', lastName: 'Case', phone: '08031110000' });
 const gRiceId = await db.Entry.add({ customer: gCust, kind: 'credit', item: 'Rice', quantity: 5, unitPrice: 25000, amount: 125000, date: '2026-12-01', orderId: 'ord-g1', orderNo: 1 });
 await db.Entry.add({ customer: gCust, kind: 'credit', item: 'Beans', quantity: 5, unitPrice: 50000, amount: 250000, date: '2026-12-01', orderId: 'ord-g1', orderNo: 1 });
 const gPayId = await db.Entry.add({ customer: gCust, kind: 'payment', amount: 200000, date: '2026-12-01', orderId: 'ord-g1', orderNo: 1 });
@@ -519,7 +538,7 @@ check('the balance follows the edit: 152,000 − 210,000 = −58,000',
 // alone (it used to edit through Paid Now in the invoice form)
 // ---------------------------------------------------------------------------
 
-const hCust = await db.Customer.add({ fullName: 'Advance Case', phone: '08032220000' });
+const hCust = await db.Customer.add({ firstName: 'Advance', lastName: 'Case', phone: '08032220000' });
 const hPayId = await db.Entry.add({ customer: hCust, kind: 'payment', amount: 100000, date: '2026-12-01', orderId: 'ord-h1', orderNo: 1 });
 await tab('entries');
 await until(() => $$('.sk-list-row.sk-list-group').some(g => g.textContent.includes('Advance Case')),
@@ -548,14 +567,15 @@ check('the balance follows the lowered advance: −40,000', hBal.balance === -40
 // gains the customer's next stamp on save
 // ---------------------------------------------------------------------------
 
-const iCust = await db.Customer.add({ fullName: 'Legacy Case', phone: '08033330000' });
+const iCust = await db.Customer.add({ firstName: 'Legacy', lastName: 'Case', phone: '08033330000' });
 const iId = await db.Entry.add({ customer: iCust, kind: 'credit', item: 'Garri', amount: 9000, date: '2026-11-15' });
 await tab('entries');
 await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Garri')),
   'the legacy Garri row renders');
 const iRow = $$('.sk-list-row').find(r => r.textContent.includes('Garri'));
-check('a legacy single card exposes an Edit label', !!iRow.querySelector('.sk-row-edit'));
-click(iRow.querySelector('div'));
+check('a legacy single card exposes a ⋮ menu, not an inline Edit label (Phase 38)',
+  !!iRow.querySelector('.sk-row-actions') && !iRow.querySelector('.sk-row-edit'));
+await menuAction(iRow, 'Edit Entry');
 await until(() => document.querySelector('#view h1').textContent === 'Edit Entry'
   && document.querySelector('#view .sk-batch-rows'),
   'the legacy entry opens as Edit Entry in the invoice form');
@@ -577,7 +597,7 @@ check('its amount survived the round trip', iStored.amount === 9000);
 // the order's GOODS only — the stamped payment is not deleted here
 // ---------------------------------------------------------------------------
 
-const jCust = await db.Customer.add({ fullName: 'Delete Case', phone: '08034440000' });
+const jCust = await db.Customer.add({ firstName: 'Delete', lastName: 'Case', phone: '08034440000' });
 await db.Entry.add({ customer: jCust, kind: 'credit', item: 'Yam', quantity: 1, unitPrice: 3000, amount: 3000, date: '2026-12-01', orderId: 'ord-j1', orderNo: 1 });
 await db.Entry.add({ customer: jCust, kind: 'payment', amount: 1000, date: '2026-12-01', orderId: 'ord-j1', orderNo: 1 });
 await tab('entries');
@@ -643,11 +663,11 @@ check('saving the emptied order deleted its goods; the payment survives untouche
 // a credit-only save writes no payment, and the summary is one line
 // ---------------------------------------------------------------------------
 
-const lCust = await db.Customer.add({ fullName: 'Credit Only', phone: '08035550000' });
+const lCust = await db.Customer.add({ firstName: 'Credit', lastName: 'Only', phone: '08035550000' });
 await tab('customers');
 await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Credit Only')),
   'the Credit Only row renders');
-click($$('.sk-list-row').find(r => r.textContent.includes('Credit Only')).querySelector('div'));
+await openRow($$('.sk-list-row').find(r => r.textContent.includes('Credit Only')));
 await until(() => btnByText('Add Entries'), 'the Credit Only detail renders');
 click(btnByText('Add Entries'));
 await until(() => document.querySelector('#view form'), 'the create form opens');

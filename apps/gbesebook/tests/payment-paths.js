@@ -92,8 +92,25 @@ const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
 
 // Seed: old debt of ₦50,000 (one credit entry, yesterday).
 const { db } = await import('../generated/db.js');
-const custId = await db.Customer.add({ fullName: 'Ebunoluwa Ojo', phone: '0803 111 2222' });
+const custId = await db.Customer.add({ firstName: 'Ebunoluwa', lastName: 'Ojo', phone: '0803 111 2222' });
 await db.Entry.add({ customer: custId, kind: 'credit', item: 'Rice', quantity: 1, unitPrice: 50000, amount: 50000, date: yesterday });
+
+
+// Phase 38: a row tap expands in place; the detail page opens from the
+// expansion's Open row, and row actions live behind the ⋮ menu.
+async function openRow(row) {
+  click(row.querySelector('div'));
+  await until(() => row.querySelector('.sk-row-open'), 'row expansion');
+  click(row.querySelector('.sk-row-open'));
+}
+async function menuAction(row, label) {
+  click(row.querySelector('.sk-row-actions'));
+  await until(() => document.querySelector('.sk-row-menu'), 'row menu');
+  const item = [...document.querySelectorAll('.sk-row-menu__row')]
+    .find(b => b.textContent.trim() === label);
+  if (!item) throw new Error('menu item not found: ' + label);
+  click(item);
+}
 
 await import('../app.js');
 await until(() => view.querySelector('.sk-home'), 'home on boot');
@@ -101,7 +118,7 @@ await until(() => view.querySelector('.sk-home'), 'home on boot');
 // --- To the customer page via the Home pivot -------------------------------
 click(view.querySelector('.sk-home-pivot[data-view-target="customers"]'));
 await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Ebunoluwa Ojo')), 'customer row');
-click($$('.sk-list-row').find(r => r.textContent.includes('Ebunoluwa Ojo')).querySelector('div'));
+await openRow($$('.sk-list-row').find(r => r.textContent.includes('Ebunoluwa Ojo')));
 await until(() => btnByText('Record Payment'), 'customer page with Record Payment');
 report('the customer page carries a Record Payment button', true);
 report('the page opens owing ₦50,000', figure() === 'Outstanding: ₦50,000', figure());

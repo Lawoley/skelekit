@@ -148,9 +148,9 @@ const scoreRowsText = () => $$('.sk-list-row').map(r => r.textContent);
 // ---------------------------------------------------------------------------
 
 const { db } = await import('../generated/db.js');
-const pA = await db.Pupil.add({ fullName: 'Adaeze Obi', gender: 'female' });
-const pB = await db.Pupil.add({ fullName: 'Bola Ahmed', gender: 'male' });
-await db.Pupil.add({ fullName: 'Zainab Bello', gender: 'female' });
+const pA = await db.Pupil.add({ firstName: 'Adaeze', lastName: 'Obi', gender: 'female' });
+const pB = await db.Pupil.add({ firstName: 'Bola', lastName: 'Ahmed', gender: 'male' });
+await db.Pupil.add({ firstName: 'Zainab', lastName: 'Bello', gender: 'female' });
 const sE = await db.Subject.add({ name: 'english' });
 const sM = await db.Subject.add({ name: 'Maths' });
 const sS = await db.Subject.add({ name: 'Science' });
@@ -171,10 +171,11 @@ await until(() => btnByText('Add Score'), 'scores view renders');
 click(btnByText('Add Score'));
 await until(() => document.querySelector('form'), 'score form opens');
 const form = document.querySelector('form');
-const pupilPicker = form.querySelector('[data-field="pupil"] .sk-ref-picker');
-const subjectPicker = form.querySelector('[data-field="subject"] .sk-ref-picker');
+const pupilPicker = form.querySelectorAll('.sk-ref-picker')[0];
+const subjectPicker = form.querySelectorAll('.sk-ref-picker')[1];
 check('pupil and subject fields are pickers, not native selects',
-  !!pupilPicker && !!subjectPicker && !form.querySelector('[data-field="pupil"] select'));
+  !!pupilPicker && !!subjectPicker
+  && pupilPicker.tagName !== 'SELECT' && subjectPicker.tagName !== 'SELECT');
 await openPicker(pupilPicker, 'pupil options load');
 const firstOpt = pupilPicker.querySelector('.sk-ref-picker-option');
 check('picker options carry the standard option class',
@@ -191,13 +192,16 @@ type(subjectPicker.querySelector('.sk-ref-picker-search'), 'math');
 await until(() => $$('.sk-ref-picker-option', subjectPicker).length === 1, 'subject filter narrows');
 check('partial subject name offers only the match', optionTexts(subjectPicker)[0] === 'Maths');
 click(subjectPicker.querySelector('.sk-ref-picker-option'));
-type(form.querySelector('[data-field="assessment"] input'), 'CA1');
-type(form.querySelector('[data-field="score"] input'), '91');
-submitForm(form);
+const typeSel = form.querySelector('select.sk-input');
+typeSel.value = 'Exam';
+typeSel.dispatchEvent(new window.Event('change', { bubbles: true }));
+type(form.querySelector('input[type="number"]'), '55');
+click(btnByText('Add Score', form));
 await until(() => !document.querySelector('form'), 'form closes after save');
 const saved = await db.Score.list({ pupil: pB });
-check('the saved score carries the chosen pupil and subject',
-  saved.some(s => String(s.subject) === String(sM) && Number(s.score) === 91));
+check('the saved score carries the chosen pupil, subject, type and basis',
+  saved.some(s => String(s.subject) === String(sM) && Number(s.score) === 55
+    && s.assessment === 'Exam' && Number(s.maxScore) === 60));
 
 // ---------------------------------------------------------------------------
 // B — Global rows name pupil + subject; filter picker with All pinned

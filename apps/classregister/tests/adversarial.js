@@ -91,6 +91,20 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 function click(elm) {
   elm.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
 }
+
+async function openRow(row) {
+  click(row.querySelector('div'));
+  await until(() => row.querySelector('.sk-row-open'), 'row expansion');
+  click(row.querySelector('.sk-row-open'));
+}
+async function menuAction(row, label) {
+  click(row.querySelector('.sk-row-actions'));
+  await until(() => document.querySelector('.sk-row-menu'), 'row menu');
+  const item = [...document.querySelectorAll('.sk-row-menu__row')]
+    .find(b => b.textContent.trim() === label);
+  if (!item) throw new Error('menu item not found: ' + label);
+  click(item);
+}
 function btnByText(text, root = document) {
   return $$('button', root).find(b => b.textContent.trim() === text);
 }
@@ -174,7 +188,7 @@ checkClean('empty summary');
 
 const maths = await db.Subject.add({ name: 'Mathematics' });
 async function pupilWithScores(name, scores) {
-  const id = await db.Pupil.add({ fullName: name, gender: 'female' });
+  const id = await db.Pupil.add({ firstName: name.split(' ')[0], lastName: name.split(' ').slice(1).join(' '), gender: 'female' });
   for (const s of scores) {
     await db.Score.add({ pupil: id, subject: maths, assessment: 'Test', score: s });
   }
@@ -203,7 +217,7 @@ for (const [name, scores, avg, band] of bandCases) {
 // The 69.5 pupil's page: the average is not a debt and must not wear red.
 await tab('pupils');
 await until(() => rowFor('Band B695'), 'band pupil row');
-click(rowFor('Band B695').querySelector('div'));
+await openRow(rowFor('Band B695'));
 await until(() => document.querySelector('h1.detail-name'), 'band pupil detail');
 const avgLine = document.querySelector('.detail-figure');
 check('pupil page shows Average 69.5', !!avgLine && avgLine.textContent.includes('Average 69.5'));
@@ -220,7 +234,7 @@ checkClean('pupil detail');
 
 const trio = [];
 for (const n of ['Trio One', 'Trio Two', 'Trio Three']) {
-  trio.push(await db.Pupil.add({ fullName: n, gender: 'male' }));
+  trio.push(await db.Pupil.add({ firstName: n.split(' ')[0], lastName: n.split(' ').slice(1).join(' '), gender: 'male' }));
 }
 await tab('attendance');
 await until(() => btnByText('Mark All Present'), 'mark all button');
@@ -242,7 +256,7 @@ check('edit in place: still 15 rows, the flip updated the same day',
   rowsToday.length === 15 && rowsToday.find(r => r.pupil === trio[0]).status === 'absent');
 
 // Percent rounding: 2 of 3 days present = 67%.
-const pctId = await db.Pupil.add({ fullName: 'Percent Pupil', gender: 'female' });
+const pctId = await db.Pupil.add({ firstName: 'Percent', lastName: 'Pupil', gender: 'female' });
 const d1 = '2026-11-30', d2 = '2026-12-01', d3 = '2026-12-02';
 await db.Attendance.add({ pupil: pctId, date: d1, status: 'present' });
 await db.Attendance.add({ pupil: pctId, date: d2, status: 'present' });
@@ -265,7 +279,7 @@ check('a second mark for the same pupil and day is refused', dupRejected);
 await tab('subjects');
 await until(() => rowFor('Mathematics'), 'subjects list');
 alerts.length = 0;
-click(rowFor('Mathematics').querySelector('.sk-row-delete'));
+await menuAction(rowFor('Mathematics'), 'Delete');
 await until(() => alerts.length > 0, 'subject guard alert');
 check('subject with scores: the delete is refused, explained in plain words',
   alerts.join(' ').includes('This subject has') && alerts.join(' ').includes('Delete those scores first.')
@@ -276,7 +290,7 @@ check('subject with scores: the subject survives', !!(await db.Subject.get(maths
 const emptySubject = await db.Subject.add({ name: 'Empty Subject' });
 await tab('subjects');
 await until(() => rowFor('Empty Subject'), 'empty subject row');
-click(rowFor('Empty Subject').querySelector('.sk-row-delete'));
+await menuAction(rowFor('Empty Subject'), 'Delete');
 for (let i = 0; i < 80 && (await db.Subject.get(emptySubject)); i++) {
   await new Promise(r => setTimeout(r, 25));
 }
@@ -292,9 +306,9 @@ checkClean('scores list');
 
 // Very long names and a 200-pupil roster.
 const LONGPUPIL = 'Chiamaka Alexandria Nwosu-Ezenwa Oluwaseun Babafemi Adeyemi-Jones Junior';
-await db.Pupil.add({ fullName: LONGPUPIL, gender: 'female' });
+await db.Pupil.add({ firstName: LONGPUPIL.split(' ')[0], lastName: LONGPUPIL.split(' ').slice(1).join(' '), gender: 'female' });
 for (let i = 0; i < 200; i++) {
-  await db.Pupil.add({ fullName: `Roster Pupil ${String(i).padStart(3, '0')}`, gender: i % 2 ? 'male' : 'female' });
+  await db.Pupil.add({ firstName: 'Roster', lastName: `Pupil ${String(i).padStart(3, '0')}`, gender: i % 2 ? 'male' : 'female' });
 }
 await tab('attendance');
 await until(() => viewText().includes('Unmarked:'), 'roster counts', 60000);

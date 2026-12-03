@@ -142,7 +142,7 @@ await db._dexie.Customer.clear();
 const customerIds = [];
 for (let i = 0; i < 6; i++) {
   const id = await db.Customer.add({
-    fullName: `Customer ${pad(i + 1)}`,
+    firstName: 'Customer', lastName: pad(i + 1),
     phone: `080${pad(i + 1)}`,
     notes: '',
   });

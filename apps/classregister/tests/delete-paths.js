@@ -79,11 +79,11 @@ const { db } = await import('../generated/db.js');
 // --- Seed --------------------------------------------------------------------
 const maths = await db.Subject.add({ name: 'Maths' });
 const english = await db.Subject.add({ name: 'English' });
-const adaeze = await db.Pupil.add({ fullName: 'Adaeze Obi', gender: 'female' });
+const adaeze = await db.Pupil.add({ firstName: 'Adaeze', lastName: 'Obi', gender: 'female' });
 await db.Attendance.add({ pupil: adaeze, date: '2026-01-01', status: 'present' });
 await db.Attendance.add({ pupil: adaeze, date: '2026-01-02', status: 'absent' });
 await db.Score.add({ pupil: adaeze, subject: maths, assessment: 'Test 1', score: 70 });
-const bello = await db.Pupil.add({ fullName: 'Bello Plain', gender: 'male' });
+const bello = await db.Pupil.add({ firstName: 'Bello', lastName: 'Plain', gender: 'male' });
 await db.Score.add({ pupil: bello, subject: english, assessment: 'Quiz', score: 40 });
 
 // --- Boot the real app ---------------------------------------------------------
@@ -125,6 +125,14 @@ async function tab(view) {
 function rowFor(text) {
   return [...view.querySelectorAll('.sk-list-row')].find(r => r.textContent.includes(text));
 }
+async function menuAction(row, label) {
+  row.querySelector('.sk-row-actions').click();
+  await until(() => document.querySelector('.sk-row-menu'), 'row menu');
+  const item = [...document.querySelectorAll('.sk-row-menu__row')]
+    .find(b => b.textContent.trim() === label);
+  if (!item) throw new Error('menu item not found: ' + label);
+  item.click();
+}
 function resetDialogs(answer) {
   confirmMessages.length = 0; alerts.length = 0; confirmAnswer = answer;
 }
@@ -134,7 +142,7 @@ function resetDialogs(answer) {
   await tab('scores');
   await until(() => view.textContent.includes('Quiz'), 'scores list render');
   resetDialogs(true);
-  rowFor('Quiz').querySelector('.sk-row-delete').click();
+  await menuAction(rowFor('Quiz'), 'Delete');
   await until(async () => (await db.Score.list({ pupil: bello })).length === 0, 'score deleted');
   report('(a) Score delete confirm names the assessment',
     confirmMessages.length === 1 && confirmMessages[0] === 'Delete "Quiz"? This cannot be undone.',
@@ -148,12 +156,12 @@ function resetDialogs(answer) {
   await tab('subjects');
   await until(() => view.textContent.includes('English'), 'subjects list render');
   resetDialogs(true);
-  rowFor('English').querySelector('.sk-row-delete').click();
+  await menuAction(rowFor('English'), 'Delete');
   await until(async () => (await db.Subject.get(english)) === null, 'English deleted');
   report('(b) Scoreless subject deletes from the list', true);
 
   resetDialogs(true);
-  rowFor('Maths').querySelector('.sk-row-delete').click();
+  await menuAction(rowFor('Maths'), 'Delete');
   await sleep(300);
   report('(b) Subject with a score: refused in plain words, exactly',
     alerts.length === 1 && alerts[0] === 'This subject has 1 score. Delete that score first.',
@@ -170,7 +178,7 @@ function resetDialogs(answer) {
   await tab('pupils');
   await until(() => view.textContent.includes('Adaeze Obi'), 'pupils list render again');
   resetDialogs(true);
-  rowFor('Adaeze Obi').querySelector('.sk-row-delete').click();
+  await menuAction(rowFor('Adaeze Obi'), 'Delete Pupil');
   await until(async () => (await db.Pupil.get(adaeze)) === null, 'Adaeze deleted from list');
   report('(c) List delete confirm names the cascade counts',
     confirmMessages.length === 1 &&
@@ -187,7 +195,7 @@ function resetDialogs(answer) {
 // (d) A pupil with no records, deleted from the Pupils list
 {
   resetDialogs(true);
-  rowFor('Bello Plain').querySelector('.sk-row-delete').click();
+  await menuAction(rowFor('Bello Plain'), 'Delete Pupil');
   await until(async () => (await db.Pupil.get(bello)) === null, 'Bello deleted from list');
   report('(d) No-record pupil: plain confirm, deleted, no alert',
     confirmMessages.length === 1 &&

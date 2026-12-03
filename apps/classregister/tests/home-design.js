@@ -83,8 +83,8 @@ function btnByText(text, root = document) {
 const view = document.getElementById('view');
 
 const { db } = await import('../generated/db.js');
-await db.Pupil.add({ fullName: 'Adaeze Obi', gender: 'female' });
-await db.Pupil.add({ fullName: 'Bala Musa', gender: 'male' });
+await db.Pupil.add({ firstName: 'Adaeze', lastName: 'Obi', gender: 'female' });
+await db.Pupil.add({ firstName: 'Bala', lastName: 'Musa', gender: 'male' });
 await db.Subject.add({ name: 'Mathematics' });
 
 await import('../app.js');

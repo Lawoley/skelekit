@@ -31,6 +31,7 @@ Any static file server works. After first load, the apps keep working in airplan
 - The schema file is the single source of truth: `schemas/*.schema.md` — one fenced YAML block per app, defining entities, fields, validation rules, computed fields and reports.
 - `kit/` holds the app-agnostic engine: `schema.js` (loader + validator), `db.js` (data-layer factory over IndexedDB/Dexie), `forms.js` (form + list generator), `reports.js` (report engine) and `shell.css` (the shared app shell).
 - Each app has hand-written wiring (`app.js`, `index.html`) plus a `generated/` folder produced from its schema.
+- **Drive backup lives at the base.** The mechanism is entirely in the kit (`kit/drive.js`: Google sign-in with the drive.file scope, find-or-create by the app's backup filename, overwrite, restore through the same restore path as the file backup), so every generated app inherits it with no app-level Drive code. The only per-app inputs are configuration, declared in the app's own `config.js`: that app's OAuth client ID and its backup filename (`<App> Backup.json`). To give a new app Drive backup, register its own Google project, drop its client ID into its `config.js`, and its Settings' Backup & Restore rows go live — one file in the owner's own Drive, overwritten on every backup.
 - Computed fields — a balance, an average, a grade band — are calculated at read time from stored records and never stored.
 
 ## Reanimate

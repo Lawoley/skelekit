@@ -13,8 +13,10 @@ entities:
   - name: Customer
     title: Customer
     fields:
-      - { name: fullName, type: text, required: true }
+      - { name: firstName, type: text, required: true }
+      - { name: lastName, type: text }
       - { name: phone, type: phone, required: true }
+      - { name: email, type: email }
       - { name: notes, type: text, showOptional: true }
     computed:
       - name: balance
@@ -47,7 +49,11 @@ profile:
   fields:
     - { name: ownerName, label: "Owner Name" }
     - { name: shopName, label: "Shop Name", display: true }
-    - { name: currency, label: "Currency", type: select }
+    - { name: currency, label: "Currency", type: select, settings: true }
+    - { name: businessType, label: "Business Type" }
+    - { name: shopAddress, label: "Shop Address" }
+    - { name: businessPhone, label: "Business Phone", type: tel }
+  secondLine: [businessType]
 reports:
   - name: dailySummary
     title: "Daily summary"

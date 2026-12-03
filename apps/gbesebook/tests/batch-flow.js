@@ -175,10 +175,19 @@ const viewText = () => document.getElementById('view').textContent;
 // ---------------------------------------------------------------------------
 
 const { db } = await import('../generated/db.js');
-const custId = await db.Customer.add({ fullName: 'Adaeze Obi', phone: '0803 000 0000' });
-const balaId = await db.Customer.add({ fullName: 'Bala Musa', phone: '0805 000 0000' });
-const chidiId = await db.Customer.add({ fullName: 'Chidi Eze', phone: '0806 000 0000' });
+const custId = await db.Customer.add({ firstName: 'Adaeze', lastName: 'Obi', phone: '0803 000 0000' });
+const balaId = await db.Customer.add({ firstName: 'Bala', lastName: 'Musa', phone: '0805 000 0000' });
+const chidiId = await db.Customer.add({ firstName: 'Chidi', lastName: 'Eze', phone: '0806 000 0000' });
 check('seed customer created', Number.isInteger(custId));
+
+
+// Phase 38: a row tap expands in place; the detail page opens from the
+// expansion's Open row.
+async function openRow(row) {
+  click(row.querySelector('div'));
+  await until(() => row.querySelector('.sk-row-open'), 'row expansion');
+  click(row.querySelector('.sk-row-open'));
+}
 
 await import('../app.js');
 
@@ -193,7 +202,7 @@ document.querySelector('.sk-home-pivot[data-view-target="customers"]').click();
 await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Adaeze Obi')),
   'customers list renders the seeded customer');
 const row = $$('.sk-list-row').find(r => r.textContent.includes('Adaeze Obi'));
-click(row.querySelector('div')); // inner tap target opens the detail view
+await openRow(row); // Phase 38: tap expands, Open goes to the detail view
 
 await until(() => btnByText('Add Entries') && viewText().includes('Outstanding:'),
   'customer detail view renders');
@@ -419,7 +428,7 @@ const chidiEnriched = await db.Customer.withComputed(await db.Customer.get(chidi
 check('Chidi balance is -1000000 (advance)', chidiEnriched.balance === -1000000);
 await tab('customers');
 await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Chidi Eze')), 'customers list shows Chidi');
-click($$('.sk-list-row').find(r => r.textContent.includes('Chidi Eze')).querySelector('div'));
+await openRow($$('.sk-list-row').find(r => r.textContent.includes('Chidi Eze')));
 await until(() => btnByText('Add Entries'), 'Chidi detail renders');
 check('Chidi page says the advance in words',
   viewText().includes('Advance: ₦1,000,000'));
@@ -475,7 +484,7 @@ click(btnByText('Cancel', nForm));
 
 await tab('customers');
 await until(() => $$('.sk-list-row').some(r => r.textContent.includes('Adaeze Obi')), 'customers list returns');
-click($$('.sk-list-row').find(r => r.textContent.includes('Adaeze Obi')).querySelector('div'));
+await openRow($$('.sk-list-row').find(r => r.textContent.includes('Adaeze Obi')));
 await until(() => btnByText('Add Entries'), 'Adaeze detail renders');
 await until(() => $$('.sk-order-line-text').some(t => t.textContent.includes('Bags of Rice')), 'Adaeze order lines paint');
 click($$('.sk-order-line-text').find(t => t.textContent.includes('Bags of Rice')));

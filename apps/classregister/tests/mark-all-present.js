@@ -66,7 +66,7 @@ const { db } = await import('../generated/db.js');
 
 const names = ['Pupil One', 'Pupil Two', 'Pupil Three', 'Pupil Four', 'Pupil Five'];
 const ids = [];
-for (const n of names) ids.push(await db.Pupil.add({ fullName: n, gender: 'female' }));
+for (const n of names) ids.push(await db.Pupil.add({ firstName: n.split(' ')[0], lastName: n.split(' ').slice(1).join(' '), gender: 'female' }));
 
 await import('../app.js');
 const view = document.getElementById('view');

@@ -166,15 +166,24 @@ const rowTitles = () => $$('.sk-list-row .sk-row-title').map(t => t.textContent.
 // ---------------------------------------------------------------------------
 
 const { db } = await import('../generated/db.js');
-const zainab = await db.Customer.add({ fullName: 'Zainab Bello', phone: '0803 111 2222' });
-const adaeze = await db.Customer.add({ fullName: 'adaeze Obi', phone: '0805 333 4444' });
-const bola = await db.Customer.add({ fullName: 'Bola Ahmed', phone: '0906 555 6666' });
+const zainab = await db.Customer.add({ firstName: 'Zainab', lastName: 'Bello', phone: '0803 111 2222' });
+const adaeze = await db.Customer.add({ firstName: 'adaeze', lastName: 'Obi', phone: '0805 333 4444' });
+const bola = await db.Customer.add({ firstName: 'Bola', lastName: 'Ahmed', phone: '0906 555 6666' });
 check('seed customers created', [zainab, adaeze, bola].every(Number.isInteger));
 
 await db.Entry.add({ customer: zainab, kind: 'credit', item: 'Rice', amount: 5000, date: daysAgo(60) });
 await db.Entry.add({ customer: bola, kind: 'credit', item: 'Oil', amount: 3000, date: daysAgo(30) });
 await db.Entry.add({ customer: adaeze, kind: 'credit', item: 'Beans', amount: 9000, date: daysAgo(10) });
 await db.Entry.add({ customer: adaeze, kind: 'payment', amount: 1000, date: daysAgo(2) });
+
+
+// Phase 38: a row tap expands in place; the detail page opens from the
+// expansion's Open row.
+async function openRow(row) {
+  click(row.querySelector('div'));
+  await until(() => row.querySelector('.sk-row-open'), 'row expansion');
+  click(row.querySelector('.sk-row-open'));
+}
 
 await import('../app.js');
 
@@ -255,7 +264,7 @@ check('batch form customer picker is alphabetical',
 await tab('customers');
 await until(() => rowTitles().length === 3, 'customers list renders again');
 const adaRow = $$('.sk-list-row').find(r => r.textContent.includes('adaeze Obi'));
-click(adaRow.querySelector('div'));
+await openRow(adaRow);
 await until(() => btnByText('Add Entries'), 'customer detail renders');
 const detailRows = () => $$('.sk-list-row');
 await until(() => detailRows().length === 2, 'detail entry list renders');
@@ -309,24 +318,28 @@ check('owing full list returns in the same (Oldest Debt) order',
 
 await tab('reports');
 await until(() => document.querySelector('.sk-report-search'), 'reports view renders');
-check('report chooser shows no names before typing', $$('.sk-report-choice').length === 0);
-check('report chooser shows the search prompt',
-  (document.querySelector('.sk-report-prompt')?.textContent || '').includes('Type a name to search'));
+check('report chooser lists customers with entries before typing (Phase 38, Item 6)',
+  $$('.sk-report-choice').length > 0);
+check('report chooser shows no search prompt',
+  !(document.querySelector('.sk-report-prompt')?.textContent || '').includes('Type a name to search'));
 
 const reportSearch = document.querySelector('.sk-report-search');
 check('report search bar present', !!reportSearch);
+const initialChoices = $$('.sk-report-choice').length;
 type(reportSearch, 'zai');
 await until(() => $$('.sk-report-choice').length === 1, 'report search narrows the choices');
 check('report search offers only the match',
   $$('.sk-report-choice')[0].textContent.trim() === 'Zainab Bello');
 type(reportSearch, '');
-await until(() => $$('.sk-report-choice').length === 0, 'report search clear empties the choices');
-check('report chooser back to zero names after clearing', $$('.sk-report-choice').length === 0);
-check('report prompt is back after clearing', !!document.querySelector('.sk-report-prompt'));
+await until(() => $$('.sk-report-choice').length === initialChoices, 'report search clear restores the full list');
+check('report chooser returns to the full eligible list after clearing (Phase 38, Item 6)',
+  $$('.sk-report-choice').length === initialChoices && initialChoices > 0);
+check('no search prompt ever returns', !document.querySelector('.sk-report-prompt'));
 
 for (let i = 1; i <= 35; i++) {
   const n = String(i).padStart(2, '0');
-  await db.Customer.add({ fullName: 'Testperson ' + n, phone: '0700 000 00' + n });
+  const tp = await db.Customer.add({ firstName: 'Testperson', lastName: n, phone: '0700 000 00' + n });
+  await db.Entry.add({ customer: tp, kind: 'credit', item: 'Rice', amount: 100, date: '2026-11-30' });
 }
 await tab('customers');
 await new Promise(r => setTimeout(r, 100));
@@ -336,26 +349,25 @@ const reportSearch2 = document.querySelector('.sk-report-search');
 type(reportSearch2, 'testperson');
 await until(() => $$('.sk-report-choice').length === 30, 'chooser caps at 30');
 check('chooser renders exactly 30 matches', $$('.sk-report-choice').length === 30);
-check('overflow line says Showing 30 of 35 matches',
-  (document.querySelector('.sk-report-more')?.textContent || '').includes('Showing 30 of 35 matches'));
+check('overflow line says Showing 30 of 35',
+  (document.querySelector('.sk-report-more')?.textContent || '').includes('Showing 30 of 35'));
 
-click($$('.sk-report-choice').find(b => b.textContent.trim() === 'Testperson 01'));
+click($$('.sk-report-choice').find(b => b.textContent.trim() === 'Testperson 35'));
 await until(() => document.getElementById('view').textContent.includes('Customer Statement')
-  && document.getElementById('view').textContent.includes('Testperson 01'),
+  && document.getElementById('view').textContent.includes('Testperson 35'),
   'statement renders for the chosen customer');
 check('choosing a name produces that customer\'s statement', true);
 
 await tab('customers');
 await new Promise(r => setTimeout(r, 100));
 await tab('reports');
-await until(() => document.querySelector('.sk-report-search'), 'reports view re-renders for recents');
-await until(() => document.querySelector('.sk-report-recents-label'), 'recents label shows with empty search');
-check('recents label is present with empty search', !!document.querySelector('.sk-report-recents-label'));
-check('exactly one recent button, Testperson 01',
-  $$('.sk-report-recent').length === 1 && $$('.sk-report-recent')[0].textContent.trim() === 'Testperson 01');
+await until(() => document.querySelector('.sk-report-search'), 'reports view re-renders after a statement');
+check('no recents mechanism remains: opening a statement shrinks nothing (Phase 38, Item 6)',
+  !document.querySelector('.sk-report-recents-label') && $$('.sk-report-recent').length === 0
+  && $$('.sk-report-choice').length === 30);
 type(document.querySelector('.sk-report-search'), 'testperson');
 await until(() => $$('.sk-report-choice').length > 0, 'query shows matches');
-check('typing a query hides the recents', $$('.sk-report-recent').length === 0);
+check('typing a query still narrows the full list', $$('.sk-report-recent').length === 0);
 
 // ---------------------------------------------------------------------------
 // F — Scale: render cap + Show More
@@ -365,7 +377,7 @@ await tab('customers');
 await new Promise(r => setTimeout(r, 100));
 for (let i = 1; i <= 82; i++) {
   const n = String(i).padStart(2, '0');
-  await db.Customer.add({ fullName: 'Scale Person ' + n, phone: '0800 000 00' + n });
+  await db.Customer.add({ firstName: 'Scale', lastName: 'Person ' + n, phone: '0800 000 00' + n });
 }
 await tab('reports');
 await new Promise(r => setTimeout(r, 100));

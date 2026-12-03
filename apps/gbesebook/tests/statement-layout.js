@@ -151,7 +151,7 @@ async function tab(view) {
 // ---------------------------------------------------------------------------
 
 const { db } = await import('../generated/db.js');
-const ebun = await db.Customer.add({ fullName: 'Ebunoluwa Ojo', phone: '08030000009' });
+const ebun = await db.Customer.add({ firstName: 'Ebunoluwa', lastName: 'Ojo', phone: '08030000009' });
 const orderId = 'layout-order-1';
 await db.Entry.add({ customer: ebun, kind: 'credit', item: 'Rice', quantity: 10, unitPrice: 50000, amount: 500000, date: '2026-12-02', orderId, orderNo: 1 });
 await db.Entry.add({ customer: ebun, kind: 'credit', item: 'Beans', quantity: 5, unitPrice: 30000, amount: 150000, date: '2026-12-02', orderId, orderNo: 1 });

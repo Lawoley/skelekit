@@ -69,14 +69,31 @@ async function until(fn, what, timeout = 5000) {
 const { db } = await import('../generated/db.js');
 
 // --- Seed --------------------------------------------------------------------
-const dan = await db.Customer.add({ fullName: 'Dan Debtor', phone: '08030000002' });
+const dan = await db.Customer.add({ firstName: 'Dan', lastName: 'Debtor', phone: '08030000002' });
 await db.Entry.add({ customer: dan, kind: 'credit', item: 'Rice', amount: 20000, date: '2026-11-15' });
-const james = await db.Customer.add({ fullName: 'James Abiola', phone: '08030000001' });
+const james = await db.Customer.add({ firstName: 'James', lastName: 'Abiola', phone: '08030000001' });
 await db.Entry.add({ customer: james, kind: 'payment', item: 'Paid ahead', amount: 1000000, date: '2026-12-02' });
-const zara = await db.Customer.add({ fullName: 'Zara Zero', phone: '08030000003' });
+const zara = await db.Customer.add({ firstName: 'Zara', lastName: 'Zero', phone: '08030000003' });
 await db.Entry.add({ customer: zara, kind: 'credit', item: 'Oil', amount: 5000, date: '2026-11-10' });
 
 // --- Boot the real app ---------------------------------------------------------
+
+// Phase 38: a row tap expands in place; the detail page opens from the
+// expansion's Open row.
+async function menuAction(row, label) {
+  row.querySelector('.sk-row-actions').click();
+  await until(() => document.querySelector('.sk-row-menu'), 'row menu');
+  const item = [...document.querySelectorAll('.sk-row-menu__row')]
+    .find(b => b.textContent.trim() === label);
+  if (!item) throw new Error('menu item not found: ' + label);
+  item.click();
+}
+async function openRow(row) {
+  row.firstElementChild.click();
+  await until(() => row.querySelector('.sk-row-open'), 'row expansion');
+  row.querySelector('.sk-row-open').click();
+}
+
 await import('../app.js');
 const view = document.getElementById('view');
 await until(() => document.querySelector('.sk-home'), 'home on boot');
@@ -123,7 +140,7 @@ async function onCustomerPage(name) {
 {
   await tab('customers');
   await until(() => rowFor('Dan Debtor'), 'customers list render');
-  rowFor('Dan Debtor').firstElementChild.click();
+  await openRow(rowFor('Dan Debtor'));
   await onCustomerPage('Dan Debtor');
   report('(a) Tapping a Customers row opens that customer\u2019s page', true);
 }
@@ -152,12 +169,12 @@ async function onCustomerPage(name) {
 {
   await tab('entries');
   await until(() => rowFor('Zara Zero'), 'entries list render');
-  rowFor('Zara Zero').firstElementChild.click();
+  await menuAction(rowFor('Zara Zero'), 'Edit Entry');
   await until(() => {
     const h = view.querySelector('h1');
     return h && h.textContent === 'Edit Entry';
   }, 'edit entry form opens');
-  report('(d) Tapping a legacy Entry row opens its Edit Entry form', true);
+  report('(d) A legacy Entry row opens its Edit Entry form from its ⋮ menu (Phase 38)', true);
 }
 
 console.log(`\n${failed === 0 ? 'PASS' : 'FAIL'}: ${passed} passed, ${failed} failed`);

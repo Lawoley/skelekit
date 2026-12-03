@@ -112,7 +112,7 @@ report('hero text (white) on the hero’s deep end keeps contrast in both themes
 
 // --- Boot ----------------------------------------------------------------------
 const { db } = await import('../generated/db.js');
-await db.Pupil.add({ fullName: 'Theme Pupil', gender: 'female' });
+await db.Pupil.add({ firstName: 'Theme', lastName: 'Pupil', gender: 'female' });
 await import('../app.js');
 await until(() => view.querySelector('.sk-home'), 'home on boot');
 
@@ -146,7 +146,7 @@ await until(() => view.querySelector('.sk-settings'), 'settings view');
 report('Settings is reached through the disc menu', true);
 report('Settings holds Backup & Restore, with the phone-only line above it',
   view.textContent.includes('Download Backup') && view.textContent.includes('Restore Backup')
-  && view.textContent.includes('Your book lives on this phone only. Use Backup to keep a copy.'));
+  && view.textContent.includes('Your book lives in this browser on this phone only. Use Backup to keep a copy.'));
 report('ClassRegister Settings has NO currency section (the app has no money)',
   !view.querySelector('.sk-settings select') && !view.textContent.includes('Currency'));
 

@@ -130,6 +130,22 @@ async function tab(view) {
   pivot.click();
 }
 const rowFor = name => $$('.sk-list-row').find(r => r.textContent.includes(name));
+
+// Phase 38: a row tap expands in place; the detail page opens from the
+// expansion's Open row, and row actions live behind the ⋮ menu.
+async function openRow(row) {
+  click(row.querySelector('div'));
+  await until(() => row.querySelector('.sk-row-open'), 'row expansion');
+  click(row.querySelector('.sk-row-open'));
+}
+async function menuAction(row, label) {
+  click(row.querySelector('.sk-row-actions'));
+  await until(() => document.querySelector('.sk-row-menu'), 'row menu');
+  const item = [...document.querySelectorAll('.sk-row-menu__row')]
+    .find(b => b.textContent.trim() === label);
+  if (!item) throw new Error('menu item not found: ' + label);
+  click(item);
+}
 const viewText = () => view.textContent.replace(/\s+/g, ' ');
 function checkClean(label) {
   const t = viewText();
@@ -186,21 +202,21 @@ const today = new Date().toISOString().slice(0, 10);
 const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
 
 const LONGNAME = 'Adewale Oluwasegun Babatunde Oyekanmi-Chukwuemeka Fitzgerald-Okonkwo Junior';
-const longId = await db.Customer.add({ fullName: LONGNAME, phone: '08030001111' });
+const longId = await db.Customer.add({ firstName: LONGNAME.split(' ')[0], lastName: LONGNAME.split(' ').slice(1).join(' '), phone: '08030001111' });
 await db.Entry.add({ customer: longId, kind: 'credit', item: 'Rice', amount: 999999999, date: today });
 
-const aposId = await db.Customer.add({ fullName: "Adaeze O'Brien", phone: '08030002222' });
+const aposId = await db.Customer.add({ firstName: 'Adaeze', lastName: "O'Brien", phone: '08030002222' });
 await db.Entry.add({ customer: aposId, kind: 'credit', item: 'Yam', amount: 1, date: yesterday });
 
-const settleId = await db.Customer.add({ fullName: 'Settled Sue', phone: '08030003333' });
+const settleId = await db.Customer.add({ firstName: 'Settled', lastName: 'Sue', phone: '08030003333' });
 await db.Entry.add({ customer: settleId, kind: 'credit', item: 'Oil', amount: 5000, date: yesterday });
 await db.Entry.add({ customer: settleId, kind: 'payment', amount: 5000, date: today });
 
-const pastId = await db.Customer.add({ fullName: 'Past By One', phone: '08030004444' });
+const pastId = await db.Customer.add({ firstName: 'Past By', lastName: 'One', phone: '08030004444' });
 await db.Entry.add({ customer: pastId, kind: 'credit', item: 'Oil', amount: 5000, date: yesterday });
 await db.Entry.add({ customer: pastId, kind: 'payment', amount: 5001, date: today });
 
-const zeroId = await db.Customer.add({ fullName: 'Zero Entries', phone: '08030005555' });
+const zeroId = await db.Customer.add({ firstName: 'Zero', lastName: 'Entries', phone: '08030005555' });
 
 // --- list surface ---
 await tab('customers');
@@ -217,7 +233,7 @@ check('one naira past: the list reads Advance: ₦1', !!pastRow && pastRow.textC
 checkClean('seeded customers list');
 
 // --- detail surface: the whale ---
-click(longRow.querySelector('div'));
+await openRow(longRow);
 await until(() => document.querySelector('h1.detail-name'), 'whale detail');
 check('long name stands whole as the header', document.querySelector('h1.detail-name').textContent === LONGNAME);
 const fig = document.querySelector('.detail-figure');
@@ -230,7 +246,7 @@ checkClean('whale detail');
 // --- detail surface: exact settle has no Remind, advance is green ---
 await tab('customers');
 await until(() => rowFor('Settled Sue'), 'list again');
-click(rowFor('Settled Sue').querySelector('div'));
+await openRow(rowFor('Settled Sue'));
 await until(() => document.querySelector('h1.detail-name'), 'settled detail');
 check('exact settle: no Remind button (nothing is owed)', !btnByText('Remind on WhatsApp')
   && !document.querySelector('.sk-whatsapp-remind'));
@@ -242,7 +258,7 @@ check('exact settle: the figure wears neither colour',
 
 await tab('customers');
 await until(() => rowFor('Past By One'), 'list again 2');
-click(rowFor('Past By One').querySelector('div'));
+await openRow(rowFor('Past By One'));
 await until(() => document.querySelector('h1.detail-name'), 'advance detail');
 const advFig = document.querySelector('.detail-figure');
 check('one naira past: the figure reads Advance: ₦1', !!advFig && advFig.textContent.trim() === 'Advance: ₦1');
@@ -251,7 +267,7 @@ check('one naira past: the figure wears the advance style', !!advFig && advFig.c
 // --- zero-entry customer ---
 await tab('customers');
 await until(() => rowFor('Zero Entries'), 'list again 3');
-click(rowFor('Zero Entries').querySelector('div'));
+await openRow(rowFor('Zero Entries'));
 await until(() => document.querySelector('h1.detail-name'), 'zero detail');
 const zeroFig = document.querySelector('.detail-figure');
 check('zero entries: the figure reads Outstanding: ₦0', zeroFig.textContent.includes('Outstanding: ₦0'));
@@ -284,7 +300,7 @@ checkClean('owing extremes');
 
 const bulkIds = [];
 for (let i = 0; i < 2000; i++) {
-  bulkIds.push(await db.Customer.add({ fullName: `Bulk Customer ${String(i).padStart(4, '0')}`, phone: '08039990000' }));
+  bulkIds.push(await db.Customer.add({ firstName: 'Bulk', lastName: `Customer ${String(i).padStart(4, '0')}`, phone: '08039990000' }));
 }
 const heavyId = bulkIds[0];
 for (let i = 0; i < 500; i++) {
@@ -308,7 +324,7 @@ checkClean('entries at scale');
 
 await tab('customers');
 await until(() => viewText().includes('Showing 50 of') && rowFor('Bulk Customer 0000'), 'heavy customer row', 60000);
-click(rowFor('Bulk Customer 0000').querySelector('div'));
+await openRow(rowFor('Bulk Customer 0000'));
 await until(() => document.querySelector('h1.detail-name'), 'heavy detail', 60000);
 await until(() => viewText().includes('Showing 50 of'), 'detail list capped', 30000);
 check('500 entries: the detail list caps its rendering with a Showing line', true);
@@ -331,9 +347,9 @@ async function findCustomerRow(name) {
 }
 
 // B1: delete the only entry of an order; the card and the debt both go.
-const soloId = await db.Customer.add({ fullName: 'Solo Order', phone: '08030006666' });
+const soloId = await db.Customer.add({ firstName: 'Solo', lastName: 'Order', phone: '08030006666' });
 await db.Entry.add({ customer: soloId, kind: 'credit', item: 'Rice', amount: 7000, date: today, orderId: 'ord-solo', orderNo: 1 });
-click((await findCustomerRow('Solo Order')).querySelector('div'));
+await openRow(await findCustomerRow('Solo Order'));
 await until(() => document.querySelector('h1.detail-name'), 'solo detail');
 check('solo order: the card is on the page', viewText().includes('Order #1'));
 const soloLine = $$('.sk-order-line-text')[0] || $$('.sk-list-row')[0];
@@ -341,7 +357,7 @@ click(soloLine);
 await until(() => btnByText('Delete Order'), 'order edit form opens');
 click(btnByText('Delete Order'));
 await until(() => viewText().includes('Entries') && !btnByText('Delete Order'), 'delete returns to the entries view');
-click((await findCustomerRow('Solo Order')).querySelector('div'));
+await openRow(await findCustomerRow('Solo Order'));
 await until(() => document.querySelector('h1.detail-name'), 'solo detail again');
 check('delete the only entry of an order: the figure falls to ₦0',
   document.querySelector('.detail-figure').textContent.includes('Outstanding: ₦0'));
@@ -355,8 +371,7 @@ await findCustomerRow("O'Brien");
 alerts.length = 0;
 confirmMessages.length = 0;
 confirmAnswer = false;
-const aposDelete = rowFor("O'Brien").querySelector('.sk-row-delete');
-click(aposDelete);
+await menuAction(rowFor("O'Brien"), 'Delete Customer');
 await until(() => confirmMessages.length > 0, 'cascade confirm shown');
 check('list delete: the confirm names the entry that would go with her',
   confirmMessages[0].includes("O'Brien has 1 entry") && confirmMessages[0].includes('also delete all 1 entry'));
@@ -371,7 +386,8 @@ const { createBackup } = await import('../../../kit/backup.js');
 const backup = createBackup(db, (await import('../generated/schema.js')).schema, 'gbesebook');
 const payload = await backup.exportData();
 check('backup payload carries the seeded customers',
-  JSON.stringify(payload).includes('Past By One') && JSON.stringify(payload).includes(LONGNAME));
+  payload.data.Customer.some(r => ((r.firstName || '') + ' ' + (r.lastName || '')).trim() === 'Past By One')
+  && payload.data.Customer.some(r => ((r.firstName || '') + ' ' + (r.lastName || '')).trim() === LONGNAME));
 const stampedBefore = (await db.Entry.list()).filter(e => e.orderId);
 await db._dexie.Customer.clear();
 await db._dexie.Entry.clear();

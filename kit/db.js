@@ -279,6 +279,16 @@ async function evalComputed(comp, record, tables, peers) {
   if (/^from averageScore:/i.test(rule)) {
     const avg = peers['averageScore'];
     if (avg === undefined || avg === null) return undefined;
+    const bandText = rule.slice(rule.indexOf(':') + 1).split(';')[0];
+    const bands = [];
+    for (const part of bandText.split(',')) {
+      const m = part.match(/([A-Za-z]+)\s*=\s*(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)/);
+      if (m) bands.push({ grade: m[1], lo: Number(m[2]), hi: Number(m[3]) });
+    }
+    if (bands.length > 0) {
+      const hit = bands.find(b => avg >= b.lo && avg <= b.hi);
+      return hit ? hit.grade : bands[bands.length - 1].grade;
+    }
     if (avg >= 70) return 'A';
     if (avg >= 60) return 'B';
     if (avg >= 50) return 'C';
@@ -305,6 +315,26 @@ async function evalComputed(comp, record, tables, peers) {
     const [, statusField, statusVal] = statusMatch;
     const presentCount = all.filter(r => r[statusField] === statusVal).length;
     return Math.round((presentCount / all.length) * 100);
+  }
+
+  // ----- score percentage: 100 x (sum of X.a ...) / (sum of X.b ...) -------
+  if (/^score percentage:/i.test(rule)) {
+    const sums = [...rule.matchAll(/sum of \w+\.(\w+)/gi)];
+    if (sums.length < 2) return undefined;
+    const scoreField = sums[0][1], maxField = sums[1][1];
+    const refField = findRefFieldForRecord(record, fromEntity, tables);
+    if (!refField) return undefined;
+    const rows = await table.where(refField).equals(record.id).toArray();
+    if (rows.length === 0) return undefined;
+    let s = 0, m = 0;
+    for (const r of rows) {
+      const sv = Number(r[scoreField]);
+      const mv = Number(r[maxField] ?? 100);
+      if (!Number.isNaN(sv)) s += sv;
+      if (!Number.isNaN(mv)) m += mv;
+    }
+    if (m <= 0) return undefined;
+    return Math.round((100 * s / m) * 10) / 10;
   }
 
   // ----- mean of <Entity>.<field> over all rows for this record ------------

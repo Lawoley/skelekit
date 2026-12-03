@@ -4,11 +4,14 @@
  * one), theme, and Backup & Restore, whose ONE home is this view.
  *
  * export: createSettings({ schema, profile, backup, theme, downloadName,
- *                          onRestored, onCurrencyChanged }) → div.sk-settings
+ *                          onRestored, onCurrencyChanged, lock, driveClientId,
+ *                          appDisplayName, hasRecords, lock }) → div.sk-settings
+ *   lock (optional, a kit/lock.js instance) adds the App Lock section.
  */
 
 import { CURRENCIES, setCurrency } from './money.js';
 import { checkBackupPayload } from './backup.js';
+import { createDrive } from './drive.js';
 
 function el(tag, attrs, ...kids) {
   const node = document.createElement(tag);
@@ -27,15 +30,54 @@ function el(tag, attrs, ...kids) {
   return node;
 }
 
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function stampKey(schema) {
+  return `skelekit-${schema.app}-last-backup`;
+}
+
+export function readLastBackup(schema) {
+  try {
+    const v = globalThis.localStorage ? globalThis.localStorage.getItem(stampKey(schema)) : null;
+    return v || null;
+  } catch (_) {
+    return null;
+  }
+}
+
+export function stampLastBackup(schema) {
+  const iso = new Date().toISOString();
+  try {
+    if (globalThis.localStorage) globalThis.localStorage.setItem(stampKey(schema), iso);
+  } catch (_) { /* storage blocked: the backup itself still happened */ }
+  return iso;
+}
+
+export function formatLastBackup(iso) {
+  const d = new Date(iso);
+  const h = d.getHours();
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}, ${h12}:${mm} ${h < 12 ? 'am' : 'pm'}`;
+}
+
+function isToday(iso) {
+  const d = new Date(iso);
+  const n = new Date();
+  return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
+}
+
 export function createSettings({
   schema, profile, backup, theme, downloadName,
   onRestored = null, onCurrencyChanged = null,
+  driveClientId = '', appDisplayName = '', hasRecords = null, lock = null,
 }) {
   const root = el('div', { class: 'sk-settings' });
 
   // a. Currency — only when the app declares a select field in its profile.
   const fields = (schema && schema.profile && schema.profile.fields) || [];
-  const currencyField = fields.find((f) => f.type === 'select');
+  const currencyField = fields.find((f) => f.type === 'select' && f.settings === true);
   if (currencyField) {
     const current = profile.load()[currencyField.name] || 'NGN';
     const select = el('select', { class: 'sk-control', 'aria-label': currencyField.label });
@@ -80,7 +122,97 @@ export function createSettings({
   markThemeRows();
   root.append(themeSection);
 
+  // b2. App Lock — only when the app passes a lock.
+  if (lock) {
+    const lockSection = el('section', { class: 'sk-lock-section' });
+    root.append(lockSection);
+
+    const pinInput = (placeholder) => el('input', {
+      type: 'password', inputmode: 'numeric', maxlength: '4', placeholder,
+      class: 'sk-input', 'aria-label': placeholder, autocomplete: 'off',
+    });
+    const isPin = (v) => /^\d{4}$/.test(v);
+    // The plain error for a new PIN pair, or '' when it is good.
+    const pairError = (a, b) => {
+      if (!isPin(a) || !isPin(b)) return 'Enter a 4-digit PIN.';
+      if (a !== b) return 'Those PINs do not match.';
+      return '';
+    };
+
+    function renderLock(message = '') {
+      lockSection.innerHTML = '';
+      const status = el('p', { class: 'sk-lock-status', text: message });
+      lockSection.append(
+        el('h2', { text: 'App Lock' }),
+        el('p', { text: 'Lock this app with a 4-digit PIN. It keeps casual hands out of your book on a shared phone.' }));
+
+      if (!lock.isSet()) {
+        const a = pinInput('New PIN');
+        const b = pinInput('PIN again');
+        const set = el('button', { type: 'button', class: 'btn', text: 'Set PIN' });
+        set.addEventListener('click', () => {
+          const err = pairError(a.value, b.value);
+          if (err) { status.textContent = err; return; }
+          const bad = lock.setPin(a.value);
+          if (bad) { status.textContent = bad; return; }
+          renderLock('PIN set. This app will ask for it when it opens.');
+        });
+        lockSection.append(a, b, set, status);
+        return;
+      }
+
+      const cur = pinInput('Current PIN');
+      const n1 = pinInput('New PIN');
+      const n2 = pinInput('New PIN again');
+      const change = el('button', { type: 'button', class: 'btn', text: 'Change PIN' });
+      const off = el('button', { type: 'button', class: 'btn', text: 'Turn Off App Lock' });
+      change.addEventListener('click', () => {
+        // The lock checks the current PIN first, so a wrong one is always named.
+        const err = pairError(n1.value, n2.value);
+        const r = lock.changePin(cur.value, err ? '' : n1.value);
+        if (!r.ok) {
+          status.textContent = r.error === 'Current PIN is incorrect.' ? r.error : err;
+          return;
+        }
+        cur.value = ''; n1.value = ''; n2.value = '';
+        status.textContent = 'PIN changed.';
+      });
+      off.addEventListener('click', () => {
+        const r = lock.removePin(cur.value);
+        if (!r.ok) { status.textContent = r.error; return; }
+        renderLock('App Lock is off.');
+      });
+      lockSection.append(cur, n1, n2, change, off, status);
+    }
+    renderLock();
+  }
+
   // c. Backup & Restore
+  const lastLine = el('p', { class: 'sk-last-backup' });
+  const backupSection = el('section', null);
+  let notYetLine = null;
+
+  function removeNotYet() {
+    if (notYetLine) { notYetLine.remove(); notYetLine = null; }
+  }
+
+  function refreshStamp() {
+    const stamp = readLastBackup(schema);
+    lastLine.textContent = stamp ? `Last backed up: ${formatLastBackup(stamp)}.` : 'Not backed up yet.';
+    if (stamp && isToday(stamp)) removeNotYet();
+  }
+
+  async function showNotYet() {
+    if (typeof hasRecords !== 'function') return;
+    let has = false;
+    try { has = await hasRecords(); } catch (_) { has = false; }
+    const stamp = readLastBackup(schema);
+    if (has && !(stamp && isToday(stamp)) && !notYetLine) {
+      notYetLine = el('p', { class: 'sk-not-backed-up', text: 'Not backed up yet today.' });
+      lastLine.after(notYetLine);
+    }
+  }
+
   const download = el('button', { type: 'button', class: 'btn', text: 'Download Backup' });
   download.addEventListener('click', async () => {
     try {
@@ -92,8 +224,30 @@ export function createSettings({
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
+      stampLastBackup(schema);
+      refreshStamp();
     } catch (_) { /* ignore failure */ }
   });
+
+  // The one restore path, shared by the file and Drive restores.
+  async function restorePayload(payload) {
+    try {
+      checkBackupPayload(payload);
+    } catch (_) {
+      window.alert('That backup could not be restored. Your records were not changed.');
+      return false;
+    }
+    if (!window.confirm('Restoring a backup will replace all the records currently in this app. Continue?')) {
+      return false;
+    }
+    try {
+      await backup.importData(payload);
+    } catch (_) {
+      window.alert('That backup could not be restored. Your records may be incomplete; try restoring again.');
+      return false;
+    }
+    return true;
+  }
 
   const fileInput = el('input', {
     type: 'file', accept: 'application/json,.json', class: 'sk-backup-file',
@@ -109,33 +263,75 @@ export function createSettings({
       fileInput.value = '';
       return;
     }
-    try {
-      checkBackupPayload(payload);
-    } catch (_) {
-      window.alert('That backup could not be restored. Your records were not changed.');
-      fileInput.value = '';
-      return;
-    }
-    if (!window.confirm('Restoring a backup will replace all the records currently in this app. Continue?')) {
-      fileInput.value = '';
-      return;
-    }
-    try {
-      await backup.importData(payload);
-    } catch (_) {
-      window.alert('That backup could not be restored. Your records may be incomplete; try restoring again.');
-      fileInput.value = '';
-      return;
-    }
+    const done = await restorePayload(payload);
     fileInput.value = '';
-    if (onRestored) onRestored();
+    if (done && onRestored) onRestored();
   });
 
-  root.append(el('section', null,
+  const driveOn = typeof driveClientId === 'string' && driveClientId !== '';
+  const driveBackupBtn = el('button', {
+    type: 'button', class: 'btn', text: 'Back up to Google Drive', disabled: driveOn ? false : 'disabled',
+  });
+  const driveRestoreBtn = el('button', {
+    type: 'button', class: 'btn', text: 'Restore from Google Drive', disabled: driveOn ? false : 'disabled',
+  });
+  const driveStatus = el('p', { class: 'sk-drive-status' });
+
+  function makeDrive() {
+    return createDrive({ clientId: driveClientId, fileName: downloadName });
+  }
+
+  driveBackupBtn.addEventListener('click', async () => {
+    if (!driveOn) return;
+    driveStatus.textContent = '';
+    try {
+      const payload = await backup.exportData();
+      const r = await makeDrive().backupToDrive(payload);
+      if (r.status === 'created' || r.status === 'updated') {
+        stampLastBackup(schema);
+        refreshStamp();
+        removeNotYet();
+        driveStatus.textContent = 'Backed up to Google Drive.';
+      } else {
+        driveStatus.textContent = '';
+      }
+    } catch (err) {
+      driveStatus.textContent = err && err.message ? err.message : String(err);
+    }
+  });
+
+  driveRestoreBtn.addEventListener('click', async () => {
+    if (!driveOn) return;
+    driveStatus.textContent = '';
+    try {
+      const r = await makeDrive().restoreFromDrive();
+      if (r.status === 'absent') {
+        driveStatus.textContent = 'No backup found in this Drive yet.';
+      } else if (r.status === 'ok') {
+        const done = await restorePayload(r.payload);
+        if (done && onRestored) onRestored();
+      } else {
+        driveStatus.textContent = '';
+      }
+    } catch (err) {
+      driveStatus.textContent = err && err.message ? err.message : String(err);
+    }
+  });
+
+  refreshStamp();
+  backupSection.append(
     el('h2', { text: 'Backup & Restore' }),
-    el('p', { text: 'Your book lives on this phone only. Use Backup to keep a copy.' }),
+    el('p', { text: 'Your book lives in this browser on this phone only. Use Backup to keep a copy.' }),
+    el('p', { text: 'Close of day is the best time to back up.' }),
+    lastLine,
     download,
-    el('label', { class: 'sk-restore-label' }, 'Restore Backup', fileInput)));
+    el('label', { class: 'sk-restore-label' }, 'Restore Backup', fileInput),
+    driveBackupBtn,
+    driveRestoreBtn,
+    driveStatus,
+    driveOn ? null : el('p', { class: 'sk-drive-setup', text: 'Drive backup is being set up.' }));
+  root.append(backupSection);
+  showNotYet();
 
   return root;
 }

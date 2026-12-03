@@ -80,12 +80,12 @@ const { db } = await import('../generated/db.js');
 
 // --- Seed --------------------------------------------------------------------
 const maths = await db.Subject.add({ name: 'Maths' });
-const emeka = await db.Pupil.add({ fullName: 'Emeka Empty', gender: 'male' });
-const ngozi = await db.Pupil.add({ fullName: 'Ngozi', gender: 'female' });
+const emeka = await db.Pupil.add({ firstName: 'Emeka', lastName: 'Empty', gender: 'male' });
+const ngozi = await db.Pupil.add({ firstName: 'Ngozi', gender: 'female' });
 await db.Attendance.add({ pupil: ngozi, date: '2026-01-01', status: 'present' });
 await db.Attendance.add({ pupil: ngozi, date: '2026-01-02', status: 'absent' });
 await db.Score.add({ pupil: ngozi, subject: maths, assessment: 'Test 1', score: 70 });
-const sade = await db.Pupil.add({ fullName: 'Sade Keeper', gender: 'female' });
+const sade = await db.Pupil.add({ firstName: 'Sade', lastName: 'Keeper', gender: 'female' });
 await db.Attendance.add({ pupil: sade, date: '2026-01-01', status: 'present' });
 
 // --- Boot the real app ---------------------------------------------------------
@@ -103,7 +103,10 @@ function buttonWith(text) {
   return [...view.querySelectorAll('button')].find(b => b.textContent.trim() === text);
 }
 async function openDetail(name) {
-  rowFor(name).firstElementChild.click();
+  const row = rowFor(name);
+  row.querySelector('div').click();
+  await until(() => row.querySelector('.sk-row-open'), 'row expansion');
+  row.querySelector('.sk-row-open').click();
   await until(() => buttonWith('Delete pupil'), `detail view for ${name}`);
 }
 
