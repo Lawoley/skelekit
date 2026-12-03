@@ -197,40 +197,42 @@ report('no pupil row carries an inline Delete',
   doc.remove();
 }
 
-// --- Item 9: the Score form — typed picker, basis label, over-max error ---
+// --- Item 9 (Phase 40, Item 12): the class entry sheet — types from Settings,
+// basis beside every box, over-max refused at the row and at Save ---
 {
   const homeBtn = [...view.querySelectorAll('button')].find(b => b.textContent.trim() === '← Home');
   homeBtn.click();
   await until(() => view.querySelector('.sk-home'), 'home');
   await gotoView('scores', 'Scores');
-  [...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add Score').click();
-  await until(() => view.querySelector('form select.sk-input'), 'score form');
-  const form = view.querySelector('form');
-  const typeSel = form.querySelector('select.sk-input');
-  report('the assessment picker offers the five declared types',
-    [...typeSel.options].map(o => o.value).join(',') === 'CA 1,CA 2,Test,Assignment,Exam',
-    [...typeSel.options].map(o => o.value).join(','));
-  const labelOf = () => [...form.querySelectorAll('label')].map(l => l.textContent.trim()).find(t => t.startsWith('Score (out of'));
-  report('the score field is labelled with the CA 1 basis', labelOf() === 'Score (out of 20)', labelOf());
-  typeSel.value = 'Exam';
-  typeSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-  report('choosing Exam re-labels the basis', labelOf() === 'Score (out of 60)', labelOf());
-  typeSel.value = 'CA 1';
-  typeSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-  for (const picker of form.querySelectorAll('.sk-ref-picker')) {
-    picker.querySelector('.sk-ref-picker-button').click();
-    await until(() => picker.querySelector('.sk-ref-picker-option'), 'picker options');
-    [...picker.querySelectorAll('.sk-ref-picker-option')].find(o => o.textContent.includes('Chidi Eze') || o.textContent.includes('Maths')).click();
-    await sleep(80);
-  }
-  const scoreInput = form.querySelector('input[type="number"]');
-  type(scoreInput, '25');
-  [...form.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add Score').click();
-  await until(() => form.textContent.includes('Score cannot be more than 20 for CA 1'), 'over-max error');
-  report('over-max save is refused in plain words', true);
-  report('the refused score was not saved', (await db.Score.list({ pupil: chidi })).length === 0);
-  [...form.querySelectorAll('button')].find(b => b.textContent.trim() === 'Cancel').click();
-  await sleep(120);
+  await until(() => [...view.querySelectorAll('button')].some(b => b.textContent.trim() === 'Add Scores'), 'add scores door');
+  [...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add Scores').click();
+  await until(() => view.querySelector('.sk-form select.sk-input'), 'entry sheet');
+  const sheet = view.querySelector('.sk-form');
+  const [subjSel, typeSel] = sheet.querySelectorAll('select.sk-input');
+  report('the assessment picker offers the five configured types (the Settings list, no second copy)',
+    [...typeSel.options].map(o => o.textContent.trim()).join(',') === 'CA 1,CA 2,Test,Assignment,Exam',
+    [...typeSel.options].map(o => o.textContent.trim()).join(','));
+  const pickByText = (sel, text) => {
+    const opt = [...sel.options].find(o => o.textContent.trim() === text);
+    sel.value = opt.value;
+    sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  };
+  pickByText(subjSel, 'Maths');
+  const chidiRow = () => [...sheet.querySelectorAll('.sk-list-row')].find(r => r.textContent.includes('Chidi Eze'));
+  await until(() => chidiRow() && chidiRow().querySelector('input'), 'class list for Maths + CA 1');
+  report('every entry box carries the type\u2019s basis beside it (/20 for CA 1)',
+    chidiRow().textContent.includes('/20'), chidiRow().textContent.replace(/\s+/g, ' ').slice(0, 120));
+  const inp = chidiRow().querySelector('input');
+  type(inp, '25');
+  await until(() => chidiRow().textContent.includes('More than 20 for CA 1'), 'row over-max error');
+  report('a value above the maximum is flagged plainly at the row', true);
+  [...sheet.querySelectorAll('button')].find(b => b.textContent.trim() === 'Save Scores').click();
+  await sleep(200);
+  report('the over-max set cannot be committed — the refusal names the pupil',
+    sheet.textContent.includes('Chidi') && (await db.Score.list({ pupil: chidi })).length === 0);
+  const homeBtn2 = [...view.querySelectorAll('button')].find(b => b.textContent.trim() === '← Home');
+  homeBtn2.click();
+  await until(() => view.querySelector('.sk-home'), 'home again');
 }
 
 // --- Item 10: Attendance Summary print lives on the Attendance page only ---
@@ -271,15 +273,21 @@ report('no pupil row carries an inline Delete',
   report('the subject expansion shows its description', row.textContent.includes('Language arts'), row.textContent.replace(/\s+/g, ' ').slice(0, 160));
 }
 
-// --- Item 9.3: an edited grade band moves the grade ---
+// --- Item 9.3 (Phase 40, Item 11): bands edit inside the one Marks Setup edit mode ---
 {
   document.querySelector('.app-header__disc').click();
   await until(() => document.querySelector('.sk-disc-menu') && !document.querySelector('.sk-disc-menu').hidden, 'disc menu');
   [...document.querySelectorAll('.sk-disc-menu__row')].find(b => b.textContent.trim() === 'Settings').click();
-  await until(() => [...view.querySelectorAll('h2')].some(h => h.textContent === 'Grade Bands'), 'settings with bands');
-  const minInputs = [...view.querySelectorAll('input[data-band-min]')];
+  await until(() => view.textContent.includes('Marks Setup') && view.textContent.includes('Grade Bands'), 'settings with bands');
+  report('view mode shows the bands plainly, with remarks, and no inputs',
+    view.textContent.includes('Excellent') && !view.querySelector('input[data-band-min]'));
+  [...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Edit').click();
+  await until(() => [...view.querySelectorAll('button')].some(b => b.textContent.trim() === 'Save Marks Setup'), 'marks edit mode');
+  const bandsH3 = [...view.querySelectorAll('h3')].find(h => h.textContent.trim() === 'Grade Bands');
+  const minInputs = [...view.querySelectorAll('input')].filter(i => i.type === 'number'
+    && (bandsH3.compareDocumentPosition(i) & window.Node.DOCUMENT_POSITION_FOLLOWING));
   type(minInputs[0], '80');
-  [...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Save Grade Bands').click();
+  [...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Save Marks Setup').click();
   await sleep(200);
   const adaC2 = await db.Pupil.withComputed(await db.Pupil.get(ada));
   report('editing band A to 80 moves 78.8% from A to B', adaC2.gradeBand === 'B', String(adaC2.gradeBand));
@@ -337,6 +345,7 @@ report('no pupil row carries an inline Delete',
     if (url.includes('uploadType=multipart')) { created++; const id = 'cr-file-1'; files = [{ id, name: 'ClassRegister Backup.json' }]; return { ok: true, json: async () => ({ id }) }; }
     if (url.includes('uploadType=media')) return { ok: true, json: async () => ({}) };
     if (url.includes('alt=media')) return { ok: true, json: async () => payload };
+    if (/\/drive\/v3\/files\/[^?]+\?fields=/.test(url)) { const id = url.match(/files\/([^?]+)/)[1]; return { ok: true, json: async () => ({ id, name: 'ClassRegister Backup.json', modifiedTime: '2026-12-03T00:00:00.000Z' }) }; }
     if (url.includes('/drive/v3/files?')) return { ok: true, json: async () => ({ files }) };
     throw new Error('unexpected url ' + url);
   };

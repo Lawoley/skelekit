@@ -34,6 +34,27 @@ export const schema = {
         {
           "name": "email",
           "type": "email"
+        },
+        {
+          "name": "dateOfBirth",
+          "type": "date"
+        },
+        {
+          "name": "guardianName",
+          "type": "text"
+        },
+        {
+          "name": "guardianPhone",
+          "type": "phone"
+        },
+        {
+          "name": "notes",
+          "type": "text"
+        },
+        {
+          "name": "picture",
+          "type": "text",
+          "system": true
         }
       ],
       "computed": [
@@ -99,6 +120,16 @@ export const schema = {
             "absent"
           ],
           "required": true
+        },
+        {
+          "name": "session",
+          "type": "text",
+          "system": true
+        },
+        {
+          "name": "term",
+          "type": "text",
+          "system": true
         }
       ],
       "unique": [
@@ -139,6 +170,26 @@ export const schema = {
         {
           "name": "maxScore",
           "type": "number"
+        },
+        {
+          "name": "typeId",
+          "type": "text",
+          "system": true
+        },
+        {
+          "name": "auto",
+          "type": "boolean",
+          "system": true
+        },
+        {
+          "name": "session",
+          "type": "text",
+          "system": true
+        },
+        {
+          "name": "term",
+          "type": "text",
+          "system": true
         }
       ]
     }

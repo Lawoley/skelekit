@@ -110,7 +110,9 @@
       font-family: var(--font-mono);
       font-size: 0.82rem;
       line-height: 1.65;
-      overflow-x: auto;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      overflow-x: visible;
       box-shadow: var(--shadow-3);
       margin-top: var(--space-5);
     }
@@ -120,70 +122,58 @@
     .sc-code .hl-rule  { color: #F5C07A; }  /* amber — rule text */
     .sc-code .hl-cmt   { color: #6B8C7A; }  /* muted — comments */
 
-    /* App cards */
-    .sc-app-cards {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: var(--space-5);
+    /* Product blocks */
+    .sc-product {
+      background: var(--color-surface);
+      border: 1px solid var(--color-border-strong);
+      border-radius: var(--radius-card);
+      padding: var(--space-5);
       margin-top: var(--space-5);
     }
 
-    @media (max-width: 520px) {
-      .sc-app-cards { grid-template-columns: 1fr; }
-    }
-
-    .sc-app-card {
-      display: block;
-      background: var(--color-surface);
-      border: none;
-      border-radius: var(--radius-card);
-      padding: var(--space-5);
-      text-decoration: none;
-      box-shadow: var(--shadow-card);
-      transition: box-shadow var(--transition-fast), border-color var(--transition-fast),
-                  transform var(--transition-fast);
-    }
-
-    .sc-app-card:hover {
-      box-shadow: var(--shadow-3);
-      transform: translateY(-2px);
-      color: inherit;
-    }
-
-    .sc-app-card__icon {
-      width: 54px;
-      height: 54px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--color-accent-tint);
-      border-radius: 16px;
-      font-size: 1.6rem;
-      line-height: 1;
-      margin-bottom: var(--space-3);
-    }
-
-    .sc-app-card__title {
-      font-size: 1.1rem;
-      font-weight: 700;
-      letter-spacing: -0.01em;
+    .sc-product h3 {
+      font-size: 1.25rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
       color: var(--color-text);
       margin-bottom: var(--space-2);
     }
 
-    .sc-app-card__desc {
-      font-size: 0.88rem;
-      color: var(--color-text-secondary);
-      line-height: 1.5;
+    .sc-product p {
+      margin-bottom: var(--space-4);
     }
 
-    .sc-app-card__open {
-      display: inline-block;
-      margin-top: var(--space-3);
-      font-size: 0.82rem;
-      font-weight: 700;
-      color: var(--color-accent);
-      letter-spacing: 0.03em;
+    .sc-frames {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-4);
+      margin-bottom: var(--space-4);
+    }
+
+    .sc-frame {
+      flex: 1 1 160px;
+      max-width: 240px;
+      min-width: 0;
+      border: 1px solid var(--color-border-strong);
+      border-radius: 26px;
+      padding: 6px;
+      background: var(--color-surface);
+      box-shadow: var(--shadow-3);
+    }
+
+    .sc-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 20px;
+    }
+
+    .sc-product .btn,
+    .sc-kiro .btn {
+      display: inline-flex;
+      align-items: center;
+      text-decoration: none;
+      white-space: normal;
     }
 
     /* Footer */
@@ -217,10 +207,35 @@
     </div>
   </section>
 
-  <!-- ======= PANEL 1: One schema file ======= -->
+  <!-- ======= PRODUCTS ======= -->
   <section class="sc-section">
-    <div class="sc-section-label">How it works</div>
-    <h2>One schema file</h2>
+    <div class="sc-section-label">The apps</div>
+    <h2>Two working apps</h2>
+
+    <div class="sc-product">
+      <h3>GbeseBook</h3>
+      <p>For traders who sell on credit. Who owes you, how much, and since when — added up from every sale and payment, never typed in by hand. Statements print, and the History view looks back by day, week or month.</p>
+      <div class="sc-frames">
+        <div class="sc-frame"><img src="assets/gbesebook-home-light.png" alt="GbeseBook home screen" width="390" height="844"></div>
+        <div class="sc-frame"><img src="assets/gbesebook-home-dark.png" alt="GbeseBook home screen in dark mode" width="390" height="844" loading="lazy"></div>
+      </div>
+      <a class="btn btn-primary" href="apps/gbesebook/">Open GbeseBook</a>
+    </div>
+
+    <div class="sc-product">
+      <h3>ClassRegister</h3>
+      <p>For teachers. Pupils, attendance and scores in one register. Marks are saved by the teacher's own hand, grades and positions work themselves out, and pupil and class reports print — by term and for the whole session.</p>
+      <div class="sc-frames">
+        <div class="sc-frame"><img src="assets/classregister-home-light.png" alt="ClassRegister home screen" width="390" height="844" loading="lazy"></div>
+      </div>
+      <a class="btn btn-primary" href="apps/classregister/">Open ClassRegister</a>
+    </div>
+  </section>
+
+  <!-- ======= THE KIT ======= -->
+  <section class="sc-section">
+    <div class="sc-section-label">The kit</div>
+    <h2>Powered by SkeleKit</h2>
     <p>
       You describe the records in one Markdown file: the names, the fields, the rules, and anything that should be worked out on its own, like a balance. The apps are built from that file. Change the file and the app is rebuilt to match, and the change is written into the app's changelog.
     </p>
@@ -230,40 +245,22 @@
   - <span class="hl-key">name:</span> <span class="hl-val">Customer</span>
     <span class="hl-key">fields:</span>
       - { <span class="hl-key">name:</span> <span class="hl-val">fullName</span>, <span class="hl-key">type:</span> <span class="hl-val">text</span>, <span class="hl-key">required:</span> <span class="hl-val">true</span> }
-      - { <span class="hl-key">name:</span> <span class="hl-val">phone</span>,    <span class="hl-key">type:</span> <span class="hl-val">phone</span>, <span class="hl-key">required:</span> <span class="hl-val">true</span> }
-      - { <span class="hl-key">name:</span> <span class="hl-val">notes</span>,    <span class="hl-key">type:</span> <span class="hl-val">text</span> }
+      - { <span class="hl-key">name:</span> <span class="hl-val">phone</span>, <span class="hl-key">type:</span> <span class="hl-val">phone</span>, <span class="hl-key">required:</span> <span class="hl-val">true</span> }
+      - { <span class="hl-key">name:</span> <span class="hl-val">notes</span>, <span class="hl-key">type:</span> <span class="hl-val">text</span> }
     <span class="hl-key">computed:</span>
       - <span class="hl-key">name:</span> <span class="hl-val">balance</span>
         <span class="hl-key">from:</span> <span class="hl-val">Entry</span>
-        <span class="hl-key">rule:</span> <span class="hl-rule">"sum of Entry.amount where Entry.kind = credit,
-               minus sum where Entry.kind = payment"</span></code></pre>
+        <span class="hl-key">rule:</span> <span class="hl-rule">"credit given minus payments received"</span></code></pre>
   </section>
 
-  <!-- ======= PANEL 2: Two working apps ======= -->
-  <section class="sc-section">
-    <div class="sc-section-label">Try them</div>
-    <h2>Two working apps</h2>
+  <!-- ======= KIRO ======= -->
+  <section class="sc-section sc-kiro">
+    <div class="sc-section-label">How it was built</div>
+    <h2>Built with Kiro</h2>
     <p>
-      Both apps run in the browser. There is no server and no account, and they work with the internet switched off. Records stay in the browser on the device. Totals are worked out from the records every time you look, never typed in, so they cannot drift.
+      SkeleKit was specced and built with Kiro. The requirements, the design rules and the build record live in the open, in this repository: the .kiro folder holds the specs and the steering rules the apps were built against — button sizes, print discipline, what counts as saved — and every change was tested against them before it shipped.
     </p>
-    <div class="sc-app-cards">
-      <a class="sc-app-card" href="apps/gbesebook/">
-        <div class="sc-app-card__icon">₦</div>
-        <div class="sc-app-card__title">GbeseBook</div>
-        <div class="sc-app-card__desc">
-          A trader's credit book. Who owes you, how much, and since when, added up from every sale and payment, never typed in by hand. The biggest debts come first, and any customer's statement can be printed.
-        </div>
-        <span class="sc-app-card__open">Open app →</span>
-      </a>
-      <a class="sc-app-card" href="apps/classregister/">
-        <div class="sc-app-card__icon">📋</div>
-        <div class="sc-app-card__title">ClassRegister</div>
-        <div class="sc-app-card__desc">
-          A teacher's class register. Pupils, daily attendance and test scores. Averages and grade bands are worked out from the scores, so correcting one score fixes everything that depends on it.
-        </div>
-        <span class="sc-app-card__open">Open app →</span>
-      </a>
-    </div>
+    <p><a class="btn" href="https://github.com/Lawoley/skelekit">See the code on GitHub</a></p>
   </section>
 
   <!-- ======= FOOTER ======= -->

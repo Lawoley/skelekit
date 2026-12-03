@@ -87,7 +87,7 @@ async function until(fn, what, timeout = 8000) {
   const t0 = Date.now();
   for (;;) {
     let ok = false;
-    try { ok = fn(); } catch (_) { ok = false; }
+    try { ok = await fn(); } catch (_) { ok = false; }
     if (ok) return;
     if (Date.now() - t0 > timeout) throw new Error('timeout waiting for: ' + what);
     await new Promise(r => setTimeout(r, 25));
@@ -163,41 +163,32 @@ await import('../app.js');
 await until(() => document.querySelector('.sk-home'), 'home on boot');
 
 // ---------------------------------------------------------------------------
-// A — Score form pickers: type, tap, save persists
+// A — Entry sheet: choose subject + assessment, fill the class list, save persists
+// (Phase 40, Item 12: the per-pupil score form is gone; the searchable
+// picker survives on this view as the scores filter — section B.)
 // ---------------------------------------------------------------------------
 
 await tab('scores');
-await until(() => btnByText('Add Score'), 'scores view renders');
-click(btnByText('Add Score'));
-await until(() => document.querySelector('form'), 'score form opens');
-const form = document.querySelector('form');
-const pupilPicker = form.querySelectorAll('.sk-ref-picker')[0];
-const subjectPicker = form.querySelectorAll('.sk-ref-picker')[1];
-check('pupil and subject fields are pickers, not native selects',
-  !!pupilPicker && !!subjectPicker
-  && pupilPicker.tagName !== 'SELECT' && subjectPicker.tagName !== 'SELECT');
-await openPicker(pupilPicker, 'pupil options load');
-const firstOpt = pupilPicker.querySelector('.sk-ref-picker-option');
-check('picker options carry the standard option class',
-  !!firstOpt && firstOpt.classList.contains('sk-ref-picker-option'));
-check('picker option text takes size and colour from the stylesheet, not inline styles',
-  !!firstOpt && firstOpt.style.fontSize === '' && firstOpt.style.color === '');
-type(pupilPicker.querySelector('.sk-ref-picker-search'), 'bola');
-await until(() => $$('.sk-ref-picker-option', pupilPicker).length === 1, 'pupil filter narrows');
-check('partial pupil name offers only the match', optionTexts(pupilPicker)[0] === 'Bola Ahmed');
-click(pupilPicker.querySelector('.sk-ref-picker-option'));
-check('pupil picker holds Bola', pupilPicker.value === String(pB));
-await openPicker(subjectPicker, 'subject options load');
-type(subjectPicker.querySelector('.sk-ref-picker-search'), 'math');
-await until(() => $$('.sk-ref-picker-option', subjectPicker).length === 1, 'subject filter narrows');
-check('partial subject name offers only the match', optionTexts(subjectPicker)[0] === 'Maths');
-click(subjectPicker.querySelector('.sk-ref-picker-option'));
-const typeSel = form.querySelector('select.sk-input');
-typeSel.value = 'Exam';
-typeSel.dispatchEvent(new window.Event('change', { bubbles: true }));
-type(form.querySelector('input[type="number"]'), '55');
-click(btnByText('Add Score', form));
-await until(() => !document.querySelector('form'), 'form closes after save');
+await until(() => btnByText('Add Scores'), 'scores view renders');
+click(btnByText('Add Scores'));
+await until(() => document.querySelector('.sk-form select.sk-input'), 'entry sheet opens');
+const sheet = document.querySelector('.sk-form');
+const [subjSel, typeSel] = sheet.querySelectorAll('select.sk-input');
+check('the entry sheet chooses subject and assessment with plain selects',
+  !!subjSel && !!typeSel);
+const pickByText = (sel, text) => {
+  const opt = [...sel.options].find(o => o.textContent.trim() === text);
+  sel.value = opt.value;
+  sel.dispatchEvent(new window.Event('change', { bubbles: true }));
+};
+pickByText(subjSel, 'Maths');
+pickByText(typeSel, 'Exam');
+const bolaRow = () => $$('.sk-list-row', sheet).find(r => r.textContent.includes('Bola Ahmed'));
+await until(() => bolaRow() && bolaRow().querySelector('input'), 'class list for Maths + Exam');
+const inp = bolaRow().querySelector('input');
+type(inp, '55');
+click(btnByText('Save Scores', sheet));
+await until(async () => (await db.Score.list({ pupil: pB })).some(s => Number(s.score) === 55 && s.assessment === 'Exam'), 'entry saved');
 const saved = await db.Score.list({ pupil: pB });
 check('the saved score carries the chosen pupil, subject, type and basis',
   saved.some(s => String(s.subject) === String(sM) && Number(s.score) === 55
@@ -207,6 +198,8 @@ check('the saved score carries the chosen pupil, subject, type and basis',
 // B — Global rows name pupil + subject; filter picker with All pinned
 // ---------------------------------------------------------------------------
 
+click($$('button').find(b => /Add Scores|Close/.test(b.textContent.trim())));
+await until(() => !document.querySelector('.sk-form'), 'entry sheet closed');
 await until(() => $$('.sk-list-row').length > 0, 'scores list renders');
 const rows = scoreRowsText();
 check('a global score row names its pupil and subject',
@@ -214,6 +207,15 @@ check('a global score row names its pupil and subject',
   && rows.some(t => t.includes('Bola Ahmed') && t.includes('Science')));
 const filter = document.querySelector('.sk-ref-picker');
 await openPicker(filter, 'filter options load');
+const firstOpt = filter.querySelector('.sk-ref-picker-option');
+check('picker option text takes size and colour from the stylesheet, not inline styles',
+  !!firstOpt && firstOpt.style.fontSize === '' && firstOpt.style.color === '');
+type(filter.querySelector('.sk-ref-picker-search'), 'bola');
+await until(() => $$('.sk-ref-picker-option', filter).length === 2, 'filter search narrows');
+check('partial pupil name offers All plus the match only',
+  optionTexts(filter).join('|') === 'All pupils|Bola Ahmed', optionTexts(filter).join('|'));
+type(filter.querySelector('.sk-ref-picker-search'), '');
+await until(() => $$('.sk-ref-picker-option', filter).length === 4, 'filter search clears');
 const pinned = filter.querySelector('.sk-ref-picker-option.sk-ref-picker-pinned');
 check('All pupils is the pinned first option', !!pinned && pinned.textContent.trim() === 'All pupils'
   && filter.querySelector('.sk-ref-picker-option') === pinned);

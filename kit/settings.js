@@ -151,7 +151,7 @@ export function createSettings({
       if (!lock.isSet()) {
         const a = pinInput('New PIN');
         const b = pinInput('PIN again');
-        const set = el('button', { type: 'button', class: 'btn', text: 'Set PIN' });
+        const set = el('button', { type: 'button', class: 'btn btn-block', text: 'Set PIN' });
         set.addEventListener('click', () => {
           const err = pairError(a.value, b.value);
           if (err) { status.textContent = err; return; }
@@ -184,7 +184,8 @@ export function createSettings({
         if (!r.ok) { status.textContent = r.error; return; }
         renderLock('App Lock is off.');
       });
-      lockSection.append(pinField(cur, 'Current PIN'), pinField(n1, 'New PIN'), pinField(n2, 'New PIN again'), change, off, status);
+      lockSection.append(pinField(cur, 'Current PIN'), pinField(n1, 'New PIN'), pinField(n2, 'New PIN again'),
+        el('div', { class: 'sk-btn-stack' }, change, off), status);
     }
     renderLock();
   }
@@ -278,45 +279,69 @@ export function createSettings({
     type: 'button', class: 'btn', text: 'Restore from Google Drive', disabled: driveOn ? false : 'disabled',
   });
   const driveStatus = el('p', { class: 'sk-drive-status' });
+  const restoreStatus = el('p', { class: 'sk-restore-status' });
 
-  function makeDrive() {
-    return createDrive({ clientId: driveClientId, fileName: downloadName });
+  // One drive instance per settings view; prepare() warms the token client so
+  // the first tap never pays the init cost.
+  const drive = driveOn ? createDrive({ clientId: driveClientId, fileName: downloadName }) : null;
+  if (drive) drive.prepare().catch(() => {});
+
+  const DRIVE_BACKUP_LABEL = 'Back up to Google Drive';
+  const DRIVE_RESTORE_LABEL = 'Restore from Google Drive';
+  function setDriveBusy(busy, activeBtn, label) {
+    driveBackupBtn.disabled = busy;
+    driveRestoreBtn.disabled = busy;
+    driveBackupBtn.textContent = DRIVE_BACKUP_LABEL;
+    driveRestoreBtn.textContent = DRIVE_RESTORE_LABEL;
+    if (busy && activeBtn) activeBtn.textContent = label;
   }
 
   driveBackupBtn.addEventListener('click', async () => {
     if (!driveOn) return;
-    driveStatus.textContent = '';
+    setDriveBusy(true, driveBackupBtn, 'Connecting to Google Drive…');
+    driveStatus.textContent = 'Connecting to Google Drive…';
+    restoreStatus.textContent = '';
     try {
       const payload = await backup.exportData();
-      const r = await makeDrive().backupToDrive(payload);
+      const r = await drive.backupToDrive(payload);
       if (r.status === 'created' || r.status === 'updated') {
         stampLastBackup(schema);
         refreshStamp();
         removeNotYet();
         driveStatus.textContent = 'Backed up to Google Drive.';
+      } else if (r.status === 'cancelled') {
+        driveStatus.textContent = 'Google sign-in was closed, so nothing was backed up.';
       } else {
         driveStatus.textContent = '';
       }
     } catch (err) {
       driveStatus.textContent = err && err.message ? err.message : String(err);
+    } finally {
+      setDriveBusy(false);
     }
   });
 
   driveRestoreBtn.addEventListener('click', async () => {
     if (!driveOn) return;
-    driveStatus.textContent = '';
+    setDriveBusy(true, driveRestoreBtn, 'Looking in your Drive…');
+    driveStatus.textContent = 'Looking in your Drive…';
+    restoreStatus.textContent = '';
     try {
-      const r = await makeDrive().restoreFromDrive();
-      if (r.status === 'absent') {
-        driveStatus.textContent = 'No backup found in this Drive yet.';
-      } else if (r.status === 'ok') {
+      const r = await drive.restoreFromDrive();
+      driveStatus.textContent = '';
+      if (r.status === 'ok') {
         const done = await restorePayload(r.payload);
         if (done && onRestored) onRestored();
-      } else {
-        driveStatus.textContent = '';
+      } else if (r.status === 'absent') {
+        restoreStatus.textContent = 'No backup found in this Drive yet.';
+      } else if (r.status === 'cancelled') {
+        restoreStatus.textContent = 'Google sign-in was closed, so nothing was restored.';
       }
     } catch (err) {
-      driveStatus.textContent = err && err.message ? err.message : String(err);
+      driveStatus.textContent = '';
+      restoreStatus.textContent = err && err.message ? err.message : String(err);
+    } finally {
+      setDriveBusy(false);
     }
   });
 
@@ -326,11 +351,13 @@ export function createSettings({
     el('p', { text: 'Your book lives in this browser on this phone only. Use Backup to keep a copy.' }),
     el('p', { text: 'Close of day is the best time to back up.' }),
     lastLine,
-    download,
-    el('label', { class: 'sk-restore-label' }, 'Restore Backup', fileInput),
-    driveBackupBtn,
-    driveRestoreBtn,
+    el('div', { class: 'sk-btn-stack' },
+      download,
+      el('label', { class: 'btn sk-restore-label' }, 'Restore Backup', fileInput),
+      driveBackupBtn,
+      driveRestoreBtn),
     driveStatus,
+    restoreStatus,
   ];
   if (!driveOn) backupChildren.push(el('p', { class: 'sk-drive-setup', text: 'Drive backup is being set up.' }));
   backupSection.append(...backupChildren);

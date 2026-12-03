@@ -420,7 +420,7 @@ export function createFormEngine(db) {
    *                                            user never types.
    */
   function renderForm(schema, entityName, options = {}) {
-    const { record = null, defaults = null, onSaved = null, onCancel = null, stamp = null, onDelete = null, deleteLabel = null } = options;
+    const { record = null, defaults = null, onSaved = null, onCancel = null, stamp = null, onDelete = null, deleteLabel = null, clearLabel = null } = options;
     const isEdit = record != null;
     const initialValues = record || defaults || null;
 
@@ -560,6 +560,12 @@ export function createFormEngine(db) {
       form.appendChild(wrapper);
     }
 
+    // Build-time values (after initial values applied) for Reset on edit forms
+    const buildSnapshot = {};
+    for (const [name, control] of Object.entries(controlMap)) {
+      buildSnapshot[name] = (control.type === 'checkbox') ? control.checked : control.value;
+    }
+
     // ---- button row --------------------------------------------------------
     const btnRow = document.createElement('div');
     btnRow.className = 'sk-btn-row';
@@ -570,6 +576,25 @@ export function createFormEngine(db) {
     styleButton(submitBtn, 'primary');
 
     btnRow.appendChild(submitBtn);
+
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.textContent = clearLabel || (isEdit ? 'Reset' : 'Clear Form');
+    styleButton(clearBtn, 'secondary');
+    clearBtn.addEventListener('click', () => {
+      for (const [name, control] of Object.entries(controlMap)) {
+        const isCheck = control.type === 'checkbox' || control.type === 'radio';
+        if (isCheck) {
+          control.checked = isEdit ? Boolean(buildSnapshot[name]) : false;
+        } else if (isEdit) {
+          if ('value' in control) control.value = buildSnapshot[name];
+        } else if ('value' in control) {
+          control.value = '';
+        }
+      }
+      clearFieldErrors(form);
+    });
+    btnRow.appendChild(clearBtn);
 
     if (onCancel) {
       const cancelBtn = document.createElement('button');
@@ -791,6 +816,7 @@ export function createFormEngine(db) {
 
     const fields = entity.fields || [];
     const computedDefs = entity.computed || [];
+    const hasPictureField = fields.some(f => f.name === 'picture' && f.system === true);
     const titleField = firstTextField(entity);
     const splitNames = hasSplitNames(entity);
     function recordTitle(record) {
@@ -869,6 +895,7 @@ export function createFormEngine(db) {
       container.appendChild(wrap);
     }
     const rowsHolder = document.createElement('div');
+    rowsHolder.className = 'sk-list-rows';
     container.appendChild(rowsHolder);
     const footerHolder = document.createElement('div');
     container.appendChild(footerHolder);
@@ -1080,7 +1107,28 @@ export function createFormEngine(db) {
           }
 
           const chipText = (titleField || splitNames) ? initialsOf(recordTitle(record)) : '';
-          if (chipText) {
+          if (hasPictureField) {
+            // Entities declaring a system 'picture' field: a 40px disc leads
+            // every row, the stored picture or else the title's initials.
+            const disc = document.createElement('div');
+            disc.className = 'sk-row-chip';
+            disc.style.width = '40px';
+            disc.style.height = '40px';
+            disc.style.overflow = 'hidden';
+            if (typeof record.picture === 'string' && record.picture.startsWith('data:image/')) {
+              const img = document.createElement('img');
+              img.className = 'sk-disc__img';
+              img.alt = '';
+              img.src = record.picture;
+              img.style.width = '100%';
+              img.style.height = '100%';
+              img.style.objectFit = 'cover';
+              disc.appendChild(img);
+            } else {
+              disc.textContent = chipText;
+            }
+            row.appendChild(disc);
+          } else if (chipText) {
             const chip = document.createElement('div');
             chip.className = 'sk-row-chip';
             chip.textContent = chipText;

@@ -156,52 +156,6 @@ export function createProfile(schema) {
     form.noValidate = true;
     const current = load();
     const inputs = {};
-    const logoBlock = el('div', 'sk-logo-block');
-    function renderLogoBlock() {
-      logoBlock.textContent = '';
-      const logo = getLogo();
-      if (logo) {
-        const img = el('img', 'sk-logo-preview');
-        img.src = logo;
-        img.alt = '';
-        const rm = el('button', 'btn btn-danger', 'Remove Logo');
-        rm.type = 'button';
-        rm.addEventListener('click', () => {
-          clearLogo();
-          renderLogoBlock();
-          window.dispatchEvent(new CustomEvent('skelekit:logo'));
-        });
-        logoBlock.append(img, rm);
-      } else {
-        const lab = el('label', 'btn', 'Upload Logo');
-        const input = document.createElement('input');
-        input.type = 'file';
-        input.accept = 'image/*';
-        input.className = 'sk-logo-file';
-        input.style.position = 'absolute';
-        input.style.opacity = '0';
-        input.style.width = '1px';
-        input.style.height = '1px';
-        input.addEventListener('change', async () => {
-          const file = input.files && input.files[0];
-          if (!file) return;
-          const url = await processLogoFile(file);
-          const err = setLogo(url);
-          if (err) {
-            let p = logoBlock.querySelector('.sk-logo-error');
-            if (!p) { p = el('p', 'sk-logo-error'); logoBlock.appendChild(p); }
-            p.textContent = err;
-          } else {
-            renderLogoBlock();
-            window.dispatchEvent(new CustomEvent('skelekit:logo'));
-          }
-        });
-        lab.appendChild(input);
-        logoBlock.appendChild(lab);
-      }
-    }
-    renderLogoBlock();
-    form.appendChild(logoBlock);
     for (const f of decl) {
       if (f.settings === true) continue;
       const wrap = el('div', 'sk-field');
@@ -476,19 +430,103 @@ export function createProfile(schema) {
     const person = personName();
     const disp = displayName();
     const second = secondLine();
-    if (!person && !disp && !second) return null;
+    if (!person && !disp && !second && !getLogo()) return null;
     const head = el('div', 'sk-profile-head');
-    const disc = el('div', 'sk-profile-disc');
+    const box = el('div', 'sk-profile-picture');
     const initials = initialsOf(person || disp);
-    const hLogo = getLogo();
-    if (hLogo) {
-      const im = el('img', 'sk-disc__img');
-      im.src = hLogo;
-      im.alt = '';
-      disc.appendChild(im);
-    } else if (initials) disc.textContent = initials;
-    else disc.innerHTML = PERSON_SVG;
-    head.appendChild(disc);
+    const PENCIL_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
+
+    function showError(msg) {
+      let p = head.querySelector('.sk-logo-error');
+      if (!p) { p = el('p', 'sk-logo-error'); head.appendChild(p); }
+      p.textContent = msg;
+    }
+    function clearError() {
+      const p = head.querySelector('.sk-logo-error');
+      if (p) p.remove();
+    }
+    function refresh() {
+      box.textContent = '';
+      const disc = el('div', 'sk-profile-disc');
+      const pic = getLogo();
+      if (pic) {
+        const im = el('img', 'sk-disc__img');
+        im.src = pic;
+        im.alt = '';
+        disc.appendChild(im);
+        disc.addEventListener('click', () => {
+          const stored = getLogo();
+          if (!stored) return;
+          const viewer = el('div', 'sk-picture-viewer');
+          const big = document.createElement('img');
+          big.src = stored;
+          big.alt = '';
+          viewer.appendChild(big);
+          viewer.addEventListener('click', () => viewer.remove());
+          document.body.appendChild(viewer);
+        });
+      } else if (initials) disc.textContent = initials;
+      else disc.innerHTML = PERSON_SVG;
+
+      const pencil = el('button', 'sk-picture-edit');
+      pencil.type = 'button';
+      pencil.setAttribute('aria-label', 'Picture options');
+      pencil.innerHTML = PENCIL_SVG;
+      let menu = null;
+      function closeMenu() { if (menu) { menu.remove(); menu = null; } }
+      function afterChange() {
+        refresh();
+        window.dispatchEvent(new CustomEvent('skelekit:logo'));
+      }
+      function chooseFile() {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/*';
+        input.className = 'sk-logo-file';
+        input.style.position = 'absolute';
+        input.style.opacity = '0';
+        input.style.width = '1px';
+        input.style.height = '1px';
+        input.addEventListener('change', async () => {
+          const file = input.files && input.files[0];
+          input.remove();
+          if (!file) return;
+          const url = await processLogoFile(file);
+          const err = setLogo(url);
+          if (err) showError(err);
+          else { clearError(); afterChange(); }
+        });
+        box.appendChild(input);
+        input.click();
+      }
+      pencil.addEventListener('click', () => {
+        if (menu) { closeMenu(); return; }
+        menu = el('div', 'sk-picture-menu');
+        if (getLogo()) {
+          const change = el('button', null, 'Change Picture');
+          change.type = 'button';
+          change.addEventListener('click', () => { closeMenu(); chooseFile(); });
+          const remove = el('button', null, 'Remove Picture');
+          remove.type = 'button';
+          remove.addEventListener('click', () => {
+            closeMenu();
+            clearLogo();
+            clearError();
+            afterChange();
+          });
+          menu.append(change, remove);
+        } else {
+          const add = el('button', null, 'Add Picture');
+          add.type = 'button';
+          add.addEventListener('click', () => { closeMenu(); chooseFile(); });
+          menu.appendChild(add);
+        }
+        box.appendChild(menu);
+      });
+      box.append(disc, pencil);
+    }
+    refresh();
+    head.appendChild(box);
     if (person) head.appendChild(el('div', 'sk-profile-person', person));
     if (disp) head.appendChild(el('div', 'sk-profile-display', disp));
     if (second) head.appendChild(el('div', 'sk-profile-subline', second));

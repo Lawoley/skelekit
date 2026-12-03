@@ -238,18 +238,26 @@ for (const n of ['Trio One', 'Trio Two', 'Trio Three']) {
 }
 await tab('attendance');
 await until(() => btnByText('Mark All Present'), 'mark all button');
+await until(() => view.querySelectorAll('.sk-list-row').length >= 15, 'roster painted');
 click(btnByText('Mark All Present'));
-await until(() => viewText().includes('Present: 15'), 'counts after first mark all');
+await until(() => viewText().includes('Not saved yet'), 'drafts staged by mark all');
+check('mark all stages drafts: nothing in the register yet',
+  (await db.Attendance.list({ date: today })).length === 0);
+click(btnByText('Save Attendance'));
+await until(() => viewText().includes('Present: 15'), 'counts after first mark all + save');
 let rowsToday = await db.Attendance.list({ date: today });
 check('mark all once: one row per pupil', rowsToday.length === 15);
 click(btnByText('Mark All Present'));
 await new Promise(r => setTimeout(r, 300));
+check('mark all over an all-present register stages nothing (nothing to change)',
+  !viewText().includes('Not saved yet'));
 rowsToday = await db.Attendance.list({ date: today });
 check('mark all twice: still one row per pupil, no duplicates', rowsToday.length === 15);
 
-// Edit in place: Trio One flips to absent on the same row.
+// Edit in place: Trio One flips to absent on the same row (staged, then saved).
 const trioRow = rowFor('Trio One');
 click(btnByText('Absent', trioRow));
+click(btnByText('Save Attendance'));
 await until(() => viewText().includes('Absent: 1'), 'counts after flip');
 rowsToday = await db.Attendance.list({ date: today });
 check('edit in place: still 15 rows, the flip updated the same day',

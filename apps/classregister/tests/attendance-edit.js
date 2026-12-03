@@ -52,6 +52,11 @@ globalThis.Option = dom.window.Option;
 globalThis.Node = dom.window.Node;
 globalThis.HTMLElement = dom.window.HTMLElement;
 globalThis.localStorage = dom.window.localStorage;
+globalThis.history = dom.window.history;
+globalThis.Event = dom.window.Event;
+globalThis.MouseEvent = dom.window.MouseEvent;
+globalThis.CustomEvent = dom.window.CustomEvent;
+globalThis.KeyboardEvent = dom.window.KeyboardEvent;
 globalThis.confirm = (msg) => { confirmMessages.push(String(msg)); return confirmAnswer; };
 globalThis.alert = (msg) => { alerts.push(String(msg)); };
 dom.window.confirm = globalThis.confirm;
@@ -150,17 +155,29 @@ async function openAttendance(date) {
   await sleep(50);
 }
 
-// (a) Mark -> saved line -> leave and return -> still marked
+// (a) Tap stages a draft -> Save Attendance commits -> leave and return -> still marked
 {
   await openAttendance(today);
   btnIn(rosterRow('Funmi Ade'), 'Present').click();
-  await until(async () => (await db.Attendance.list({ pupil: funmi, date: today })).length === 1,
-    'mark written');
-  const stored = (await db.Attendance.list({ pupil: funmi, date: today }))[0];
-  report('(a) Tapping Present writes the record at once', stored.status === 'present');
   await until(() => {
     const line = view.querySelector('.sk-attendance-saved');
-    return line && line.textContent === 'Marks saved.';
+    return line && line.textContent.startsWith('Not saved yet');
+  }, 'draft state line shows');
+  report('(a) Tapping Present stages a draft — the register is not written yet',
+    (await db.Attendance.list({ pupil: funmi, date: today })).length === 0);
+  report('(a) The staged mark is painted as a draft (dashed outline class)',
+    btnIn(rosterRow('Funmi Ade'), 'Present').className.includes('btn-primary')
+    && btnIn(rosterRow('Funmi Ade'), 'Present').classList.contains('sk-toggle-draft'));
+  report('(a) Save Attendance is offered once a draft exists',
+    ![...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Save Attendance').disabled);
+  [...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Save Attendance').click();
+  await until(async () => (await db.Attendance.list({ pupil: funmi, date: today })).length === 1,
+    'mark written on save');
+  const stored = (await db.Attendance.list({ pupil: funmi, date: today }))[0];
+  report('(a) Saving commits the record', stored.status === 'present');
+  await until(() => {
+    const line = view.querySelector('.sk-attendance-saved');
+    return line && line.textContent === 'All marks saved.';
   }, 'saved line shows');
   report('(a) The view says the marks are saved', true);
 
@@ -171,13 +188,17 @@ async function openAttendance(date) {
     btnIn(rosterRow('Funmi Ade'), 'Present').className.includes('btn-primary'));
 }
 
-// (b) A past date reopens; a flip updates the one record in place
+// (b) A past date reopens; a flip stages, then Save updates the one record in place
 {
   await openAttendance('2026-01-05');
   btnIn(rosterRow('Tunde Bakare'), 'Absent').click();
+  [...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Save Attendance').click();
   await until(async () => (await db.Attendance.list({ pupil: tunde, date: '2026-01-05' })).length === 1,
     'past-date mark written');
   btnIn(rosterRow('Tunde Bakare'), 'Present').click();
+  report('(b) The flip is a draft until Save — the record still says absent',
+    (await db.Attendance.list({ pupil: tunde, date: '2026-01-05' }))[0].status === 'absent');
+  [...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Save Attendance').click();
   await until(async () => {
     const rows = await db.Attendance.list({ pupil: tunde, date: '2026-01-05' });
     return rows.length === 1 && rows[0].status === 'present';
@@ -187,20 +208,24 @@ async function openAttendance(date) {
     rows.length === 1 && rows[0].status === 'present');
 }
 
-// (c) Clear removes just that mark
+// (c) Per-pupil Clear stages an un-mark (no confirm, no danger styling); Save removes just that mark
 {
   await openAttendance(today);
   const clearBtn = btnIn(rosterRow('Funmi Ade'), 'Clear');
   report('(c) A marked roster row offers Clear', !!clearBtn && clearBtn.style.display !== 'none');
+  report('(c) Clear is a plain text action now, not a danger one',
+    !!clearBtn && clearBtn.classList.contains('btn-text') && !clearBtn.classList.contains('btn-text-danger'));
   confirmMessages.length = 0; confirmAnswer = true;
   clearBtn.click();
-  await until(async () => (await db.Attendance.list({ pupil: funmi, date: today })).length === 0,
-    'mark cleared');
-  report('(c) Clear names the mark it removes',
-    confirmMessages.length === 1 && confirmMessages[0].includes('Clear the present mark for Funmi Ade'),
-    JSON.stringify(confirmMessages));
-  report('(c) The row is unmarked again',
+  report('(c) Clear stages without asking', confirmMessages.length === 0, JSON.stringify(confirmMessages));
+  report('(c) The record survives until Save',
+    (await db.Attendance.list({ pupil: funmi, date: today })).length === 1);
+  report('(c) The row is unmarked again on screen',
     !btnIn(rosterRow('Funmi Ade'), 'Present').className.includes('btn-primary'));
+  [...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Save Attendance').click();
+  await until(async () => (await db.Attendance.list({ pupil: funmi, date: today })).length === 0,
+    'mark cleared on save');
+  report('(c) Saving removes just that mark', true);
   report('(c) The other pupil’s mark is untouched',
     (await db.Attendance.list({ pupil: tunde })).length === 1);
 }

@@ -20,6 +20,11 @@ entities:
       - { name: gender, type: enum, values: [female, male], required: true }
       - { name: admissionNo, type: text }
       - { name: email, type: email }
+      - { name: dateOfBirth, type: date }
+      - { name: guardianName, type: text }
+      - { name: guardianPhone, type: phone }
+      - { name: notes, type: text }
+      - { name: picture, type: text, system: true }
     computed:
       - name: attendancePercent
         from: Attendance
@@ -46,6 +51,8 @@ entities:
       - { name: pupil, type: ref, target: Pupil, required: true }
       - { name: date, type: date, required: true, default: today }
       - { name: status, type: enum, values: [present, absent], required: true }
+      - { name: session, type: text, system: true }
+      - { name: term, type: text, system: true }
     unique:
       - [pupil, date]
 
@@ -57,6 +64,10 @@ entities:
       - { name: assessment, type: text, required: true }
       - { name: score, type: number, required: true, min: 0, max: 100 }
       - { name: maxScore, type: number }
+      - { name: typeId, type: text, system: true }
+      - { name: auto, type: boolean, system: true }
+      - { name: session, type: text, system: true }
+      - { name: term, type: text, system: true }
 
 relations:
   - { from: Attendance.pupil, to: Pupil }

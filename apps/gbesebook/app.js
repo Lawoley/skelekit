@@ -20,6 +20,7 @@ import { setCurrency } from '../../kit/money.js';
 import { createNav, registerDirtyCheck, confirmDiscard } from '../../kit/nav.js';
 import { composePersonName, migratePersonNames } from '../../kit/person.js';
 import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.js';
+import { createRecordPicture } from '../../kit/record-picture.js';
 
 
 // Ask the browser to keep this phone's data after the first successful save.
@@ -191,6 +192,7 @@ async function renderView(viewName, params = {}) {
     case 'entries':     return renderEntriesView(params);
     case 'owing':       return renderOwingView();
     case 'reports':     return renderReportsView(params);
+    case 'history':     return renderHistoryView();
     default:            return renderHomeView();
   }
 }
@@ -252,6 +254,7 @@ async function renderHomeView() {
     { label: 'Record Payment', view: 'payment', icon: 'payment', detail: 'Money in' },
     { label: 'Who Owes Me', view: 'owing', icon: 'owing', detail: owingCount ? `${owingCount} owing` : 'All settled' },
     { label: 'Reports', view: 'reports', icon: 'chart', detail: 'Statements and totals' },
+    { label: 'History', view: 'history', icon: 'chart', detail: 'Day, week or month look-back' },
   ];
   viewEl.appendChild(renderHome({
     identity: profile.displayName(),
@@ -277,6 +280,23 @@ function renderSetupView() {
   }));
 }
 
+// Staged record picture for add/edit forms: sits at the top of the form and
+// resets with the form's own Clear/Reset button. getValue() is merged into
+// the saved values (add: via stamp, before db.add; edit: right after the
+// kit form's update, since the kit form owns that call).
+function attachFormPicture(formEl, name, initial) {
+  let comp = createRecordPicture({ name, picture: initial || null });
+  formEl.prepend(comp.el);
+  formEl.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('button[type="button"]');
+    if (!b || !/^(Reset|Clear Form)$/.test(b.textContent.trim())) return;
+    const fresh = createRecordPicture({ name, picture: initial || null });
+    comp.el.replaceWith(fresh.el);
+    comp = fresh;
+  });
+  return { getValue: () => comp.getValue() };
+}
+
 async function renderCustomersView() {
   viewEl.appendChild(viewHeader('Customers', () => nav.backTo('home'), '← Home'));
 
@@ -288,10 +308,13 @@ async function renderCustomersView() {
   addBtn.addEventListener('click', () => {
     if (formEl) { formEl.remove(); formEl = null; addBtn.textContent = 'Add Customer'; return; }
     addBtn.textContent = 'Close Form';
+    let addPic = null;
     formEl = formFor('Customer', {
+      stamp: () => ({ picture: addPic.getValue() }),
       onSaved: () => navigate('customers'),
       onCancel: () => { formEl.remove(); formEl = null; addBtn.textContent = 'Add Customer'; },
     });
+    addPic = attachFormPicture(formEl, 'New Customer', null);
     addBtn.after(formEl);
   });
   viewEl.appendChild(addBtn);
@@ -356,7 +379,12 @@ async function renderCustomerDetailView(customerId, params = {}) {
   if (!initials) { const words = personName(customer).trim().split(/\s+/).filter(Boolean); initials = (words[0] ? words[0][0] : '') + (words[1] ? words[1][0] : ''); }
   const head = el('section', 'detail-head');
   const headTop = el('div', 'detail-head-top');
-  headTop.appendChild(el('div', 'detail-disc', initials.toUpperCase()));
+  const picture = createRecordPicture({
+    name: personName(customer),
+    picture: customer.picture || null,
+    onCommit: async (pic) => { await db.Customer.update(customer.id, { picture: pic }); navigate('customer', { customerId }); },
+  });
+  headTop.appendChild(picture.el);
   const nameWrap = el('div');
   nameWrap.appendChild(el('h1', 'detail-name', personName(customer)));
   if (customer.phone) nameWrap.appendChild(el('p', 'detail-meta', customer.phone));
@@ -384,8 +412,9 @@ async function renderCustomerDetailView(customerId, params = {}) {
     remind.target = '_blank';
     remind.rel = 'noopener';
     remind.href = whatsAppUrl(customer, balN);
+    remind.style.gridColumn = '1 / -1';
     actionsRow.appendChild(remind);
-    if (customer.email) { const mail = el('a', 'btn', 'Remind by Email'); mail.href = emailReminderUrl(customer, balN); actionsRow.appendChild(mail); }
+    if (customer.email) { const mail = el('a', 'btn', 'Remind by Email'); mail.href = emailReminderUrl(customer, balN); mail.style.gridColumn = '1 / -1'; actionsRow.appendChild(mail); }
   }
   viewEl.appendChild(actionsRow);
 
@@ -417,11 +446,17 @@ async function renderCustomerDetailView(customerId, params = {}) {
     if (paymentForm) { paymentForm.remove(); paymentForm = null; }
     if (batchForm) { batchForm.remove(); batchForm = null; }
     if (editForm) { editForm.remove(); editForm = null; return; }
+    let editPic = null;
     editForm = formFor('Customer', {
       record: customer,
-      onSaved: () => navigate('customer', { customerId }),
+      onSaved: async () => {
+        const pic = editPic.getValue();
+        if (pic !== (customer.picture || null)) await db.Customer.update(customerId, { picture: pic });
+        navigate('customer', { customerId });
+      },
       onCancel: () => { editForm.remove(); editForm = null; },
     });
+    editPic = attachFormPicture(editForm, personName(customer), customer.picture);
     formAnchor.after(editForm);
   });
 
@@ -965,7 +1000,14 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
   const cancelBtn = el('button', 'btn', 'Cancel');
   cancelBtn.type = 'button';
   cancelBtn.addEventListener('click', () => onCancel());
-  btns.append(saveBtn, cancelBtn);
+  const resetBtn = el('button', 'btn', editing ? 'Reset' : 'Clear');
+  resetBtn.type = 'button';
+  resetBtn.addEventListener('click', () => {
+    amountInput.value = editing ? String(editPayment.amount) : '';
+    dateInput.value = editing ? editPayment.date : todayISO();
+    showErrors([]);
+  });
+  btns.append(saveBtn, resetBtn, cancelBtn);
   form.appendChild(btns);
 
   function showErrors(problems) {
@@ -1209,7 +1251,31 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   const cancelBtn = el('button', 'btn', 'Cancel');
   cancelBtn.type = 'button';
   cancelBtn.addEventListener('click', () => onCancel());
-  btns.append(saveBtn, cancelBtn);
+  const resetBtn = el('button', 'btn', editing ? 'Reset' : 'Clear Form');
+  resetBtn.type = 'button';
+  resetBtn.addEventListener('click', () => {
+    rows.length = 0;
+    rowsHolder.innerHTML = '';
+    if (editing && originalCredits.length) {
+      for (const entry of originalCredits) {
+        makeRow({
+          item: entry.item || '',
+          qty: entry.quantity != null ? entry.quantity : 1,
+          price: entry.unitPrice != null ? entry.unitPrice : entry.amount,
+          entryId: entry.id,
+        });
+      }
+    } else {
+      makeRow();
+    }
+    dateInput.value = editing
+      ? editOrder.reduce((max, r) => (String(r.date || '') > max ? String(r.date || '') : max), '')
+      : todayISO();
+    if (customerPicker && !editing) customerPicker.value = '';
+    showErrors([]);
+    updateSummary();
+  });
+  btns.append(saveBtn, resetBtn, cancelBtn);
   form.appendChild(btns);
 
   function updateSummary() {
@@ -1422,7 +1488,7 @@ async function renderOwingView() {
   searchInput.type = 'search';
   searchInput.placeholder = 'Search who owes you…';
   searchInput.classList.add('sk-input', 'sk-search-input');
-  const cardsHolder = el('div');
+  const cardsHolder = el('div', 'sk-list-rows');
 
   let owingQuery = '';
   let owingSort = 'biggest';
@@ -1487,7 +1553,7 @@ async function renderOwingView() {
   const advanceHeading = el('h2', 'sk-advance-heading', 'Advance Payments');
   advanceHeading.style.cssText = 'margin:28px 0 4px 0;';
   const advanceTotal = el('div', 'sk-section-total sk-muted-line');
-  const advanceHolder = el('div', 'sk-advance-cards');
+  const advanceHolder = el('div', 'sk-advance-cards sk-list-rows');
   viewEl.appendChild(advanceHeading);
   viewEl.appendChild(advanceTotal);
   viewEl.appendChild(advanceHolder);
@@ -1591,6 +1657,188 @@ async function renderOwingView() {
     owingShown = 50;
     paintOwing();
   });
+}
+
+// ---------------------------------------------------------------------------
+// History view — the book-wide look-back by date (day / week / month)
+// ---------------------------------------------------------------------------
+
+const WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** ISO date string + n days, in UTC (the app stores dates as UTC calendar days). */
+function addDaysISO(iso, n) {
+  const d = new Date(iso + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** { from, to } (inclusive ISO dates) of the day / Monday–Sunday week / calendar month holding `iso`. */
+function historyRange(period, iso) {
+  if (period === 'week') {
+    const dow = new Date(iso + 'T00:00:00Z').getUTCDay(); // 0 = Sunday
+    const from = addDaysISO(iso, -((dow + 6) % 7));
+    return { from, to: addDaysISO(from, 6) };
+  }
+  if (period === 'month') {
+    const [y, m] = iso.split('-').map(Number);
+    const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const mm = String(m).padStart(2, '0');
+    return { from: `${y}-${mm}-01`, to: `${y}-${mm}-${String(last).padStart(2, '0')}` };
+  }
+  return { from: iso, to: iso };
+}
+
+/** 'Mon 1 Dec – Sun 7 Dec 2026'; the start keeps its year only when the range crosses a year. */
+function historyRangeLabel(from, to) {
+  const withDay = (iso) => WEEKDAYS_SHORT[new Date(iso + 'T00:00:00Z').getUTCDay()] + ' ' + formatDateDisplay(iso);
+  if (from === to) return withDay(from);
+  const start = from.slice(0, 4) === to.slice(0, 4) ? withDay(from).replace(/ \d{4}$/, '') : withDay(from);
+  return start + ' – ' + withDay(to);
+}
+
+/**
+ * An entry's date as the History view reads it. Entry.date is required and
+ * validated (YYYY-MM-DD) by the data layer and both forms collect one, but a
+ * record that arrived by restore could lack it: such a record falls back to the
+ * day it was created (createdAt, ISO timestamp → its calendar day).
+ */
+function historyDateOf(e) {
+  if (e.date) return String(e.date);
+  return e.createdAt ? String(e.createdAt).slice(0, 10) : '';
+}
+
+/**
+ * The period's rows in chronological order (date, then creation order). Credit
+ * entries group through the app's own entryGroupBy (one row per order, its
+ * total for goods); ungrouped credits stay single; every payment is its own row.
+ */
+async function historyRows(from, to) {
+  const [all, customers] = await Promise.all([db.Entry.list(), db.Customer.list()]);
+  const nameById = new Map(customers.map((c) => [c.id, personName(c)]));
+  const inRange = all
+    .map((e) => ({ e, date: historyDateOf(e) }))
+    .filter((x) => x.date && x.date >= from && x.date <= to);
+  let credit = 0, paid = 0;
+  const rows = [];
+  const groups = new Map();
+  for (const { e, date } of inRange) {
+    const amount = Number(e.amount) || 0;
+    if (e.kind === 'payment') {
+      paid += amount;
+      rows.push({ type: 'payment', date, id: e.id, customer: e.customer, name: nameById.get(e.customer) || 'Unknown customer', amount, details: 'Payment' });
+      continue;
+    }
+    credit += amount;
+    const key = entryGroupBy(e);
+    if (key) {
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push({ e, date });
+    } else {
+      rows.push({ type: 'entry', date, id: e.id, customer: e.customer, name: nameById.get(e.customer) || 'Unknown customer', amount, details: entryItemText(e, 'goods') });
+    }
+  }
+  for (const list of groups.values()) {
+    const first = list[0].e;
+    rows.push({
+      type: 'order',
+      date: list.reduce((m, x) => (x.date > m ? x.date : m), ''),
+      id: Math.min(...list.map((x) => x.e.id)),
+      customer: first.customer,
+      name: nameById.get(first.customer) || 'Unknown customer',
+      amount: list.reduce((s, x) => s + (Number(x.e.amount) || 0), 0),
+      details: (first.orderNo != null ? 'Order #' + first.orderNo + ': ' : '') + list.slice().sort((a, b) => a.e.id - b.e.id).map((x) => entryItemText(x.e, 'goods')).join(', '),
+    });
+  }
+  rows.sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+  return { rows, credit, paid };
+}
+
+async function renderHistoryView() {
+  viewEl.appendChild(viewHeader('History', () => nav.backTo('home'), '← Home'));
+
+  let period = 'day';
+  const dateInput = el('input', 'sk-input');
+  dateInput.type = 'date';
+  dateInput.value = todayISO();
+  dateInput.setAttribute('aria-label', 'Date');
+
+  const dateRow = el('div', 'sk-no-print');
+  dateRow.appendChild(dateInput);
+  const btnRow = el('div', 'sk-btn-row sk-no-print');
+  const periodBtns = {};
+  for (const [key, label] of [['day', 'Day'], ['week', 'Week'], ['month', 'Month']]) {
+    const b = el('button', 'btn', label);
+    b.type = 'button';
+    b.addEventListener('click', () => { period = key; paint(); });
+    periodBtns[key] = b;
+    btnRow.appendChild(b);
+  }
+  const rangeLine = el('div', 'sk-list-summary');
+  const totalsLine = el('div', 'sk-list-summary');
+  const listEl = el('div');
+  const printBtn = el('button', 'btn', 'Print History');
+  printBtn.type = 'button';
+  viewEl.append(dateRow, btnRow, rangeLine, totalsLine, printBtn, listEl);
+
+  let current = null; // the last painted { title, rows, credit, paid }
+
+  async function paint() {
+    const iso = /^\d{4}-\d{2}-\d{2}$/.test(dateInput.value) ? dateInput.value : todayISO();
+    for (const [key, b] of Object.entries(periodBtns)) b.className = key === period ? 'btn btn-primary' : 'btn';
+    const { from, to } = historyRange(period, iso);
+    const title = historyRangeLabel(from, to);
+    const { rows, credit, paid } = await historyRows(from, to);
+    current = { title, rows, credit, paid };
+    rangeLine.textContent = title;
+    totalsLine.textContent = `Credit given: ${formatMoney(credit)} · Payments received: ${formatMoney(paid)}`;
+    listEl.innerHTML = '';
+    printBtn.style.display = rows.length ? '' : 'none';
+    if (rows.length === 0) { listEl.appendChild(el('div', 'sk-list-empty', 'Nothing recorded in this period.')); return; }
+    for (const r of rows) {
+      const card = el('div', 'balance-card');
+      card.style.cursor = 'pointer';
+      card.setAttribute('role', 'button');
+      card.tabIndex = 0;
+      const label = (r.type === 'payment' ? 'Payment' : 'Order') + ' — ' + r.name;
+      card.appendChild(el('div', 'balance-card__name', label));
+      const amt = el('div', 'balance-card__amount'); fillMoney(amt, formatMoney(r.amount)); card.appendChild(amt);
+      card.appendChild(el('div', 'balance-card__sub', formatDateDisplay(r.date)));
+      const open = () => navigate('customer', { customerId: r.customer });
+      card.addEventListener('click', open);
+      card.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } });
+      listEl.appendChild(card);
+    }
+  }
+
+  dateInput.addEventListener('change', paint);
+
+  printBtn.addEventListener('click', () => {
+    if (!current) return;
+    const old = viewEl.querySelector(':scope > .sk-print-doc');
+    if (old) old.remove();
+    const doc = el('div', 'sk-print-doc');
+    const lh = profile.renderLetterhead();
+    lh.classList.add('sk-letterhead--printonly');
+    doc.appendChild(lh);
+    doc.appendChild(el('div', 'sk-print-title', 'History — ' + current.title));
+    doc.appendChild(el('div', null, `Credit given: ${formatMoney(current.credit)} · Payments received: ${formatMoney(current.paid)}`));
+    const table = el('table');
+    const hr = el('tr');
+    for (const h of ['Date', 'Customer', 'Details', 'Amount']) hr.appendChild(el('th', null, h));
+    const thead = el('thead'); thead.appendChild(hr); table.appendChild(thead);
+    const tbody = el('tbody');
+    for (const r of current.rows) {
+      const tr = el('tr');
+      tr.append(el('td', null, formatDateDisplay(r.date)), el('td', null, r.name), el('td', null, r.details), el('td', null, formatMoney(r.amount)));
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    doc.appendChild(table);
+    viewEl.appendChild(doc);
+    window.print();
+  });
+
+  await paint();
 }
 
 // ---------------------------------------------------------------------------

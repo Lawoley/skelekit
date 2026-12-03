@@ -191,7 +191,7 @@ check('the header is one designed unit in the view, under the Back',
   !!head && head.parentElement === view
   && (backBtn.compareDocumentPosition(head) & window.Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
 check('the name lives inside the header unit', !!head && head.contains(nameHead));
-const disc = head ? head.querySelector('.detail-disc') : null;
+const disc = head ? head.querySelector('.sk-profile-disc') : null;
 check('the unit carries an initials disc with her initials', !!disc && disc.textContent.trim() === 'EO');
 check('the phone is a quiet meta line inside the unit',
   !!head && [...head.querySelectorAll('.detail-meta')].some(m => m.textContent.trim() === '08031112222'));

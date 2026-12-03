@@ -3,13 +3,14 @@
  *
  * Phase 33 — Scores and Subjects are editable from their lists, driven
  * through the real UI (jsdom + fake-indexeddb):
- *   (a) a Score row in the Scores list opens its edit form pre-filled
- *       (pupil, subject, assessment, score); changing 70 -> 60 saves in
- *       place and the pupil's average and grade band follow (A -> B) on
+ *   (a) a Score is edited where scores are now entered — the class entry
+ *       sheet (Phase 40, Item 12): reopening the subject + assessment shows
+ *       the saved score in place; changing 42 -> 36 (of 60) saves the same
+ *       record and the pupil's average and grade band follow (A -> B) on
  *       the pupil page and in the class summary;
- *   (b) a Score row on the pupil's own page opens the same edit form
- *       inline, and saving returns to that pupil's page;
- *   (c) a Score can be deleted from inside its edit form (confirm names
+ *   (b) the pupil page's "Add Scores" door opens the same entry sheet;
+ *       entering a CA 1 score there records it against the pupil;
+ *   (c) a Score is deleted from its row in the Scores list (confirm names
  *       the assessment);
  *   (d) a Subject row opens its edit form; renaming the subject keeps
  *       its scores resolving to it in the Scores list;
@@ -86,7 +87,7 @@ const maths = await db.Subject.add({ name: 'Maths' });
 const art = await db.Subject.add({ name: 'Art' });
 const adaeze = await db.Pupil.add({ firstName: 'Adaeze', lastName: 'Obi', gender: 'female' });
 const bello = await db.Pupil.add({ firstName: 'Bello', lastName: 'Plain', gender: 'male' });
-const score1 = await db.Score.add({ pupil: adaeze, subject: maths, assessment: 'Test 1', score: 70 });
+const score1 = await db.Score.add({ pupil: adaeze, subject: maths, assessment: 'Exam', score: 42, maxScore: 60 });
 const score2 = await db.Score.add({ pupil: bello, subject: maths, assessment: 'Quiz', score: 50 });
 
 // --- Boot the real app ---------------------------------------------------------
@@ -155,33 +156,35 @@ async function openPupil(name) {
   }, 'pupil page for ' + name);
 }
 
-// (a) Global Score edit: 70 -> 60, average and band follow
+// (a) Class entry sheet edit: reopen Maths + Exam, 42 -> 36, average and band follow
 {
   await tab('scores');
-  await until(() => rowFor('Test 1'), 'scores list render');
-  await menuAction(rowFor('Test 1'), 'Edit');
-  await until(() => view.querySelector('form input[type="number"]'), 'score edit form opens');
-  const form = view.querySelector('form');
-  report('(a) The Score row menu Edit opens its edit form (score pre-filled 70)',
-    form.querySelector('input[type="number"]').value === '70');
-  report('(a) The assessment picker is pre-filled with the recorded type',
-    form.querySelector('select.sk-input').value === 'Test 1');
-  report('(a) In edit mode the pupil is fixed by the record (no pupil picker)',
-    form.querySelectorAll('.sk-ref-picker').length === 1);
-  report('(a) The subject picker carries the score\u2019s subject',
-    form.querySelector('.sk-ref-picker').value === String(maths));
-  const del = btnIn(form, 'Delete score');
-  report('(a) The edit form carries a Delete score',
-    !!del && del.classList.contains('btn-danger'));
-
-  const scoreInput = form.querySelector('input[type="number"]');
-  scoreInput.value = '60';
-  scoreInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-  btnIn(form, 'Save Score').click();
-  await until(async () => (await db.Score.get(score1)).score === 60, 'score updated');
-  report('(a) Saving updates the same record in place (70 -> 60)',
+  await until(() => rowFor('Exam'), 'scores list render');
+  btnIn(view, 'Add Scores').click();
+  await until(() => view.querySelector('.sk-form select.sk-input'), 'entry panel opens');
+  const box = view.querySelector('.sk-form');
+  const pickByText = (sel, text) => {
+    const opt = [...sel.options].find(o => o.textContent.trim() === text);
+    sel.value = opt.value;
+    sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  };
+  const [subjSel, typeSel] = box.querySelectorAll('select.sk-input');
+  pickByText(subjSel, 'Maths');
+  pickByText(typeSel, 'Exam');
+  const entryRow = () => [...box.querySelectorAll('.sk-list-row')]
+    .find(r => r.textContent.includes('Adaeze Obi'));
+  await until(() => entryRow() && entryRow().querySelector('input'), 'entry list for Maths + Exam');
+  const inp = entryRow().querySelector('input');
+  report('(a) Reopening the set shows the saved score in place (42, out of 60)',
+    inp.value === '42' && entryRow().textContent.includes('/60'),
+    inp.value + ' ' + entryRow().textContent);
+  inp.value = '36';
+  inp.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  btnIn(box, 'Save Scores').click();
+  await until(async () => (await db.Score.get(score1)).score === 36, 'score updated');
+  report('(a) Saving updates the same record in place (42 -> 36 of 60)',
     (await db.Score.list({ pupil: adaeze })).length === 1);
-  await until(() => rowFor('Test 1'), 'scores list after save');
+  await until(() => rowFor('Exam'), 'scores list after save');
 
   await openPupil('Adaeze Obi');
   const figure = view.querySelector('.detail-figure');
@@ -199,40 +202,47 @@ async function openPupil(name) {
     tr.textContent.includes('60') && tr.textContent.includes('B'), tr.textContent);
 }
 
-// (b) Pupil-page Score edit, inline
+// (b) The pupil page's Add Scores door opens the entry sheet; a CA 1 score lands from there
 {
   await openPupil('Adaeze Obi');
-  await until(() => rowFor('Test 1'), 'pupil page score row');
-  await menuAction(rowFor('Test 1'), 'Edit');
-  await until(() => view.querySelector('form input[type="number"]'), 'inline score form opens');
-  report('(b) The form opens inline on the pupil\u2019s page (her name still heads the page)',
-    !!view.querySelector('h1.detail-name'));
-  const form = view.querySelector('form');
-  const typeSel = form.querySelector('select.sk-input');
-  typeSel.value = 'CA 1';
-  typeSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-  const bScore = form.querySelector('input[type="number"]');
-  bScore.value = '18';
-  bScore.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-  btnIn(form, 'Save Score').click();
+  await until(() => btnIn(view, 'Add Scores'), 'pupil page Add Scores door');
+  btnIn(view, 'Add Scores').click();
+  await until(() => view.querySelector('.sk-form select.sk-input'), 'entry panel opens from the pupil page');
+  const box = view.querySelector('.sk-form');
+  const pickByText = (sel, text) => {
+    const opt = [...sel.options].find(o => o.textContent.trim() === text);
+    sel.value = opt.value;
+    sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  };
+  const [subjSel, typeSel] = box.querySelectorAll('select.sk-input');
+  pickByText(subjSel, 'Maths');
+  pickByText(typeSel, 'CA 1');
+  const entryRow = () => [...box.querySelectorAll('.sk-list-row')]
+    .find(r => r.textContent.includes('Adaeze Obi'));
+  await until(() => entryRow() && entryRow().querySelector('input'), 'entry list for Maths + CA 1');
+  const inp = entryRow().querySelector('input');
+  report('(b) A type with no score yet starts blank (not zero)', inp.value === '');
+  inp.value = '18';
+  inp.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  btnIn(box, 'Save Scores').click();
   await until(async () => {
-    const s = await db.Score.get(score1);
-    return s.assessment === 'CA 1' && s.maxScore === 20 && s.score === 18;
-  }, 'assessment updated');
-  report('(b) Saving the inline edit updates the record and returns to her page',
-    !!view.querySelector('h1.detail-name'));
+    const rows = await db.Score.list({ pupil: adaeze, subject: maths });
+    return rows.some(s => s.assessment === 'CA 1' && s.score === 18 && s.maxScore === 20);
+  }, 'CA 1 score recorded');
+  report('(b) The door leads to the same sheet and the score is recorded with its type basis', true);
 }
 
-// (c) Score deleted from inside its edit form
+// (c) Score deleted from its row in the Scores list
 {
   await tab('scores');
   await until(() => rowFor('Quiz'), 'scores list render');
-  await menuAction(rowFor('Quiz'), 'Edit');
-  await until(() => view.querySelector('form input[type="number"]'), 'quiz edit form opens');
   resetDialogs(true);
-  btnIn(view.querySelector('form'), 'Delete score').click();
-  await until(async () => (await db.Score.get(score2)) === null, 'score deleted from its form');
-  report('(c) In-form Delete confirm names the assessment',
+  const delBtn = [...rowFor('Quiz').querySelectorAll('button')]
+    .find(b => b.textContent.trim() === 'Delete');
+  report('(c) The score row carries a direct Delete', !!delBtn);
+  delBtn.click();
+  await until(async () => (await db.Score.get(score2)) === null, 'score deleted from its row');
+  report('(c) Row Delete confirm names the assessment',
     confirmMessages.length === 1 && confirmMessages[0] === 'Delete "Quiz"? This cannot be undone.',
     JSON.stringify(confirmMessages));
   report('(c) Score gone, no alert', alerts.length === 0, JSON.stringify(alerts));
@@ -268,8 +278,8 @@ async function openPupil(name) {
   await db.Attendance.add({ pupil: bello, date: '2026-01-07', status: 'present' });
   await openPupil('Bello Plain');
   report('(e) Tapping a Pupils row opens that pupil\u2019s page', true);
-  await until(() => rowFor('2026-01-07'), 'attendance mark listed on the pupil page');
-  await menuAction(rowFor('2026-01-07'), 'Edit');
+  await until(() => rowFor('7 Jan 2026'), 'attendance mark listed on the pupil page');
+  await menuAction(rowFor('7 Jan 2026'), 'Edit');
   await until(() => view.querySelector('form [data-field="status"] select'), 'mark edit form opens');
   report('(e) The mark\u2019s Edit opens its record form', true);
   btnIn(view.querySelector('form'), 'Cancel').click();
@@ -285,11 +295,11 @@ async function openPupil(name) {
   btnIn(view.querySelector('form'), 'Delete subject').click();
   await sleep(300);
   report('(f) Refused in plain words, exactly',
-    alerts.length === 1 && alerts[0] === 'This subject has 1 score. Delete that score first.',
+    alerts.length === 1 && alerts[0] === 'This subject has 2 scores. Delete those scores first.',
     JSON.stringify(alerts));
-  report('(f) Subject and its score both survive',
+  report('(f) Subject and its scores both survive',
     (await db.Subject.get(maths)) !== null &&
-    (await db.Score.list({ subject: maths })).length === 1);
+    (await db.Score.list({ subject: maths })).length === 2);
 }
 
 // (g) Scoreless subject deletes from inside its edit form

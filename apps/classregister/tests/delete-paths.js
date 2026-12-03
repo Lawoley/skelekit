@@ -137,12 +137,15 @@ function resetDialogs(answer) {
   confirmMessages.length = 0; alerts.length = 0; confirmAnswer = answer;
 }
 
-// (a) A score, deleted from the Scores list
+// (a) A score, deleted from the Scores list (Phase 40: rows carry a direct Delete)
 {
   await tab('scores');
   await until(() => view.textContent.includes('Quiz'), 'scores list render');
   resetDialogs(true);
-  await menuAction(rowFor('Quiz'), 'Delete');
+  const delBtn = [...rowFor('Quiz').querySelectorAll('button')]
+    .find(b => b.textContent.trim() === 'Delete');
+  report('(a) The score row carries its own Delete action', !!delBtn);
+  delBtn.click();
   await until(async () => (await db.Score.list({ pupil: bello })).length === 0, 'score deleted');
   report('(a) Score delete confirm names the assessment',
     confirmMessages.length === 1 && confirmMessages[0] === 'Delete "Quiz"? This cannot be undone.',

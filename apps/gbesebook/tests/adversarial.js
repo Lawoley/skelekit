@@ -240,7 +240,7 @@ const fig = document.querySelector('.detail-figure');
 check('whale: the figure prints ₦999,999,999 whole', !!fig && fig.textContent.includes('Outstanding: ₦999,999,999'));
 check('whale: the figure wears the owed style', !!fig && fig.classList.contains('detail-figure--owed'));
 check('whale: the header disc carries his initials',
-  document.querySelector('.detail-disc').textContent === 'AO');
+  document.querySelector('.sk-profile-disc').textContent.trim() === 'AO');
 checkClean('whale detail');
 
 // --- detail surface: exact settle has no Remind, advance is green ---

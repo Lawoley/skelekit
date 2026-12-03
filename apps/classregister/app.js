@@ -10,6 +10,7 @@
 import { db } from './generated/db.js';
 import { formFor, listFor, forms } from './generated/forms.js';
 import { schema } from './generated/schema.js';
+import { createFormEngine } from '../../kit/forms.js';
 import { createBackup } from '../../kit/backup.js';
 import { createReportEngine, formatDateDisplay } from '../../kit/reports.js';
 import { createProfile } from '../../kit/profile.js';
@@ -20,6 +21,7 @@ import { DRIVE_CLIENT_ID } from './config.js';
 import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.js';
 import { createNav, registerDirtyCheck } from '../../kit/nav.js';
 import { composePersonName, migratePersonNames } from '../../kit/person.js';
+import { createRecordPicture } from '../../kit/record-picture.js';
 
 
 // Ask the browser to keep this phone's data after the first successful save.
@@ -73,45 +75,247 @@ const byAvgDesc = (a, b) => (((b.averageScore ?? -1)) - ((a.averageScore ?? -1))
 const byOldest = (a, b) => a.id - b.id;
 
 const CR_SETTINGS_KEY = 'skelekit-classregister-settings';
-const DEFAULT_TYPES = [{ name: 'CA 1', max: 20 }, { name: 'CA 2', max: 20 }, { name: 'Test', max: 20 }, { name: 'Assignment', max: 10 }, { name: 'Exam', max: 60 }];
-const DEFAULT_BANDS = [{ grade: 'A', min: 70 }, { grade: 'B', min: 60 }, { grade: 'C', min: 50 }, { grade: 'D', min: 45 }, { grade: 'E', min: 40 }, { grade: 'F', min: 0 }];
+const DEFAULT_TYPES = [
+  { id: 'ca1', name: 'CA 1', max: 20, counts: true },
+  { id: 'ca2', name: 'CA 2', max: 20, counts: true },
+  { id: 'test', name: 'Test', max: 20, counts: true },
+  { id: 'assignment', name: 'Assignment', max: 10, counts: true },
+  { id: 'exam', name: 'Exam', max: 60, counts: true },
+];
+const DEFAULT_BANDS = [
+  { grade: 'A', min: 70, remark: 'Excellent' }, { grade: 'B', min: 60, remark: 'Very Good' },
+  { grade: 'C', min: 50, remark: 'Good' }, { grade: 'D', min: 45, remark: 'Fair' },
+  { grade: 'E', min: 40, remark: 'Pass' }, { grade: 'F', min: 0, remark: 'Fail' },
+];
+const DEFAULT_LIMIT = 100;
+
+const slugOf = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'type';
+function freshTypeId(name, taken) {
+  const base = 't-' + slugOf(name);
+  let id = base;
+  for (let n = 2; taken.has(id); n++) id = base + n;
+  taken.add(id);
+  return id;
+}
 
 function loadCRSettings() {
   try {
     const raw = JSON.parse(localStorage.getItem(CR_SETTINGS_KEY) || 'null');
-    if (raw && Array.isArray(raw.types) && raw.types.length && Array.isArray(raw.bands) && raw.bands.length) return raw;
+    if (raw && Array.isArray(raw.types) && raw.types.length && Array.isArray(raw.bands) && raw.bands.length) {
+      const taken = new Set(raw.types.filter(t => t && t.id).map(t => String(t.id)));
+      const types = raw.types.map(t => {
+        const out = { ...t };
+        if (!out.id) out.id = freshTypeId(out.name, taken);
+        if (out.counts === undefined) out.counts = true;
+        return out;
+      });
+      const bands = raw.bands.map(b => {
+        const out = { ...b };
+        if (out.remark === undefined || out.remark === null) {
+          const d = DEFAULT_BANDS.find(x => x.grade === out.grade);
+          out.remark = d ? d.remark : '';
+        }
+        return out;
+      });
+      const limit = Number.isFinite(Number(raw.limit)) && Number(raw.limit) > 0 ? Number(raw.limit) : DEFAULT_LIMIT;
+      return { types, bands, limit };
+    }
   } catch (_) {}
-  return { types: DEFAULT_TYPES.map(t => ({ ...t })), bands: DEFAULT_BANDS.map(b => ({ ...b })) };
+  return { types: DEFAULT_TYPES.map(t => ({ ...t })), bands: DEFAULT_BANDS.map(b => ({ ...b })), limit: DEFAULT_LIMIT };
 }
 let crSettings = loadCRSettings();
 
 function saveCRSettings() {
   try { localStorage.setItem(CR_SETTINGS_KEY, JSON.stringify(crSettings)); } catch (_) {}
-  applyGradeBands();
+  applyAssessmentConfig();
 }
 
-function applyGradeBands() {
+let originalAverageRule = null;
+let originalAttendanceRule = null;
+function applyAssessmentConfig() {
   const pupil = schema.entities.find(e => e.name === 'Pupil');
   if (!pupil || !Array.isArray(pupil.computed)) return;
   const def = pupil.computed.find(c => c.name === 'gradeBand');
-  if (!def) return;
-  const bands = [...crSettings.bands].sort((a, b) => b.min - a.min);
-  const parts = bands.map((b, i) => {
-    const hi = i === 0 ? 100 : Math.round((bands[i - 1].min - 0.1) * 10) / 10;
-    return b.grade + ' = ' + b.min + '-' + hi;
-  });
-  def.rule = 'from averageScore: ' + parts.join(', ') + '; empty if the pupil has no scores';
+  if (def) {
+    const bands = [...crSettings.bands].sort((a, b) => b.min - a.min);
+    const parts = bands.map((b, i) => {
+      const hi = i === 0 ? 100 : Math.round((bands[i - 1].min - 0.1) * 10) / 10;
+      return b.grade + ' = ' + b.min + '-' + hi;
+    });
+    def.rule = 'from averageScore: ' + parts.join(', ') + '; empty if the pupil has no scores';
+  }
+  const avg = pupil.computed.find(c => c.name === 'averageScore');
+  if (avg) {
+    if (originalAverageRule === null) originalAverageRule = avg.rule;
+    const counted = crSettings.types.filter(t => t.counts !== false);
+    avg.rule = counted.length === crSettings.types.length
+      ? originalAverageRule
+      : originalAverageRule + '; counting type ids: ' + counted.map(t => t.id).join(', ');
+    avg.rule += contextSuffix();
+  }
+  const att = pupil.computed.find(c => c.name === 'attendancePercent');
+  if (att) {
+    if (originalAttendanceRule === null) originalAttendanceRule = att.rule;
+    att.rule = originalAttendanceRule + contextSuffix();
+  }
 }
-applyGradeBands();
+function contextSuffix() {
+  const v = ctxNow(), h = termStamp();
+  return '; context: view=' + v.session + '|' + v.term + '; home=' + h.session + '|' + h.term;
+}
+
+const scoreHasTypeId = () => {
+  const sc = schema.entities.find(e => e.name === 'Score');
+  return !!(sc && sc.fields.some(f => f.name === 'typeId'));
+};
 
 async function migrateScores() {
   const types = crSettings.types;
+  const canType = scoreHasTypeId();
   for (const s of await db.Score.list()) {
-    if (s.maxScore !== undefined && s.maxScore !== null) continue;
     const t = types.find(t => String(t.name).toLowerCase() === String(s.assessment || '').toLowerCase());
-    await db.Score.update(s.id, { maxScore: t ? t.max : 100 });
+    const patch = {};
+    if (s.maxScore === undefined || s.maxScore === null) patch.maxScore = t ? t.max : 100;
+    if (canType && !s.typeId && t) patch.typeId = t.id;
+    if (Object.keys(patch).length) await db.Score.update(s.id, patch);
   }
 }
+
+// ---- Term keying ----
+function termStamp() {
+  let v = {};
+  try { v = profile.load() || {}; } catch (_) {}
+  return { session: String(v.session || '').trim(), term: String(v.term || '').trim() };
+}
+const SESSIONS_KEY = 'skelekit-classregister-sessions';
+const TERM_NAMES = ['First', 'Second', 'Third'];
+let viewCtx = null; // null = follow the profile
+function ctxNow() { return viewCtx || termStamp(); }
+function sameCtx(a, b) { return a.session === b.session && a.term === b.term; }
+function closedSessions() {
+  try {
+    const o = JSON.parse(localStorage.getItem(SESSIONS_KEY) || '{}');
+    return o && Array.isArray(o.closed) ? o.closed.map(String) : [];
+  } catch (_) { return []; }
+}
+function isClosedSession(sess) {
+  return closedSessions().includes(sess) && sess !== termStamp().session;
+}
+function ctxEditable() { return ctxNow().session === termStamp().session; }
+function inCtx(row, ctx) {
+  const home = termStamp();
+  const s = row.session || home.session, t = row.term || home.term;
+  return s === ctx.session && t === ctx.term;
+}
+// The kit list only takes an equality filter, which hides unstamped rows. This engine reads
+// Score through the same inCtx test the computed figures use, so an unstamped record shows
+// where it is counted.
+const ctxForms = createFormEngine({
+  ...db,
+  Score: { ...db.Score, list: async (f) => (await db.Score.list(f)).filter(r => inCtx(r, ctxNow())) },
+});
+function ctxListFor(entityName, options) {
+  return ctxForms.renderList(schema, entityName, options);
+}
+async function knownSessions() {
+  const set = new Set();
+  const home = termStamp().session;
+  if (home) set.add(home);
+  for (const x of closedSessions()) if (x) set.add(x);
+  for (const r of [...(await db.Score.list()), ...(await db.Attendance.list())]) if (r.session) set.add(r.session);
+  return [...set];
+}
+function setViewCtx(ctx) {
+  viewCtx = ctx && !sameCtx(ctx, termStamp()) ? { session: ctx.session, term: ctx.term } : null;
+  applyAssessmentConfig();
+  const cur = nav.current();
+  if (cur) navigate(cur.view, cur.params || {});
+}
+async function migrateTermKeys() {
+  const stamp = termStamp();
+  for (const table of [db.Score, db.Attendance]) {
+    for (const r of await table.list()) {
+      if (!r.session && !r.term) await table.update(r.id, { ...stamp });
+    }
+  }
+}
+applyAssessmentConfig();
+
+function autoSuffix() {
+  const m = document.createElement('span');
+  m.className = 'sk-muted-text';
+  m.textContent = ' · automatic';
+  return m;
+}
+
+// ---- Attendance as an automatic assessment ----
+async function syncAttendanceAssessment(ctx = termStamp()) {
+  const type = crSettings.types.find(t => t.auto === 'attendance');
+  const scores = await db.Score.list();
+  if (!type) {
+    for (const r of scores) if (r.auto === true && inCtx(r, ctx)) await db.Score.remove(r.id);
+    return;
+  }
+  const nameLc = String(type.name).toLowerCase();
+  const mine = scores.filter(r => inCtx(r, ctx) && (r.typeId
+    ? r.typeId === type.id
+    : (r.auto === true && String(r.assessment || '').toLowerCase() === nameLc)));
+  const counts = new Map();
+  for (const a of (await db.Attendance.list()).filter(r => inCtx(r, ctx))) {
+    const c = counts.get(a.pupil) || { present: 0, days: 0 };
+    if (a.status === 'present' || a.status === 'absent') {
+      c.days++;
+      if (a.status === 'present') c.present++;
+    }
+    counts.set(a.pupil, c);
+  }
+  const subjects = await db.Subject.list();
+  const pupils = await db.Pupil.list();
+  const stamp = { session: ctx.session, term: ctx.term };
+  for (const p of pupils) {
+    const c = counts.get(p.id);
+    const pupilRows = mine.filter(r => r.pupil === p.id);
+    if (!c || c.days === 0) {
+      for (const r of pupilRows) await db.Score.remove(r.id);
+      continue;
+    }
+    const mark = Math.round((c.present / c.days) * type.max * 10) / 10;
+    for (const subj of subjects) {
+      const rows = pupilRows.filter(r => r.subject === subj.id);
+      const values = {
+        pupil: p.id, subject: subj.id, assessment: type.name, typeId: type.id,
+        score: mark, maxScore: type.max, auto: true, ...stamp,
+      };
+      if (rows.length) {
+        await db.Score.update(rows[0].id, values);
+        for (const extra of rows.slice(1)) await db.Score.remove(extra.id);
+      } else {
+        await db.Score.add(values);
+      }
+    }
+    for (const r of pupilRows) if (!subjects.some(x => x.id === r.subject)) await db.Score.remove(r.id);
+  }
+  const pupilIds = new Set(pupils.map(p => p.id));
+  for (const r of mine) if (!pupilIds.has(r.pupil)) await db.Score.remove(r.id);
+}
+async function syncAllAttendanceTerms() {
+  const home = termStamp();
+  const seen = new Map();
+  const add = (c) => seen.set(c.session + '|' + c.term, c);
+  add(home);
+  for (const a of await db.Attendance.list()) {
+    add({ session: a.session || home.session, term: a.term || home.term });
+  }
+  for (const c of seen.values()) await syncAttendanceAssessment(c);
+}
+let attendanceSyncChain = Promise.resolve();
+function queueAttendanceSync(ctx = null) {
+  attendanceSyncChain = attendanceSyncChain
+    .then(() => (ctx ? syncAttendanceAssessment(ctx) : syncAllAttendanceTerms()))
+    .catch(() => {});
+  return attendanceSyncChain;
+}
+window.addEventListener('skelekit:marks-config-saved', () => { queueAttendanceSync(); });
 
 function todayISO() {
   return new Date().toISOString().slice(0, 10);
@@ -233,14 +437,409 @@ async function renderView(viewName, params = {}) {
     case 'pupil':       return renderPupilDetailView(params.pupilId, params);
     case 'subjects':    return renderSubjectsView();
     case 'attendance':  return renderAttendanceView();
-    case 'scores':      return renderScoresView();
+    case 'scores':      return renderScoresView(params);
     case 'summary':     return renderSummaryView();
+    case 'session-report': return renderSessionReportView();
+    case 'pupil-annual-report': return renderPupilAnnualReportView(params.pupilId, params.session);
+    case 'pupil-report': return renderPupilReportView(params.pupilId);
+    case 'class-report': return renderClassReportView();
     default:            return renderPupilsView();
   }
 }
 
 const nav = createNav({ render: (view, params) => renderView(view, params) });
 function navigate(viewName, params = {}) { nav.go(viewName, params); }
+
+// ---- Term banner + switcher ----
+function termBannerLabel(ctx) {
+  const home = termStamp();
+  let label = ctx.term + ' Term' + (ctx.session ? ' · ' + ctx.session : '');
+  if (ctx.session !== home.session) label += ' — past session, viewing only';
+  else if (ctx.term !== home.term) label += ' — past term';
+  return label;
+}
+function renderTermBanner() {
+  const box = el('div');
+  box.style.marginBottom = '16px';
+  const btn = el('button', 'btn btn-block', termBannerLabel(ctxNow()));
+  btn.setAttribute('aria-expanded', 'false');
+  const panel = el('div', 'sk-list');
+  panel.hidden = true;
+  btn.addEventListener('click', async () => {
+    if (!panel.hidden) { panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); return; }
+    panel.innerHTML = '';
+    const home = termStamp();
+    const choose = (c) => { panel.hidden = true; setViewCtx(c); };
+    const addRow = (label, handler) => {
+      const b = el('button', 'btn btn-block', label);
+      b.addEventListener('click', handler);
+      panel.appendChild(b);
+    };
+    for (const t of TERM_NAMES) addRow(t + ' Term', () => choose({ session: home.session, term: t }));
+    for (const sess of (await knownSessions()).filter(x => x !== home.session).sort()) {
+      for (const t of TERM_NAMES) addRow(t + ' Term · ' + sess + ' — viewing only', () => choose({ session: sess, term: t }));
+    }
+    addRow('Whole Session Report', () => { panel.hidden = true; navigate('session-report'); });
+    panel.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+  });
+  box.append(btn, panel);
+  return box;
+}
+
+// ---------------------------------------------------------------------------
+// Whole-session layer: annual engine, class annual report, individual annual report
+// ---------------------------------------------------------------------------
+const PROMOTIONS_KEY = 'skelekit-classregister-promotions';
+const PROMOTION_VERDICTS = ['Promoted', 'Promoted on Trial', 'Advised to Repeat'];
+function loadPromotions() {
+  try {
+    const o = JSON.parse(localStorage.getItem(PROMOTIONS_KEY) || '{}');
+    return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+  } catch (_) { return {}; }
+}
+function promotionFor(session, pupilId) {
+  const m = loadPromotions()[session];
+  const v = m && typeof m === 'object' ? m[pupilId] : '';
+  return PROMOTION_VERDICTS.includes(v) ? v : '';
+}
+function savePromotion(session, pupilId, verdict) {
+  const all = loadPromotions();
+  const m = all[session] && typeof all[session] === 'object' ? all[session] : {};
+  if (verdict) m[pupilId] = verdict; else delete m[pupilId];
+  all[session] = m;
+  try { localStorage.setItem(PROMOTIONS_KEY, JSON.stringify(all)); } catch (_) { /* storage blocked */ }
+}
+const round2 = (v) => Math.round(Number(v) * 100) / 100;
+const round1 = (v) => Math.round(Number(v) * 10) / 10;
+
+async function annualSubjectGrades(pupilId, session) {
+  const byTerm = {};
+  for (const term of TERM_NAMES) byTerm[term] = await subjectGrades(pupilId, { session, term });
+  return annualGradesFrom(byTerm);
+}
+function annualGradesFrom(byTerm) {
+  const ids = new Map();
+  for (const term of TERM_NAMES) for (const g of byTerm[term]) ids.set(g.subjectId, g.subjectName);
+  const out = [];
+  for (const [subjectId, subjectName] of ids) {
+    const terms = {};
+    const have = [];
+    for (const term of TERM_NAMES) {
+      const g = byTerm[term].find(x => x.subjectId === subjectId);
+      terms[term] = g ? g.percentage : null;
+      if (g) have.push(g.percentage);
+    }
+    if (!have.length) continue;
+    const annual = round2(have.reduce((s, v) => s + v, 0) / have.length);
+    const band = bandFor(annual);
+    out.push({ subjectId, subjectName, terms, annual, band, remark: band ? band.remark : '' });
+  }
+  out.sort((x, y) => x.subjectName.localeCompare(y.subjectName));
+  return out;
+}
+async function annualOverall(pupilId, session) {
+  const grades = await annualSubjectGrades(pupilId, session);
+  if (!grades.length) return null;
+  const average = round2(grades.reduce((s, g) => s + g.annual, 0) / grades.length);
+  const band = bandFor(average);
+  return { average, band, remark: band ? band.remark : '' };
+}
+// Annual figures for every pupil from three term tables (one pass per term).
+async function computeAnnualTable(session) {
+  const tables = {};
+  for (const term of TERM_NAMES) tables[term] = await computeClassTable({ session, term });
+  const pupils = await db.Pupil.list();
+  const grades = new Map(), overall = new Map();
+  const subjEntries = new Map(), overallEntries = [];
+  for (const p of pupils) {
+    const byTerm = {};
+    for (const term of TERM_NAMES) byTerm[term] = tables[term].grades.get(p.id) || [];
+    const out = annualGradesFrom(byTerm);
+    grades.set(p.id, out);
+    let ov = null;
+    if (out.length) {
+      const average = round2(out.reduce((s, g) => s + g.annual, 0) / out.length);
+      const band = bandFor(average);
+      ov = { average, band, remark: band ? band.remark : '' };
+      overallEntries.push({ pupilId: p.id, value: average });
+    }
+    overall.set(p.id, ov);
+    for (const g of out) {
+      if (!subjEntries.has(g.subjectId)) subjEntries.set(g.subjectId, []);
+      subjEntries.get(g.subjectId).push({ pupilId: p.id, value: g.annual });
+    }
+  }
+  const subjectPositions = new Map();
+  for (const [id, entries] of subjEntries) subjectPositions.set(id, positionsFor(entries));
+  return { grades, overall, subjectPositions, overallPositions: positionsFor(overallEntries) };
+}
+async function annualSubjectPositions(subjectId, session) {
+  const entries = [];
+  for (const p of await db.Pupil.list()) {
+    const g = (await annualSubjectGrades(p.id, session)).find(x => x.subjectId === subjectId);
+    if (g) entries.push({ pupilId: p.id, value: g.annual });
+  }
+  return positionsFor(entries);
+}
+async function annualOverallPositions(session) {
+  const entries = [];
+  for (const p of await db.Pupil.list()) {
+    const o = await annualOverall(p.id, session);
+    if (o) entries.push({ pupilId: p.id, value: o.average });
+  }
+  return positionsFor(entries);
+}
+async function cumulativeAttendance(pupilId, session) {
+  const home = termStamp().session;
+  const rows = (await db.Attendance.list({ pupil: pupilId })).filter(r => (r.session || home) === session);
+  let present = 0, days = 0;
+  for (const r of rows) {
+    if (r.status === 'present') { present++; days++; }
+    else if (r.status === 'absent') days++;
+  }
+  return { present, days, pct: days ? Math.round(1000 * present / days) / 10 : null };
+}
+async function termsWithGradedData(session) {
+  let n = 0;
+  for (const term of TERM_NAMES) {
+    const t = await computeClassTable({ session, term });
+    for (const g of t.grades.values()) if (g.length) { n++; break; }
+  }
+  return n;
+}
+
+async function buildSessionReport(session) {
+  const doc = el('div');
+  doc.appendChild(profile.renderLetterhead());
+  doc.appendChild(el('div', 'sk-print-title', 'Whole Session Report — ' + session));
+  const pupils = [...(await db.Pupil.list())].sort(byLastName);
+  const data = [];
+  const subjectCols = new Map();
+  const table = await computeAnnualTable(session);
+  for (const p of pupils) {
+    const grades = table.grades.get(p.id) || [];
+    for (const g of grades) subjectCols.set(g.subjectId, g.subjectName);
+    data.push({ p, byId: new Map(grades.map(g => [g.subjectId, g])), overall: table.overall.get(p.id) || null });
+  }
+  if (!subjectCols.size) {
+    doc.appendChild(el('p', null, 'No scores recorded yet for this session.'));
+    return doc;
+  }
+  const cols = [...subjectCols.entries()].sort((a, b) => a[1].localeCompare(b[1], undefined, { sensitivity: 'base' }));
+  const positions = table.overallPositions;
+  const rows = data.map(d => [
+    personName(d.p),
+    ...cols.map(([id]) => {
+      const g = d.byId.get(id);
+      return g ? `${round1(g.annual)}% (${g.band ? g.band.grade : '—'})` : '—';
+    }),
+    d.overall ? round1(d.overall.average) + '%' : '—',
+    positions.get(d.p.id) ? ordinal(positions.get(d.p.id)) : '—',
+  ]);
+  const mean = (arr) => round1(arr.reduce((s, v) => s + v, 0) / arr.length);
+  const avgs = data.filter(d => d.overall).map(d => d.overall.average);
+  const footer = ['Class average',
+    ...cols.map(([id]) => {
+      const v = data.filter(d => d.byId.has(id)).map(d => d.byId.get(id).annual);
+      return v.length ? mean(v) + '%' : '—';
+    }),
+    avgs.length ? mean(avgs) + '%' : '—', ''];
+  doc.appendChild(reportTable(['Pupil', ...cols.map(c => c[1]), 'Average', 'Position'], rows, footer));
+  return doc;
+}
+
+async function buildAnnualPupilReport(pupil, session) {
+  const doc = el('div');
+  doc.appendChild(profile.renderLetterhead());
+  doc.appendChild(el('div', 'sk-print-title', 'Annual Report — ' + session));
+
+  const idRow = el('div');
+  idRow.style.cssText = 'display:flex;gap:16px;align-items:center;margin:12px 0;';
+  if (pupil.picture) {
+    const img = el('img');
+    img.src = pupil.picture;
+    img.alt = personName(pupil);
+    img.style.cssText = 'width:84px;height:84px;object-fit:cover;border-radius:12px;';
+    idRow.appendChild(img);
+  }
+  const block = el('div');
+  block.appendChild(el('h2', null, personName(pupil)));
+  const second = profile.secondLine();
+  if (second) block.appendChild(el('div', null, second));
+  if (pupil.dateOfBirth) {
+    const age = ageFromISO(pupil.dateOfBirth);
+    block.appendChild(el('div', null, 'Date of Birth: ' + formatDateDisplay(pupil.dateOfBirth) + (age != null ? ' · Age ' + age : '')));
+  }
+  idRow.appendChild(block);
+  doc.appendChild(idRow);
+
+  const table = await computeAnnualTable(session);
+  const grades = table.grades.get(pupil.id) || [];
+  if (grades.length) {
+    const pct = (v) => v == null ? '—' : v + '%';
+    const rows = [];
+    for (const g of grades) {
+      const pos = (table.subjectPositions.get(g.subjectId) || new Map()).get(pupil.id);
+      rows.push([g.subjectName, pct(g.terms.First), pct(g.terms.Second), pct(g.terms.Third),
+        round1(g.annual) + '%', g.band ? g.band.grade : '', g.remark || '', pos ? ordinal(pos) : '']);
+    }
+    doc.appendChild(reportTable(['Subject', 'First', 'Second', 'Third', 'Annual', 'Grade', 'Remark', 'Position'], rows));
+  } else {
+    doc.appendChild(el('p', null, 'No scores recorded yet for this session.'));
+  }
+  const ov = table.overall.get(pupil.id) || null;
+  if (ov) {
+    const opos = table.overallPositions.get(pupil.id);
+    let line = `Annual Average: ${round1(ov.average)}%`;
+    if (ov.band) line += ` · ${ov.band.grade} — ${ov.remark}`;
+    if (opos) line += ` · ${ordinal(opos)} in class`;
+    const p = el('p', null, line);
+    p.style.fontWeight = '700';
+    doc.appendChild(p);
+  }
+  const att = await cumulativeAttendance(pupil.id, session);
+  doc.appendChild(el('p', null, att.days === 0
+    ? 'Attendance for the session: no register days yet'
+    : `Attendance for the session: ${att.present} of ${att.days} days (${att.pct}%)`));
+  const verdict = promotionFor(session, pupil.id);
+  doc.appendChild(el('p', null, 'Promotion: ' + (verdict || 'not recorded')));
+  return doc;
+}
+
+async function renderSessionReportView() {
+  viewEl.appendChild(viewHeader('Whole Session Report', () => nav.backTo('home'), '← Home'));
+  const sessions = (await knownSessions()).sort();
+  let shown = ctxNow().session;
+  const body = el('div');
+  viewEl.appendChild(body);
+  async function draw() {
+    body.innerHTML = '';
+    if (sessions.length > 1) {
+      const row = el('div');
+      row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px 0;';
+      for (const s of sessions) {
+        const b = el('button', s === shown ? 'btn btn-primary' : 'btn', s);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', s === shown ? 'true' : 'false');
+        b.addEventListener('click', () => { shown = s; draw(); });
+        row.appendChild(b);
+      }
+      body.appendChild(row);
+    }
+    const partial = shown === termStamp().session && (await termsWithGradedData(shown)) < 3;
+    const title = 'Whole Session Report — ' + shown + (partial ? ' (so far)' : '');
+    const h = el('h2', null, title);
+    h.style.margin = '8px 0 12px 0';
+    body.appendChild(h);
+    const scroller = el('div');
+    scroller.style.overflowX = 'auto';
+    const report = await buildSessionReport(shown);
+    const printed = report.querySelector('.sk-print-title');
+    if (printed) printed.textContent = title;
+    scroller.appendChild(report);
+    body.appendChild(scroller);
+
+    const pupils = [...(await db.Pupil.list())].sort(byLastName);
+    const list = el('div');
+    list.style.cssText = 'display:flex;flex-direction:column;gap:8px;margin-top:16px;align-items:flex-start;';
+    for (const p of pupils) {
+      const b = el('button', 'btn', personName(p) + ' — Annual Report');
+      b.type = 'button';
+      b.addEventListener('click', () => navigate('pupil-annual-report', { pupilId: p.id, session: shown }));
+      list.appendChild(b);
+    }
+    body.appendChild(list);
+
+    const printBtn = el('button', 'btn btn-primary', 'Print Class Annual Report');
+    printBtn.type = 'button';
+    printBtn.style.marginTop = '16px';
+    const sess = shown;
+    printBtn.addEventListener('click', printReportDoc(() => buildSessionReport(sess), '@page { size: landscape; margin: 10mm; }'));
+    body.appendChild(printBtn);
+  }
+  await draw();
+}
+
+async function renderPupilAnnualReportView(pupilId, session) {
+  const pupil = await db.Pupil.get(pupilId);
+  if (!pupil) {
+    viewEl.appendChild(viewHeader('Pupil not found', () => nav.backTo('session-report')));
+    return;
+  }
+  session = session || ctxNow().session;
+  viewEl.appendChild(viewHeader('Annual Report', () => nav.backTo('session-report'), '← Back'));
+  const holder = el('div');
+  viewEl.appendChild(holder);
+  holder.appendChild(await buildAnnualPupilReport(pupil, session));
+
+  if (session === termStamp().session) {
+    const ov = await annualOverall(pupil.id, session);
+    const row = el('div');
+    row.style.cssText = 'display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px;';
+    row.appendChild(el('span', null, 'Annual average: ' + (ov ? round1(ov.average) + '%' : '—')));
+    const sel = el('select', 'sk-input');
+    sel.setAttribute('aria-label', 'Promotion');
+    const opts = [['', 'Choose…'], ...PROMOTION_VERDICTS.map(v => [v, v])];
+    for (const [value, label] of opts) {
+      const o = el('option', null, label);
+      o.value = value;
+      sel.appendChild(o);
+    }
+    sel.value = promotionFor(session, pupil.id);
+    sel.addEventListener('change', async () => {
+      savePromotion(session, pupil.id, sel.value);
+      holder.innerHTML = '';
+      holder.appendChild(await buildAnnualPupilReport(pupil, session));
+    });
+    row.appendChild(sel);
+    viewEl.appendChild(row);
+  }
+  const printBtn = el('button', 'btn btn-primary', 'Print Annual Report');
+  printBtn.type = 'button';
+  printBtn.style.marginTop = '16px';
+  printBtn.addEventListener('click', printReportDoc(() => buildAnnualPupilReport(pupil, session)));
+  viewEl.appendChild(printBtn);
+}
+
+function renderSessionSettingsSection() {
+  const wrap = el('div');
+  wrap.style.marginTop = '24px';
+  viewEl.appendChild(wrap);
+  const stamp = termStamp();
+  wrap.appendChild(el('h2', null, 'Session'));
+  wrap.appendChild(el('p', null, `Current session: ${stamp.session || '(not set)'} · ${stamp.term || 'First'} Term`));
+  const inp = el('input', 'sk-input');
+  inp.type = 'text';
+  inp.placeholder = 'New session, e.g. 2026/2027';
+  inp.setAttribute('aria-label', 'New session name');
+  const msg = el('p', null, '');
+  msg.style.cssText = 'color:var(--color-danger);font-weight:600;display:none;';
+  const btn = el('button', 'btn', 'Start New Session');
+  btn.type = 'button';
+  btn.style.marginTop = '12px';
+  const fail = (t) => { msg.textContent = t; msg.style.display = ''; };
+  btn.addEventListener('click', () => {
+    msg.style.display = 'none';
+    const name = inp.value.trim();
+    const cur = termStamp();
+    if (!name) return fail('Enter a name for the new session.');
+    if (/[;|]/.test(name)) return fail('A session name cannot contain ; or |.');
+    if (name === cur.session) return fail('That is already the current session. Enter a new name.');
+    if (!window.confirm(`Start ${name}? ${cur.session || 'The current session'} will close and become viewing-only — its records stay, printable, never deleted. Pupils, subjects and the marks setup carry over.`)) return;
+    let o = {};
+    try { o = JSON.parse(localStorage.getItem(SESSIONS_KEY) || '{}') || {}; } catch (_) { o = {}; }
+    const closed = Array.isArray(o.closed) ? o.closed.map(String) : [];
+    if (cur.session && !closed.includes(cur.session)) closed.push(cur.session);
+    try { localStorage.setItem(SESSIONS_KEY, JSON.stringify({ ...o, closed })); } catch (_) { /* storage blocked */ }
+    profile.save({ ...profile.load(), session: name, term: 'First' });
+    viewCtx = null;
+    applyAssessmentConfig();
+    profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') });
+    navigate('settings');
+  });
+  wrap.append(inp, msg, btn);
+}
 
 // ---------------------------------------------------------------------------
 // Pupils view — the roster
@@ -295,188 +894,234 @@ function renderSettingsView() {
     driveClientId: DRIVE_CLIENT_ID,
     appDisplayName: 'ClassRegister',
     hasRecords: () => backup.hasData(),
-    onRestored: () => { profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') }); navigate('pupils'); },
+    onRestored: async () => { await migrateTermKeys(); profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') }); navigate('pupils'); },
   }));
   renderCRSettingsSections();
+  renderSessionSettingsSection();
 }
 
 function renderCRSettingsSections() {
-  // Assessment types
-  const typesSec = el('div');
-  typesSec.style.marginTop = '24px';
-  typesSec.appendChild(el('h2', null, 'Assessment Types'));
-  for (const t of crSettings.types) {
-    const row = el('div');
-    row.style.cssText = 'display:flex;gap:10px;margin-bottom:8px;align-items:center;';
-    const nm = el('span', null, t.name);
-    nm.style.flex = '1';
-    const inp = el('input', 'sk-input');
-    inp.type = 'number';
-    inp.style.width = '110px';
-    inp.value = t.max;
-    inp.dataset.typeName = t.name;
-    row.append(nm, inp);
-    typesSec.appendChild(row);
-  }
-  const saveTypes = el('button', 'btn', 'Save Assessment Types');
-  saveTypes.addEventListener('click', () => {
-    const inputs = [...typesSec.querySelectorAll('input[data-type-name]')];
-    const vals = inputs.map(i => ({ name: i.dataset.typeName, max: i.value === '' ? NaN : Number(i.value) }));
-    if (vals.some(v => !Number.isFinite(v.max) || !(v.max > 0))) {
-      alert('Each maximum must be a number above 0.');
-      return;
+  const wrap = el('div');
+  wrap.style.marginTop = '24px';
+  viewEl.appendChild(wrap);
+  const counted = (types) => types.reduce((n, t) => n + (t.counts !== false && Number.isFinite(Number(t.max)) ? Number(t.max) : 0), 0);
+  const styleTotal = (line, total, limit) => {
+    const over = total > limit;
+    line.textContent = over ? 'Total ' + total + ' of ' + limit + ' — over the limit' : 'Total ' + total + ' of ' + limit;
+    line.style.color = over ? 'var(--color-danger)' : '';
+    line.style.fontWeight = over ? '600' : '';
+  };
+
+  function renderView() {
+    wrap.innerHTML = '';
+    wrap.appendChild(el('h2', null, 'Marks Setup'));
+    wrap.appendChild(el('h3', null, 'Assessment Types'));
+    for (const t of crSettings.types) {
+      let text = t.name + ' — ' + t.max;
+      if (t.auto === 'attendance') text += ' · automatic, from attendance';
+      if (t.counts === false) text += ' · not counted';
+      wrap.appendChild(el('p', null, text));
     }
-    crSettings.types = vals;
-    saveCRSettings();
-    navigate('settings');
-  });
-  typesSec.appendChild(saveTypes);
-  viewEl.appendChild(typesSec);
-
-  // Grade bands
-  const bandsSec = el('div');
-  bandsSec.style.marginTop = '24px';
-  bandsSec.appendChild(el('h2', null, 'Grade Bands'));
-  for (const b of crSettings.bands) {
-    const row = el('div');
-    row.style.cssText = 'display:flex;gap:10px;margin-bottom:8px;align-items:center;';
-    const g = el('input', 'sk-input');
-    g.type = 'text';
-    g.style.width = '80px';
-    g.value = b.grade;
-    g.dataset.bandGrade = '1';
-    const m = el('input', 'sk-input');
-    m.type = 'number';
-    m.style.width = '110px';
-    m.value = b.min;
-    m.dataset.bandMin = '1';
-    row.append(g, m);
-    bandsSec.appendChild(row);
-  }
-  const saveBands = el('button', 'btn', 'Save Grade Bands');
-  saveBands.addEventListener('click', () => {
-    const gs = [...bandsSec.querySelectorAll('input[data-band-grade]')];
-    const ms = [...bandsSec.querySelectorAll('input[data-band-min]')];
-    const rows = gs.map((g, i) => ({ grade: g.value.trim(), min: ms[i].value === '' ? NaN : Number(ms[i].value) }));
-    if (rows.some(r => !r.grade || !Number.isFinite(r.min) || r.min < 0)) {
-      alert('Each band needs a letter and a minimum of 0 or more.');
-      return;
+    const total = el('p', 'sk-muted-line');
+    styleTotal(total, counted(crSettings.types), crSettings.limit);
+    wrap.appendChild(total);
+    wrap.appendChild(el('h3', null, 'Grade Bands'));
+    for (const b of crSettings.bands) {
+      wrap.appendChild(el('p', null, b.grade + ' — ' + b.min + ' and above' + (b.remark ? ' · ' + b.remark : '')));
     }
-    crSettings.bands = rows;
-    saveCRSettings();
-    navigate('settings');
-  });
-  bandsSec.appendChild(saveBands);
-  viewEl.appendChild(bandsSec);
-}
-
-// ---------------------------------------------------------------------------
-// Score form — hand-written: score is checked against the assessment's maximum
-// ---------------------------------------------------------------------------
-
-function makeScoreForm({ record = null, fixedPupilId = null, onSaved, onCancel, onDeleted = null }) {
-  const form = el('form', 'sk-form');
-  let pupilId = record ? record.pupil : fixedPupilId;
-  let subjectId = record ? record.subject : null;
-  let typeName = record ? String(record.assessment || '') : crSettings.types[0].name;
-  const types = crSettings.types.map(t => ({ ...t }));
-  if (record && !types.some(t => String(t.name).toLowerCase() === typeName.toLowerCase())) {
-    types.unshift({ name: typeName, max: record.maxScore || 100 });
-  } else if (record) {
-    const hit = types.find(t => String(t.name).toLowerCase() === typeName.toLowerCase());
-    typeName = hit.name;
+    const edit = el('button', 'btn', 'Edit');
+    edit.type = 'button';
+    edit.style.marginTop = '12px';
+    edit.addEventListener('click', renderEdit);
+    wrap.appendChild(edit);
   }
-  const currentMax = () => (types.find(t => t.name === typeName) || types[0]).max;
 
-  let picker = null;
-  if (!record && fixedPupilId == null) {
-    form.appendChild(el('label', null, 'Pupil'));
-    picker = forms.createRefPicker({
-      schema, target: 'Pupil', placeholder: 'Choose a pupil',
-      onChange: () => { pupilId = picker.value ? Number(picker.value) : null; },
+  function renderEdit() {
+    wrap.innerHTML = '';
+    const types = crSettings.types.map(t => ({ ...t, counts: t.counts !== false }));
+    const bands = crSettings.bands.map(b => ({ ...b }));
+    const taken = new Set(types.map(t => t.id));
+    const rowStyle = 'display:flex;gap:10px;margin-bottom:8px;align-items:center;flex-wrap:wrap;';
+
+    wrap.appendChild(el('h2', null, 'Marks Setup'));
+    wrap.appendChild(el('h3', null, 'Assessment Types'));
+    const typesBox = el('div');
+    const total = el('p', 'sk-muted-line');
+    const limitRow = el('div');
+    limitRow.style.cssText = rowStyle;
+    const limitLbl = el('label', null, 'Total limit');
+    const limitInp = el('input', 'sk-input');
+    limitInp.type = 'number';
+    limitInp.style.width = '90px';
+    limitInp.value = crSettings.limit;
+    limitRow.append(limitLbl, limitInp);
+
+    const refreshTotal = () => {
+      const lim = limitInp.value === '' ? NaN : Number(limitInp.value);
+      styleTotal(total, counted(types), Number.isFinite(lim) ? lim : 0);
+    };
+
+    function drawTypes() {
+      typesBox.innerHTML = '';
+      types.forEach((t, i) => {
+        const row = el('div');
+        row.style.cssText = rowStyle;
+        const nm = el('input', 'sk-input');
+        nm.type = 'text';
+        nm.value = t.name;
+        nm.placeholder = 'Name';
+        nm.style.flex = '1';
+        nm.style.minWidth = '120px';
+        nm.addEventListener('input', () => { t.name = nm.value; });
+        const mx = el('input', 'sk-input');
+        mx.type = 'number';
+        mx.style.width = '90px';
+        mx.value = t.max;
+        mx.addEventListener('input', () => { t.max = mx.value === '' ? NaN : Number(mx.value); });
+        const cl = el('label');
+        cl.style.cssText = 'display:flex;gap:6px;align-items:center;';
+        const cb = el('input');
+        cb.type = 'checkbox';
+        cb.checked = t.counts;
+        cb.addEventListener('change', () => { t.counts = cb.checked; });
+        cl.append(cb, document.createTextNode('Counts towards the total'));
+        const rm = el('button', 'btn-text', 'Remove');
+        rm.type = 'button';
+        rm.addEventListener('click', () => { types.splice(i, 1); drawTypes(); refreshTotal(); });
+        row.append(nm, mx, cl, rm);
+        if (t.auto === 'attendance') row.appendChild(el('span', 'sk-muted-text', 'Automatic — from attendance'));
+        typesBox.appendChild(row);
+      });
+      addAtt.style.display = types.some(t => t.auto === 'attendance') ? 'none' : '';
+    }
+    typesBox.addEventListener('input', refreshTotal);
+    typesBox.addEventListener('change', refreshTotal);
+    limitInp.addEventListener('input', refreshTotal);
+
+    const addType = el('button', 'btn', 'Add Assessment');
+    addType.type = 'button';
+    addType.addEventListener('click', () => {
+      types.push({ id: freshTypeId('', taken), name: '', max: 10, counts: true });
+      drawTypes(); refreshTotal();
     });
-    form.appendChild(picker);
-  }
+    const addAtt = el('button', 'btn', 'Add Attendance (automatic)');
+    addAtt.type = 'button';
+    addAtt.addEventListener('click', () => {
+      types.push({ id: freshTypeId('Attendance', taken), name: 'Attendance', max: 10, counts: true, auto: 'attendance' });
+      drawTypes(); refreshTotal();
+    });
+    const typeBtns = el('div');
+    typeBtns.style.cssText = rowStyle;
+    typeBtns.append(addType, addAtt);
 
-  form.appendChild(el('label', null, 'Subject'));
-  const subjectPicker = forms.createRefPicker({
-    schema, target: 'Subject', placeholder: 'Choose a subject',
-    value: subjectId != null ? String(subjectId) : null,
-    initialId: subjectId,
-    onChange: () => { subjectId = subjectPicker.value ? Number(subjectPicker.value) : null; },
-  });
-  form.appendChild(subjectPicker);
-
-  form.appendChild(el('label', null, 'Assessment'));
-  const typeSel = el('select', 'sk-input');
-  for (const t of types) {
-    const o = el('option', null, t.name);
-    o.value = t.name;
-    if (t.name === typeName) o.selected = true;
-    typeSel.appendChild(o);
-  }
-  form.appendChild(typeSel);
-
-  const scoreLabel = el('label', null, 'Score (out of ' + currentMax() + ')');
-  form.appendChild(scoreLabel);
-  const scoreInput = el('input', 'sk-input');
-  scoreInput.type = 'number';
-  scoreInput.step = 'any';
-  scoreInput.value = record ? record.score : '';
-  form.appendChild(scoreInput);
-  typeSel.addEventListener('change', () => {
-    typeName = typeSel.value;
-    scoreLabel.textContent = 'Score (out of ' + currentMax() + ')';
-  });
-
-  const err = el('p', null, '');
-  err.style.cssText = 'color:var(--color-danger);font-weight:600;display:none;';
-  form.appendChild(err);
-  const fail = (msg) => { err.textContent = msg; err.style.display = ''; };
-
-  const snap = () => [pupilId, subjectId, typeName, scoreInput.value].join('|');
-  let clean = snap();
-  const markClean = () => { clean = snap(); };
-  registerDirtyCheck(() => form.isConnected && snap() !== clean);
-
-  const btnRow = el('div');
-  btnRow.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;';
-  const saveBtn = el('button', 'btn btn-primary', record ? 'Save Score' : 'Add Score');
-  saveBtn.type = 'button';
-  const cancelBtn = el('button', 'btn', 'Cancel');
-  cancelBtn.type = 'button';
-  btnRow.append(saveBtn, cancelBtn);
-  if (record && onDeleted) {
-    const delBtn = el('button', 'btn btn-danger', 'Delete score');
-    delBtn.type = 'button';
-    delBtn.addEventListener('click', () => onDeleted(record));
-    btnRow.appendChild(delBtn);
-  }
-  form.appendChild(btnRow);
-
-  cancelBtn.addEventListener('click', () => { onCancel && onCancel(); });
-  form.addEventListener('submit', (e) => e.preventDefault());
-  saveBtn.addEventListener('click', async () => {
-    err.style.display = 'none';
-    const raw = scoreInput.value;
-    const num = Number(raw);
-    const max = currentMax();
-    if (pupilId == null) return fail('Choose a pupil.');
-    if (subjectId == null) return fail('Choose a subject.');
-    if (String(raw).trim() === '' || Number.isNaN(num)) return fail('Enter a score.');
-    if (num < 0) return fail('Score cannot be less than 0.');
-    if (num > max) return fail('Score cannot be more than ' + max + ' for ' + typeName + '.');
-    const values = { pupil: pupilId, subject: subjectId, assessment: typeName, score: num, maxScore: max };
-    try {
-      if (record) await db.Score.update(record.id, values);
-      else await db.Score.add(values);
-    } catch (e) {
-      return fail(Array.isArray(e) ? e.map(String).join(' ') : String((e && e.message) || e));
+    const bandsBox = el('div');
+    function drawBands() {
+      bandsBox.innerHTML = '';
+      bands.forEach((b, i) => {
+        const row = el('div');
+        row.style.cssText = rowStyle;
+        const g = el('input', 'sk-input');
+        g.type = 'text'; g.style.width = '70px'; g.placeholder = 'Grade'; g.value = b.grade;
+        g.addEventListener('input', () => { b.grade = g.value; });
+        const m = el('input', 'sk-input');
+        m.type = 'number'; m.style.width = '90px'; m.value = b.min;
+        m.addEventListener('input', () => { b.min = m.value === '' ? NaN : Number(m.value); });
+        const r = el('input', 'sk-input');
+        r.type = 'text'; r.style.flex = '1'; r.style.minWidth = '120px'; r.placeholder = 'Remark'; r.value = b.remark || '';
+        r.addEventListener('input', () => { b.remark = r.value; });
+        const rm = el('button', 'btn-text', 'Remove');
+        rm.type = 'button';
+        rm.addEventListener('click', () => { bands.splice(i, 1); drawBands(); });
+        row.append(g, m, r, rm);
+        bandsBox.appendChild(row);
+      });
     }
-    markClean();
-    onSaved && onSaved();
-  });
-  return form;
+    const addBand = el('button', 'btn', 'Add Grade Band');
+    addBand.type = 'button';
+    addBand.addEventListener('click', () => { bands.push({ grade: '', min: 0, remark: '' }); drawBands(); });
+
+    drawTypes(); drawBands(); refreshTotal();
+
+    const err = el('p', null, '');
+    err.style.cssText = 'color:var(--color-danger);font-weight:600;display:none;';
+    const fail = (msg) => { err.textContent = msg; err.style.display = ''; };
+
+    const snap = () => JSON.stringify([types, bands, limitInp.value]);
+    const clean = snap();
+    registerDirtyCheck(() => wrap.isConnected && snap() !== clean);
+
+    const saveBtn = el('button', 'btn btn-primary', 'Save Marks Setup');
+    saveBtn.type = 'button';
+    const cancelBtn = el('button', 'btn', 'Cancel');
+    cancelBtn.type = 'button';
+    cancelBtn.addEventListener('click', renderView);
+    const btnRow = el('div');
+    btnRow.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;';
+    btnRow.append(saveBtn, cancelBtn);
+
+    saveBtn.addEventListener('click', async () => {
+      err.style.display = 'none';
+      // Validate types
+      if (!types.length) return fail('Add at least one assessment type.');
+      const seen = new Set();
+      for (const t of types) {
+        const name = String(t.name || '').trim();
+        if (!name) return fail('Every assessment needs a name.');
+        if (/[,;]/.test(name)) return fail('Assessment names cannot contain commas or semicolons (' + name + ').');
+        if (seen.has(name.toLowerCase())) return fail('Two assessments are named "' + name + '". Names must be different.');
+        seen.add(name.toLowerCase());
+        if (!Number.isFinite(t.max) || !(t.max > 0)) return fail('The maximum for ' + name + ' must be a number above 0.');
+      }
+      const lim = limitInp.value === '' ? NaN : Number(limitInp.value);
+      if (!Number.isFinite(lim) || !(lim > 0)) return fail('The total limit must be a number above 0.');
+      // Validate bands
+      if (!bands.length) return fail('Add at least one grade band.');
+      const grades = new Set(); const mins = new Set();
+      for (const b of bands) {
+        const grade = String(b.grade || '').trim();
+        if (!grade) return fail('Every grade band needs a grade.');
+        if (grades.has(grade.toLowerCase())) return fail('Two grade bands use the grade "' + grade + '". Grades must be different.');
+        grades.add(grade.toLowerCase());
+        if (!Number.isFinite(b.min) || b.min < 0) return fail('The minimum for grade ' + grade + ' must be 0 or more.');
+        if (mins.has(b.min)) return fail('Two grade bands start at ' + b.min + '. Each minimum must be different.');
+        mins.add(b.min);
+      }
+      // Removal guard
+      const keep = new Set(types.map(t => t.id));
+      const removed = crSettings.types.filter(t => !keep.has(t.id));
+      let doomed = [];
+      if (removed.length) {
+        const scores = await db.Score.list();
+        doomed = scores.filter(s => removed.some(t => s.typeId ? s.typeId === t.id
+          : String(s.assessment || '').toLowerCase() === String(t.name).toLowerCase()));
+        if (doomed.length) {
+          const names = removed.map(t => t.name).join(', ');
+          if (!window.confirm('Removing ' + names + ' will also delete ' + doomed.length + ' recorded ' + plural(doomed.length, 'score', 'scores') + '. Continue?')) return;
+        }
+      }
+      try {
+        for (const s of doomed) await db.Score.remove(s.id);
+      } catch (e) {
+        return fail(Array.isArray(e) ? e.map(String).join(' ') : String((e && e.message) || e));
+      }
+      crSettings.types = types.map(t => {
+        const out = { id: t.id, name: String(t.name).trim(), max: t.max, counts: !!t.counts };
+        if (t.auto) out.auto = t.auto;
+        return out;
+      });
+      crSettings.bands = bands
+        .map(b => ({ grade: String(b.grade).trim(), min: b.min, remark: String(b.remark || '').trim() }))
+        .sort((a, b) => b.min - a.min);
+      crSettings.limit = lim;
+      saveCRSettings();
+      window.dispatchEvent(new CustomEvent('skelekit:marks-config-saved'));
+      navigate('settings');
+    });
+
+    wrap.append(typesBox, typeBtns, total, limitRow, el('h3', null, 'Grade Bands'), bandsBox, addBand, err, btnRow);
+  }
+
+  renderView();
 }
 
 function renderSetupView() {
@@ -485,11 +1130,28 @@ function renderSetupView() {
   }));
 }
 
+// Staged record picture for add/edit forms: sits at the top of the form and
+// resets with the form's own Clear/Reset button. getValue() is merged into
+// the saved values (add: via stamp, before db.add; edit: right after the
+// kit form's update, since the kit form owns that call).
+function attachFormPicture(formEl, name, initial) {
+  let comp = createRecordPicture({ name, picture: initial || null });
+  formEl.prepend(comp.el);
+  formEl.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('button[type="button"]');
+    if (!b || !/^(Reset|Clear Form)$/.test(b.textContent.trim())) return;
+    const fresh = createRecordPicture({ name, picture: initial || null });
+    comp.el.replaceWith(fresh.el);
+    comp = fresh;
+  });
+  return { getValue: () => comp.getValue() };
+}
+
 async function renderPupilsView() {
   viewEl.appendChild(viewHeader('Pupils', () => nav.backTo('home'), '← Home'));
 
-  const printRow = el('div');
-  printRow.style.cssText = 'margin-bottom:16px;';
+  const pupilActions = el('div', 'sk-btn-stack');
+  pupilActions.style.marginBottom = '20px';
   const printBtn = el('button', 'btn', 'Print Class Summary');
   printBtn.addEventListener('click', async () => {
     try {
@@ -523,22 +1185,23 @@ async function renderPupilsView() {
       alert('Could not print: ' + ((err && err.message) || err));
     }
   });
-  printRow.appendChild(printBtn);
-  viewEl.appendChild(printRow);
 
   let formEl = null;
   const addBtn = el('button', 'btn btn-primary btn-block', 'Add Pupil');
-  addBtn.style.marginBottom = '20px';
   addBtn.addEventListener('click', () => {
     if (formEl) { formEl.remove(); formEl = null; addBtn.textContent = 'Add Pupil'; return; }
     addBtn.textContent = 'Close Form';
+    let addPic = null;
     formEl = formFor('Pupil', {
+      stamp: () => ({ picture: addPic.getValue() }),
       onSaved: () => navigate('pupils'),
       onCancel: () => { formEl.remove(); formEl = null; addBtn.textContent = 'Add Pupil'; },
     });
-    addBtn.after(formEl);
+    addPic = attachFormPicture(formEl, 'New Pupil', null);
+    pupilActions.after(formEl);
   });
-  viewEl.appendChild(addBtn);
+  pupilActions.append(printBtn, addBtn);
+  viewEl.appendChild(pupilActions);
 
   const scoreCounts = new Map();
   for (const s of await db.Score.list()) scoreCounts.set(s.pupil, (scoreCounts.get(s.pupil) || 0) + 1);
@@ -649,6 +1312,326 @@ async function confirmRemove(table, record, name) {
   return true;
 }
 
+// --- Grading engine: computed from committed rows only, never stored ---
+function typeForScore(row) {
+  const types = crSettings.types || [];
+  if (row && row.typeId) {
+    const t = types.find(x => x.id === row.typeId);
+    if (t) return t;
+  }
+  const name = String((row && row.assessment) || '').trim().toLowerCase();
+  if (!name) return null;
+  return types.find(x => String(x.name || '').trim().toLowerCase() === name) || null;
+}
+function bandFor(pct) {
+  const bands = [...(crSettings.bands || [])].sort((a, b) => b.min - a.min);
+  if (!bands.length || pct == null || !Number.isFinite(Number(pct))) return null;
+  const b = bands.find(x => pct >= x.min);
+  return b ? { grade: b.grade, remark: b.remark || '' } : null;
+}
+async function subjectGrades(pupilId, ctx) {
+  const rows = (await db.Score.list({ pupil: pupilId })).filter(r => inCtx(r, ctx));
+  const subjects = await subjectMap();
+  const acc = new Map();
+  for (const r of rows) {
+    const t = typeForScore(r);
+    if (!t || t.counts === false) continue;
+    const score = Number(r.score), max = Number(r.maxScore);
+    if (!Number.isFinite(score) || !Number.isFinite(max)) continue;
+    const a = acc.get(r.subject) || { total: 0, maxTotal: 0 };
+    a.total += score; a.maxTotal += max;
+    acc.set(r.subject, a);
+  }
+  const out = [];
+  for (const [subjectId, a] of acc) {
+    if (!(a.maxTotal > 0)) continue;
+    const subj = subjects.get(subjectId);
+    const percentage = Math.round(1000 * a.total / a.maxTotal) / 10;
+    const band = bandFor(percentage);
+    out.push({
+      subjectId, subjectName: subj ? subj.name : 'subject',
+      total: Math.round(a.total * 100) / 100, maxTotal: Math.round(a.maxTotal * 100) / 100,
+      percentage, band, remark: band ? band.remark : '',
+    });
+  }
+  out.sort((x, y) => x.subjectName.localeCompare(y.subjectName));
+  return out;
+}
+async function overallFor(pupilId, ctx) {
+  const grades = await subjectGrades(pupilId, ctx);
+  if (!grades.length) return null;
+  const average = Math.round(10 * grades.reduce((s, g) => s + g.percentage, 0) / grades.length) / 10;
+  const band = bandFor(average);
+  return { average, band, remark: band ? band.remark : '' };
+}
+function positionsFor(entries) {
+  const r2 = (v) => Math.round(Number(v) * 100) / 100;
+  const sorted = entries.map(e => ({ pupilId: e.pupilId, v: r2(e.value) })).sort((a, b) => b.v - a.v);
+  const map = new Map();
+  let pos = 0, prev = null;
+  sorted.forEach((e, i) => {
+    if (prev === null || e.v !== prev) { pos = i + 1; prev = e.v; }
+    map.set(e.pupilId, pos);
+  });
+  return map;
+}
+function ordinal(n) {
+  const m100 = n % 100;
+  if (m100 >= 11 && m100 <= 13) return n + 'th';
+  const m10 = n % 10;
+  return n + (m10 === 1 ? 'st' : m10 === 2 ? 'nd' : m10 === 3 ? 'rd' : 'th');
+}
+async function classSubjectPositions(subjectId, ctx) {
+  const entries = [];
+  for (const p of await db.Pupil.list()) {
+    const g = (await subjectGrades(p.id, ctx)).find(x => x.subjectId === subjectId);
+    if (g) entries.push({ pupilId: p.id, value: g.percentage });
+  }
+  return positionsFor(entries);
+}
+async function classOverallPositions(ctx) {
+  const entries = [];
+  for (const p of await db.Pupil.list()) {
+    const o = await overallFor(p.id, ctx);
+    if (o) entries.push({ pupilId: p.id, value: o.average });
+  }
+  return positionsFor(entries);
+}
+// One pass for a whole term: reads Score and Subject once, computes every pupil's
+// per-subject grades, overall, and the subject/overall positions in memory.
+// Same rules as subjectGrades/overallFor (which stay for single-pupil callers).
+async function computeClassTable(ctx) {
+  const [pupils, scoreRows, subjects] = await Promise.all([db.Pupil.list(), db.Score.list(), subjectMap()]);
+  const accByPupil = new Map();
+  for (const r of scoreRows) {
+    if (!inCtx(r, ctx)) continue;
+    const t = typeForScore(r);
+    if (!t || t.counts === false) continue;
+    const score = Number(r.score), max = Number(r.maxScore);
+    if (!Number.isFinite(score) || !Number.isFinite(max)) continue;
+    let bySubj = accByPupil.get(r.pupil);
+    if (!bySubj) { bySubj = new Map(); accByPupil.set(r.pupil, bySubj); }
+    const a = bySubj.get(r.subject) || { total: 0, maxTotal: 0 };
+    a.total += score; a.maxTotal += max;
+    bySubj.set(r.subject, a);
+  }
+  const grades = new Map(), overall = new Map();
+  const subjEntries = new Map(), overallEntries = [];
+  for (const p of pupils) {
+    const out = [];
+    for (const [subjectId, a] of accByPupil.get(p.id) || []) {
+      if (!(a.maxTotal > 0)) continue;
+      const subj = subjects.get(subjectId);
+      const percentage = Math.round(1000 * a.total / a.maxTotal) / 10;
+      const band = bandFor(percentage);
+      out.push({
+        subjectId, subjectName: subj ? subj.name : 'subject',
+        total: Math.round(a.total * 100) / 100, maxTotal: Math.round(a.maxTotal * 100) / 100,
+        percentage, band, remark: band ? band.remark : '',
+      });
+    }
+    out.sort((x, y) => x.subjectName.localeCompare(y.subjectName));
+    grades.set(p.id, out);
+    let ov = null;
+    if (out.length) {
+      const average = Math.round(10 * out.reduce((s, g) => s + g.percentage, 0) / out.length) / 10;
+      const band = bandFor(average);
+      ov = { average, band, remark: band ? band.remark : '' };
+      overallEntries.push({ pupilId: p.id, value: average });
+    }
+    overall.set(p.id, ov);
+    for (const g of out) {
+      if (!subjEntries.has(g.subjectId)) subjEntries.set(g.subjectId, []);
+      subjEntries.get(g.subjectId).push({ pupilId: p.id, value: g.percentage });
+    }
+  }
+  const subjectPositions = new Map();
+  for (const [id, entries] of subjEntries) subjectPositions.set(id, positionsFor(entries));
+  return { grades, overall, subjectPositions, overallPositions: positionsFor(overallEntries) };
+}
+async function attendanceLine(pupilId, ctx) {
+  const rows = (await db.Attendance.list({ pupil: pupilId })).filter(r => inCtx(r, ctx));
+  let present = 0, days = 0;
+  for (const r of rows) {
+    if (r.status === 'present') { present++; days++; }
+    else if (r.status === 'absent') days++;
+  }
+  return { present, days, pct: days ? Math.round(1000 * present / days) / 10 : null };
+}
+
+// --- Term reports: built from committed data for a context, shown on screen and printed from the same builder ---
+function reportTable(heads, rows, footer = null) {
+  const t = document.createElement('table');
+  const th = document.createElement('thead');
+  const hr = document.createElement('tr');
+  for (const h of heads) hr.appendChild(el('th', null, h));
+  th.appendChild(hr);
+  t.appendChild(th);
+  const tb = document.createElement('tbody');
+  for (const r of rows) {
+    const tr = document.createElement('tr');
+    for (const c of r) tr.appendChild(el('td', null, c));
+    tb.appendChild(tr);
+  }
+  t.appendChild(tb);
+  if (footer) {
+    const tf = document.createElement('tfoot');
+    const tr = document.createElement('tr');
+    for (const c of footer) { const td = el('td', null, c); td.style.fontWeight = '700'; tr.appendChild(td); }
+    tf.appendChild(tr);
+    t.appendChild(tf);
+  }
+  return t;
+}
+function reportTitle(prefix, ctx) {
+  return `${prefix} — ${ctx.term} Term` + (ctx.session ? ' · ' + ctx.session : '');
+}
+function ageFromISO(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+  if (!m) return null;
+  const now = new Date();
+  let age = now.getFullYear() - Number(m[1]);
+  const md = (now.getMonth() + 1) - Number(m[2]) || now.getDate() - Number(m[3]);
+  if (md < 0) age--;
+  return age >= 0 ? age : null;
+}
+async function buildPupilReport(pupil, ctx) {
+  const doc = el('div');
+  doc.appendChild(profile.renderLetterhead());
+  doc.appendChild(el('div', 'sk-print-title', reportTitle('Pupil Report', ctx)));
+
+  const idRow = el('div');
+  idRow.style.cssText = 'display:flex;gap:16px;align-items:center;margin:12px 0;';
+  if (pupil.picture) {
+    const img = el('img');
+    img.src = pupil.picture;
+    img.alt = personName(pupil);
+    img.style.cssText = 'width:84px;height:84px;object-fit:cover;border-radius:12px;';
+    idRow.appendChild(img);
+  }
+  const block = el('div');
+  block.appendChild(el('h2', null, personName(pupil)));
+  const second = profile.secondLine();
+  if (second) block.appendChild(el('div', null, second));
+  if (pupil.dateOfBirth) {
+    const age = ageFromISO(pupil.dateOfBirth);
+    block.appendChild(el('div', null, 'Date of Birth: ' + formatDateDisplay(pupil.dateOfBirth) + (age != null ? ' · Age ' + age : '')));
+  }
+  idRow.appendChild(block);
+  doc.appendChild(idRow);
+
+  const table = await computeClassTable(ctx);
+  const grades = table.grades.get(pupil.id) || [];
+  if (grades.length) {
+    const rows = [];
+    for (const g of grades) {
+      const pos = (table.subjectPositions.get(g.subjectId) || new Map()).get(pupil.id);
+      rows.push([g.subjectName, `${g.total}/${g.maxTotal}`, g.percentage + '%',
+        g.band ? g.band.grade : '', g.remark || '', pos ? ordinal(pos) : '']);
+    }
+    doc.appendChild(reportTable(['Subject', 'Total', '%', 'Grade', 'Remark', 'Position'], rows));
+  } else {
+    doc.appendChild(el('p', null, 'No scores recorded yet for this term.'));
+  }
+  const ov = table.overall.get(pupil.id) || null;
+  if (ov) {
+    const opos = table.overallPositions.get(pupil.id);
+    let line = `Average: ${ov.average}%`;
+    if (ov.band) line += ` · ${ov.band.grade} — ${ov.remark}`;
+    if (opos) line += ` · ${ordinal(opos)} in class`;
+    const p = el('p', null, line);
+    p.style.fontWeight = '700';
+    doc.appendChild(p);
+  }
+  const att = await attendanceLine(pupil.id, ctx);
+  doc.appendChild(el('p', null, att.days === 0
+    ? 'Attendance: no register days yet'
+    : `Attendance: ${att.present} of ${att.days} days (${att.pct}%)`));
+  return doc;
+}
+async function buildClassReport(ctx) {
+  const doc = el('div');
+  doc.appendChild(profile.renderLetterhead());
+  doc.appendChild(el('div', 'sk-print-title', reportTitle('Class Report', ctx)));
+  const pupils = [...(await db.Pupil.list())].sort(byLastName);
+  const data = [];
+  const subjectCols = new Map();
+  const table = await computeClassTable(ctx);
+  for (const p of pupils) {
+    const grades = table.grades.get(p.id) || [];
+    for (const g of grades) subjectCols.set(g.subjectId, g.subjectName);
+    data.push({ p, byId: new Map(grades.map(g => [g.subjectId, g])), overall: table.overall.get(p.id) || null });
+  }
+  if (!subjectCols.size) {
+    doc.appendChild(el('p', null, 'No scores recorded yet for this term.'));
+    return doc;
+  }
+  const cols = [...subjectCols.entries()].sort((a, b) => a[1].localeCompare(b[1], undefined, { sensitivity: 'base' }));
+  const positions = table.overallPositions;
+  const rows = data.map(d => [
+    personName(d.p),
+    ...cols.map(([id]) => {
+      const g = d.byId.get(id);
+      return g ? `${g.percentage}% (${g.band ? g.band.grade : '—'})` : '—';
+    }),
+    d.overall ? d.overall.average + '%' : '—',
+    positions.get(d.p.id) ? ordinal(positions.get(d.p.id)) : '—',
+  ]);
+  const mean = (arr) => Math.round(10 * arr.reduce((s, v) => s + v, 0) / arr.length) / 10;
+  const avgs = data.filter(d => d.overall).map(d => d.overall.average);
+  const footer = ['Class average',
+    ...cols.map(([id]) => {
+      const v = data.filter(d => d.byId.has(id)).map(d => d.byId.get(id).percentage);
+      return v.length ? mean(v) + '%' : '—';
+    }),
+    avgs.length ? mean(avgs) + '%' : '—', ''];
+  doc.appendChild(reportTable(['Pupil', ...cols.map(c => c[1]), 'Average', 'Position'], rows, footer));
+  return doc;
+}
+function printReportDoc(build, extraStyle = null) {
+  return async () => {
+    try {
+      const old = viewEl.querySelector('.sk-print-doc');
+      if (old) old.remove();
+      const doc = el('div', 'sk-print-doc');
+      doc.appendChild(await build());
+      if (extraStyle) { const st = el('style'); st.textContent = extraStyle; doc.appendChild(st); }
+      viewEl.appendChild(doc);
+      window.print();
+    } catch (err) {
+      alert(`Print failed: ${(err && err.message) || err}`);
+    }
+  };
+}
+async function renderPupilReportView(pupilId) {
+  const pupil = await db.Pupil.get(pupilId);
+  if (!pupil) {
+    viewEl.appendChild(viewHeader('Pupil not found', () => nav.backTo('pupils')));
+    return;
+  }
+  viewEl.appendChild(viewHeader('Pupil Report', () => nav.backTo('pupil', { pupilId }), '← Back'));
+  viewEl.appendChild(renderTermBanner());
+  const ctx = ctxNow();
+  viewEl.appendChild(await buildPupilReport(pupil, ctx));
+  const printBtn = el('button', 'btn btn-primary', 'Print Report');
+  printBtn.style.marginTop = '16px';
+  printBtn.addEventListener('click', printReportDoc(() => buildPupilReport(pupil, ctx)));
+  viewEl.appendChild(printBtn);
+}
+async function renderClassReportView() {
+  viewEl.appendChild(viewHeader('Class Report', () => nav.backTo('scores'), '← Back'));
+  viewEl.appendChild(renderTermBanner());
+  const ctx = ctxNow();
+  const scroller = el('div');
+  scroller.style.overflowX = 'auto';
+  scroller.appendChild(await buildClassReport(ctx));
+  viewEl.appendChild(scroller);
+  const printBtn = el('button', 'btn btn-primary', 'Print Class Report');
+  printBtn.style.marginTop = '16px';
+  printBtn.addEventListener('click', printReportDoc(() => buildClassReport(ctx), '@page { size: landscape; margin: 10mm; }'));
+  viewEl.appendChild(printBtn);
+}
+
 async function renderPupilDetailView(pupilId, params = {}) {
   const pupil = await db.Pupil.get(pupilId);
   if (!pupil) {
@@ -670,7 +1653,12 @@ async function renderPupilDetailView(pupilId, params = {}) {
     const words = personName(pupil).split(/\s+/).filter(Boolean);
     initials = (words[0] ? words[0][0] : '') + (words[1] ? words[1][0] : '');
   }
-  top.appendChild(el('div', 'detail-disc', initials.toUpperCase()));
+  const picture = createRecordPicture({
+    name: personName(pupil),
+    picture: pupil.picture || null,
+    onCommit: async (pic) => { await db.Pupil.update(pupil.id, { picture: pic }); navigate('pupil', { pupilId }); },
+  });
+  top.appendChild(picture.el);
   const info = el('div');
   info.appendChild(el('h1', 'detail-name', personName(pupil)));
   const metaParts = [];
@@ -697,6 +1685,35 @@ async function renderPupilDetailView(pupilId, params = {}) {
   head.appendChild(figure);
   viewEl.appendChild(head);
 
+  // --- Details: date of birth with computed age, guardian, notes (each fact once) ---
+  if (pupil.dateOfBirth) {
+    const age = ageFromISO(pupil.dateOfBirth);
+    info.appendChild(el('p', 'detail-meta',
+      'Date of Birth: ' + formatDateDisplay(pupil.dateOfBirth) + (age != null ? ' · Age ' + age : '')));
+  }
+  if (pupil.guardianName) info.appendChild(el('p', 'detail-meta', 'Guardian: ' + pupil.guardianName));
+  if (pupil.guardianPhone) {
+    info.appendChild(el('p', 'detail-meta', 'Guardian Phone: ' + pupil.guardianPhone));
+    let digits = String(pupil.guardianPhone).replace(/\D/g, '');
+    if (digits.startsWith('0')) digits = '234' + digits.slice(1);
+    const actions = el('div', 'detail-manage');
+    const call = el('a', 'btn', 'Call');
+    call.href = 'tel:' + String(pupil.guardianPhone).replace(/[^\d+]/g, '');
+    const wa = el('a', 'btn', 'WhatsApp');
+    wa.href = 'https://wa.me/' + digits;
+    wa.target = '_blank';
+    wa.rel = 'noopener';
+    actions.appendChild(call);
+    actions.appendChild(wa);
+    info.appendChild(actions);
+  }
+  if (pupil.notes) {
+    const notes = el('section', 'sk-detail-notes');
+    notes.appendChild(el('div', 'sk-detail-notes__label', 'Notes'));
+    notes.appendChild(el('div', null, pupil.notes));
+    viewEl.appendChild(notes);
+  }
+
   // --- Page management: a quiet row of small text buttons ---
   const manageRow = el('div', 'detail-manage');
   manageRow.style.marginTop = '16px';
@@ -714,11 +1731,17 @@ async function renderPupilDetailView(pupilId, params = {}) {
 
   editBtn.addEventListener('click', () => {
     if (editForm) { editForm.remove(); editForm = null; return; }
+    let editPic = null;
     editForm = formFor('Pupil', {
       record: pupil,
-      onSaved: () => navigate('pupil', { pupilId }),
+      onSaved: async () => {
+        const pic = editPic.getValue();
+        if (pic !== (pupil.picture || null)) await db.Pupil.update(pupilId, { picture: pic });
+        navigate('pupil', { pupilId });
+      },
       onCancel: () => { editForm.remove(); editForm = null; },
     });
+    editPic = attachFormPicture(editForm, personName(pupil), pupil.picture);
     formAnchor.after(editForm);
   });
   if (params.openEdit) editBtn.click();
@@ -729,50 +1752,70 @@ async function renderPupilDetailView(pupilId, params = {}) {
   viewEl.appendChild(h);
   const scoreAnchor = el('div');
   viewEl.appendChild(scoreAnchor);
-  let scoreForm = null;
+  if (ctxEditable()) {
+    const addScoresBtn = el('button', 'btn', 'Add Scores');
+    addScoresBtn.type = 'button';
+    addScoresBtn.style.marginBottom = '12px';
+    addScoresBtn.addEventListener('click', () => navigate('scores', { openEntry: true }));
+    scoreAnchor.appendChild(addScoresBtn);
+  }
+  const viewReportBtn = el('button', 'btn', 'View Report');
+  viewReportBtn.type = 'button';
+  viewReportBtn.style.marginBottom = '12px';
+  viewReportBtn.addEventListener('click', () => navigate('pupil-report', { pupilId }));
+  scoreAnchor.appendChild(viewReportBtn);
 
-  const pupils = await pupilMap();
   const subjects = await subjectMap();
 
-  function openScoreForm(record) {
-    if (scoreForm) { scoreForm.remove(); scoreForm = null; }
-    const f = makeScoreForm({
-      record,
-      fixedPupilId: pupilId,
-      onSaved: () => navigate('pupil', { pupilId }),
-      onCancel: () => { f.remove(); if (scoreForm === f) scoreForm = null; },
-      onDeleted: async (rec) => {
-        if (await confirmRemove(db.Score, rec, rec.assessment)) navigate('pupil', { pupilId });
-      },
-    });
-    scoreForm = f;
-    scoreAnchor.appendChild(f);
-    f.scrollIntoView && f.scrollIntoView({ block: 'nearest' });
-  }
-
-  const scoreList = listFor('Score', {
+  const scoreList = ctxListFor('Score', {
     sorts: [
       { key: 'newest', label: 'Newest', compare: byRecent },
       { key: 'oldest', label: 'Oldest', compare: byOldest },
     ],
     defaultSort: 'newest',
     filter: { pupil: pupilId },
-    onEdit: (record) => openScoreForm(record),
-    rowActions: (record, helpers) => [
-      { label: 'Edit', handler: () => openScoreForm(record) },
-      { label: 'Delete', danger: true, handler: () => helpers.remove(record) },
-    ],
     renderItem: (record) => {
       const wrapper = document.createElement('div');
       const subj = subjects.get(record.subject);
       wrapper.appendChild(el('div', 'sk-row-title',
         `${record.assessment} · ${subj ? subj.name : 'subject'}`));
       const scoreLine = el('div', 'money', record.maxScore != null ? record.score + '/' + record.maxScore : String(record.score));
+      if (record.auto === true) scoreLine.appendChild(autoSuffix());
       wrapper.appendChild(scoreLine);
+      if (ctxEditable()) wrapper.appendChild(scoreDeleteBtn(record, () => navigate('pupil', { pupilId })));
       return wrapper;
     },
   });
   viewEl.appendChild(scoreList);
+
+  // --- Grades (computed from saved rows in the viewed term) ---
+  const gradeCtx = ctxNow();
+  const gradeTable = await computeClassTable(gradeCtx);
+  const gradeRows = gradeTable.grades.get(pupilId) || [];
+  if (gradeRows.length) {
+    const gh = el('h2', null, 'Grades');
+    gh.style.margin = '8px 0 12px 0';
+    viewEl.appendChild(gh);
+    const gBlock = el('div');
+    for (const g of gradeRows) {
+      const pos = (gradeTable.subjectPositions.get(g.subjectId) || new Map()).get(pupilId);
+      let line = `${g.subjectName}: ${g.total}/${g.maxTotal} · ${g.percentage}%`;
+      if (g.band) line += ` · ${g.band.grade} — ${g.remark}`;
+      if (pos) line += ` · ${ordinal(pos)} in subject`;
+      gBlock.appendChild(el('p', null, line));
+    }
+    const ov = gradeTable.overall.get(pupilId) || null;
+    if (ov) {
+      const opos = gradeTable.overallPositions.get(pupilId);
+      let line = `Average: ${ov.average}%`;
+      if (ov.band) line += ` · ${ov.band.grade} — ${ov.remark}`;
+      if (opos) line += ` · ${ordinal(opos)} in class`;
+      const p = el('p', null, line);
+      p.style.fontWeight = '700';
+      gBlock.appendChild(p);
+    }
+    viewEl.appendChild(gBlock);
+  }
 
   // --- Their attendance marks ---
   const ah = el('h2', null, 'Attendance');
@@ -794,7 +1837,7 @@ async function renderPupilDetailView(pupilId, params = {}) {
     navigate('pupil', { pupilId });
   }
 
-  const attMarks = [...(await db.Attendance.list({ pupil: pupilId }))].sort((x, y) => {
+  const attMarks = [...(await db.Attendance.list({ pupil: pupilId })).filter(r => inCtx(r, ctxNow()))].sort((x, y) => {
     if (x.date !== y.date) return x.date < y.date ? 1 : -1;
     return x.id < y.id ? 1 : x.id > y.id ? -1 : 0;
   });
@@ -891,6 +1934,8 @@ async function renderSubjectsView() {
 
 async function renderAttendanceView() {
   viewEl.appendChild(viewHeader('Attendance', () => nav.backTo('home'), '← Home'));
+  viewEl.appendChild(renderTermBanner());
+  const editable = ctxEditable();
 
   // --- Date picker, defaults to today ---
   const dateRow = el('div');
@@ -916,7 +1961,7 @@ async function renderAttendanceView() {
       const old = viewEl.querySelector('.sk-print-doc');
       if (old) old.remove();
       const pupilsAll = [...(await db.Pupil.list())].sort(byLastName);
-      const dayMarks = await db.Attendance.list({ date: chosen });
+      const dayMarks = (await db.Attendance.list({ date: chosen })).filter(r => inCtx(r, ctxNow()));
       const statusBy = new Map();
       for (const m of dayMarks) statusBy.set(m.pupil, m.status);
       let P = 0, A = 0, U = 0;
@@ -952,7 +1997,7 @@ async function renderAttendanceView() {
       })));
       doc.appendChild(el('h3', null, 'Totals so far'));
       const tot = new Map();
-      for (const m of await db.Attendance.list()) {
+      for (const m of (await db.Attendance.list()).filter(r => inCtx(r, ctxNow()))) {
         const t = tot.get(m.pupil) || { present: 0, recorded: 0 };
         t.recorded++;
         if (m.status === 'present') t.present++;
@@ -971,12 +2016,13 @@ async function renderAttendanceView() {
   printAttRow.appendChild(printAttBtn);
   viewEl.appendChild(printAttRow);
 
-  const markAllRow = el('div');
-  markAllRow.style.cssText = 'margin-bottom:16px;';
-  const markAllBtn = el('button', 'btn btn-primary sk-mark-all-present', 'Mark All Present');
-  markAllBtn.style.minHeight = '44px';
-  markAllRow.appendChild(markAllBtn);
-  viewEl.appendChild(markAllRow);
+  const dayStack = el('div', 'sk-btn-stack');
+  dayStack.style.marginBottom = '16px';
+  const saveBtn = el('button', 'btn btn-primary', 'Save Attendance');
+  const markAllBtn = el('button', 'btn sk-mark-all-present', 'Mark All Present');
+  const clearAllBtn = el('button', 'btn', 'Clear All');
+  dayStack.append(saveBtn, markAllBtn, clearAllBtn);
+  if (editable) viewEl.appendChild(dayStack);
 
   const countsLine = el('p', 'sk-muted-line sk-list-summary', '');
   countsLine.style.marginBottom = '16px';
@@ -991,27 +2037,62 @@ async function renderAttendanceView() {
   rosterHolder.className = 'sk-list';
   viewEl.appendChild(rosterHolder);
 
-  async function loadRoster() {
-    const token = ++rosterToken;
-    const chosenDate = dateInput.value;
+  // --- Drafts: staged changes in localStorage, per date ---
+  const DRAFT_PREFIX = 'skelekit-classregister-attendance-draft-';
+  const draftKey = (d) => { const c = ctxNow(); return DRAFT_PREFIX + c.session + '|' + c.term + '|' + d; };
+  function readDrafts(d) {
+    try {
+      const raw = localStorage.getItem(draftKey(d));
+      const obj = raw ? JSON.parse(raw) : {};
+      return obj && typeof obj === 'object' && !Array.isArray(obj) ? obj : {};
+    } catch (e) { return {}; }
+  }
+  function writeDrafts(d, obj) {
+    try {
+      if (Object.keys(obj).length === 0) localStorage.removeItem(draftKey(d));
+      else localStorage.setItem(draftKey(d), JSON.stringify(obj));
+    } catch (e) { /* storage unavailable: drafts live in memory only */ }
+  }
+
+  registerDirtyCheck(() => {
+    if (!rosterHolder.isConnected) return false;
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(DRAFT_PREFIX)) return true;
+      }
+    } catch (e) { /* ignore */ }
+    return false;
+  });
+
+  // Current roster state (set by loadRoster)
+  let state = { date: '', pupils: [], markByPupil: new Map(), drafts: {} };
+
+  function persist() { writeDrafts(state.date, state.drafts); paintRoster(); }
+
+  function paintRoster() {
+    const { pupils, markByPupil, drafts } = state;
     rosterHolder.innerHTML = '';
 
-    const pupils = [...(await db.Pupil.list())].sort(byLastName);
-    if (token !== rosterToken) return;
-    const marks = await db.Attendance.list({ date: chosenDate });
-    if (token !== rosterToken) return;
-    const markByPupil = new Map();
-    for (const m of marks) markByPupil.set(m.pupil, m);
-
-    // Counts
+    // Counts: SAVED marks only
     let present = 0, absent = 0;
     for (const [, m] of markByPupil) {
       if (m.status === 'present') present++;
       else if (m.status === 'absent') absent++;
     }
-    const unmarked = pupils.length - markByPupil.size;
-    countsLine.textContent = `Present: ${present} · Absent: ${absent} · Unmarked: ${unmarked}`;
-    savedLine.textContent = markByPupil.size > 0 ? 'Marks saved.' : '';
+    countsLine.textContent = `Present: ${present} · Absent: ${absent} · Unmarked: ${pupils.length - markByPupil.size}`;
+
+    const nDrafts = Object.keys(drafts).length;
+    if (!editable) {
+      savedLine.textContent = 'Past session — viewing only.';
+    } else if (nDrafts > 0) {
+      savedLine.textContent = `Not saved yet — ${nDrafts} ${plural(nDrafts, 'change', 'changes')} waiting. These marks do not count until you save.`;
+    } else if (markByPupil.size > 0) {
+      savedLine.textContent = 'All marks saved.';
+    } else {
+      savedLine.textContent = '';
+    }
+    saveBtn.disabled = nDrafts === 0;
 
     if (pupils.length === 0) {
       rosterHolder.appendChild(el('div', 'sk-list-empty', 'No pupils yet. Add pupils in the Pupils tab.'));
@@ -1027,71 +2108,33 @@ async function renderAttendanceView() {
       name.style.flex = '1';
       row.appendChild(name);
 
-      const mark = markByPupil.get(pupil.id);
+      const hasDraft = Object.prototype.hasOwnProperty.call(drafts, pupil.id);
+      const saved = markByPupil.get(pupil.id);
+      const status = hasDraft ? drafts[pupil.id] : saved?.status;
 
       const presentBtn = el('button', 'btn', 'Present');
       const absentBtn  = el('button', 'btn', 'Absent');
-      for (const b of [presentBtn, absentBtn]) {
-        b.style.minHeight = '44px';
-        b.style.minWidth = '88px';
+      for (const b of [presentBtn, absentBtn]) b.style.minWidth = '76px';
+      const draftCls = hasDraft ? ' sk-toggle-draft' : '';
+      presentBtn.className = 'btn' + (status === 'present' ? ' btn-primary' + draftCls : '');
+      absentBtn.className  = 'btn' + (status === 'absent'  ? ' btn-danger' + draftCls : '');
+
+      const clearBtn = el('button', 'btn-text', 'Clear');
+      clearBtn.style.display = status && editable ? '' : 'none';
+      if (!editable) { presentBtn.disabled = true; absentBtn.disabled = true; }
+
+      function stage(s) {
+        if (saved && saved.status === s) delete drafts[pupil.id];
+        else drafts[pupil.id] = s;
+        persist();
       }
-
-      const clearBtn = el('button', 'btn-text btn-text-danger', 'Clear');
-
-      function refreshCounts() {
-        let p = 0, a = 0;
-        for (const [, m] of markByPupil) {
-          if (m.status === 'present') p++;
-          else if (m.status === 'absent') a++;
-        }
-        countsLine.textContent =
-          `Present: ${p} · Absent: ${a} · Unmarked: ${pupils.length - markByPupil.size}`;
-      }
-
-      function paint() {
-        clearBtn.style.display = markByPupil.has(pupil.id) ? '' : 'none';
-        const status = markByPupil.get(pupil.id)?.status;
-        presentBtn.className = 'btn' + (status === 'present' ? ' btn-primary' : '');
-        absentBtn.className  = 'btn' + (status === 'absent'  ? ' btn-danger' : '');
-      }
-
-      async function setStatus(status) {
-        const existing = markByPupil.get(pupil.id);
-        if (existing) {
-          // Correct the existing row — never duplicate
-          await db.Attendance.update(existing.id, { status });
-          existing.status = status;
-        } else {
-          const id = await db.Attendance.add({
-            pupil: pupil.id,
-            date: chosenDate,
-            status,
-          });
-          // Register in the map for subsequent taps
-          const rows = await db.Attendance.list({ date: chosenDate });
-          const mine = rows.find(r => r.pupil === pupil.id);
-          markByPupil.set(pupil.id, mine || { id, pupil: pupil.id, date: chosenDate, status });
-        }
-        paint();
-        // Refresh counts
-        refreshCounts();
-        savedLine.textContent = 'Marks saved.';
-      }
-
-      clearBtn.addEventListener('click', async () => {
-        const mark = markByPupil.get(pupil.id);
-        if (!mark) return;
-        if (!confirm(`Clear the ${mark.status} mark for ${personName(pupil)} on ${formatDateDisplay(mark.date)}?`)) return;
-        try { await db.Attendance.remove(mark.id); } catch (err) { alert(`Delete failed: ${err}`); return; }
-        markByPupil.delete(pupil.id);
-        paint();
-        refreshCounts();
-        savedLine.textContent = 'Marks saved.';
+      presentBtn.addEventListener('click', () => stage('present'));
+      absentBtn.addEventListener('click',  () => stage('absent'));
+      clearBtn.addEventListener('click', () => {
+        if (saved) drafts[pupil.id] = null;
+        else delete drafts[pupil.id];
+        persist();
       });
-
-      presentBtn.addEventListener('click', () => setStatus('present'));
-      absentBtn.addEventListener('click',  () => setStatus('absent'));
-      paint();
 
       const btnGroup = el('div');
       btnGroup.style.cssText = 'display:flex;gap:8px;';
@@ -1102,31 +2145,73 @@ async function renderAttendanceView() {
     }
   }
 
-  markAllBtn.addEventListener('click', async () => {
-    // Acts on the currently chosen date (read at click time)
+  async function loadRoster() {
+    const token = ++rosterToken;
     const chosenDate = dateInput.value;
-    if (!chosenDate) return;
-    markAllBtn.disabled = true;
+    rosterHolder.innerHTML = '';
+
+    const pupils = [...(await db.Pupil.list())].sort(byLastName);
+    if (token !== rosterToken) return;
+    const marks = (await db.Attendance.list({ date: chosenDate })).filter(r => inCtx(r, ctxNow()));
+    if (token !== rosterToken) return;
+    const markByPupil = new Map();
+    for (const m of marks) markByPupil.set(m.pupil, m);
+
+    state = { date: chosenDate, pupils, markByPupil, drafts: editable ? readDrafts(chosenDate) : {} };
+    paintRoster();
+  }
+
+  saveBtn.addEventListener('click', async () => {
+    const { date, markByPupil, drafts } = state;
+    if (!date || Object.keys(drafts).length === 0) return;
+    saveBtn.disabled = true;
     try {
-      const marks = await db.Attendance.list({ date: chosenDate });
-      if (marks.length > 0 && !window.confirm(
-        'This will set every pupil to Present for this date, replacing the marks already there. Continue?'
-      )) return;
-      const markByPupil = new Map();
-      for (const m of marks) markByPupil.set(m.pupil, m);
-      const pupils = await db.Pupil.list();
-      for (const pupil of pupils) {
-        const existing = markByPupil.get(pupil.id);
-        if (existing) {
-          await db.Attendance.update(existing.id, { status: 'present' });
+      // Re-read saved rows so a pupil+date is never duplicated
+      const rows = (await db.Attendance.list({ date })).filter(r => inCtx(r, ctxNow()));
+      const stamp = { ...ctxNow() };
+      const rowBy = new Map();
+      for (const m of rows) rowBy.set(m.pupil, m);
+      for (const [pid, st] of Object.entries(drafts)) {
+        const pupilId = isNaN(Number(pid)) ? pid : Number(pid);
+        const existing = rowBy.get(pupilId) || rowBy.get(pid);
+        if (st === null) {
+          if (existing) await db.Attendance.remove(existing.id);
+        } else if (existing) {
+          if (existing.status !== st) await db.Attendance.update(existing.id, { status: st, ...stamp });
         } else {
-          await db.Attendance.add({ pupil: pupil.id, date: chosenDate, status: 'present' });
+          await db.Attendance.add({ pupil: pupilId, date, status: st, ...stamp });
         }
       }
+      try { localStorage.removeItem(draftKey(date)); } catch (e) { /* ignore */ }
+      await queueAttendanceSync(ctxNow());
       await loadRoster();
-    } finally {
-      markAllBtn.disabled = false;
+      window.dispatchEvent(new CustomEvent('skelekit:attendance-saved'));
+    } catch (err) {
+      alert('Could not save attendance: ' + ((err && err.message) || err));
+      paintRoster();
     }
+  });
+
+  markAllBtn.addEventListener('click', () => {
+    if (!state.date) return;
+    for (const p of state.pupils) {
+      const saved = state.markByPupil.get(p.id);
+      if (saved && saved.status === 'present') delete state.drafts[p.id];
+      else state.drafts[p.id] = 'present';
+    }
+    persist();
+  });
+
+  clearAllBtn.addEventListener('click', () => {
+    if (!state.date) return;
+    if (state.markByPupil.size === 0) {
+      state.drafts = {};
+    } else {
+      if (!window.confirm('The saved register for this date will be erased when you save. Continue?')) return;
+      state.drafts = {};
+      for (const [pid] of state.markByPupil) state.drafts[pid] = null;
+    }
+    persist();
   });
 
   dateInput.addEventListener('change', loadRoster);
@@ -1137,32 +2222,278 @@ async function renderAttendanceView() {
 // Scores view
 // ---------------------------------------------------------------------------
 
-async function renderScoresView() {
-  viewEl.appendChild(viewHeader('Scores', () => nav.backTo('home'), '← Home'));
-
-  // --- Add score form (toggle) ---
-  let formEl = null;
-  const addBtn = el('button', 'btn btn-primary btn-block', 'Add Score');
-  addBtn.style.marginBottom = '20px';
-  addBtn.addEventListener('click', async () => {
-    if (formEl) { formEl.remove(); formEl = null; addBtn.textContent = 'Add Score'; return; }
-    addBtn.textContent = 'Close Form';
-    formEl = makeScoreForm({
-      onSaved: () => navigate('scores'),
-      onCancel: () => { formEl.remove(); formEl = null; addBtn.textContent = 'Add Score'; },
-    });
-    const form = formEl;
-    addBtn.after(form);
-    const [pupilList, subjectList] = await Promise.all([db.Pupil.list(), subjectMap()]);
-    const missing = [];
-    if (pupilList.length === 0) missing.push('a pupil');
-    if (subjectList.size === 0) missing.push('a subject');
-    if (missing.length) {
-      form.prepend(el('p', 'sk-muted-text', 'Add ' + missing.join(' and ') + ' first \u2014 scores need ' +
-        (missing.length === 2 ? 'both.' : 'it.')));
-    }
+/** Per-row Delete for one saved score (editable contexts only). */
+function scoreDeleteBtn(record, onDone) {
+  const b = el('button', 'btn-text btn-text-danger', 'Delete');
+  b.type = 'button';
+  b.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    if (await confirmRemove(db.Score, record, record.assessment)) onDone();
   });
-  viewEl.appendChild(addBtn);
+  return b;
+}
+
+const SCORE_DRAFT_PREFIX = 'skelekit-classregister-scoredraft-';
+
+async function renderScoresView(params = {}) {
+  viewEl.appendChild(viewHeader('Scores', () => nav.backTo('home'), '← Home'));
+  viewEl.appendChild(renderTermBanner());
+
+  // --- Class entry: choose subject and assessment, add for every pupil ---
+  let panel = null;
+  const addBtn = el('button', 'btn btn-primary btn-block', 'Add Scores');
+  const addStack = el('div', 'sk-btn-stack');
+  addStack.style.marginBottom = '20px';
+  const [pupils, subjects] = await Promise.all([db.Pupil.list(), subjectMap()]);
+  const holder = el('div');
+
+  function buildPanel() {
+    const box = el('div', 'sk-form');
+    const types = crSettings.types.map(t => ({ ...t }));
+    const subjectList = [...subjects.values()].sort((a, b) =>
+      String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }));
+    if (subjectList.length === 0 || pupils.length === 0 || types.length === 0) {
+      const missing = [];
+      if (pupils.length === 0) missing.push('a pupil');
+      if (subjectList.length === 0) missing.push('a subject');
+      box.appendChild(el('p', 'sk-muted-text', missing.length
+        ? 'Add ' + missing.join(' and ') + ' first \u2014 scores need ' + (missing.length === 2 ? 'both.' : 'it.')
+        : 'Add an assessment in Settings first.'));
+      return box;
+    }
+    let subjectId = subjectList[0].id;
+    let typeId = types[0].id;
+
+    box.appendChild(el('label', null, 'Subject'));
+    const subjSel = el('select', 'sk-input');
+    for (const sj of subjectList) { const o = el('option', null, sj.name); o.value = String(sj.id); subjSel.appendChild(o); }
+    box.appendChild(subjSel);
+    box.appendChild(el('label', null, 'Assessment'));
+    const typeSel = el('select', 'sk-input');
+    for (const t of types) {
+      const o = el('option', null, t.name + (t.auto === 'attendance' ? ' (automatic)' : t.counts === false ? ' (does not count)' : ''));
+      o.value = String(t.id);
+      typeSel.appendChild(o);
+    }
+    box.appendChild(typeSel);
+
+    const body = el('div');
+    box.appendChild(body);
+    let token = 0;
+
+    const draftKey = () => { const c = ctxNow(); return SCORE_DRAFT_PREFIX + c.session + '|' + c.term + '|' + subjectId + '|' + typeId; };
+    const readDrafts = () => {
+      try {
+        const o = JSON.parse(localStorage.getItem(draftKey()) || '{}');
+        return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+      } catch (e) { return {}; }
+    };
+    const writeDrafts = (o) => {
+      try {
+        if (Object.keys(o).length === 0) localStorage.removeItem(draftKey());
+        else localStorage.setItem(draftKey(), JSON.stringify(o));
+      } catch (e) { /* storage unavailable: drafts live in memory only */ }
+    };
+    registerDirtyCheck(() => {
+      if (!box.isConnected) return false;
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith(SCORE_DRAFT_PREFIX)) return true;
+        }
+      } catch (e) { /* ignore */ }
+      return false;
+    });
+
+    async function paint() {
+      const my = ++token;
+      const type = types.find(t => String(t.id) === String(typeId));
+      const subject = subjects.get(subjectId);
+      const ctx = ctxNow();
+      const roster = [...pupils].sort(byLastName);
+      const allScores = await db.Score.list();
+      if (my !== token) return;
+      body.innerHTML = '';
+
+      if (type.auto === 'attendance') {
+        body.appendChild(el('p', 'sk-muted-text',
+          'Attendance marks work themselves out from the saved register. They update when attendance is saved.'));
+        const counts = new Map();
+        for (const a of (await db.Attendance.list()).filter(r => inCtx(r, ctx))) {
+          const c = counts.get(a.pupil) || { present: 0, days: 0 };
+          if (a.status === 'present' || a.status === 'absent') { c.days++; if (a.status === 'present') c.present++; }
+          counts.set(a.pupil, c);
+        }
+        if (my !== token) return;
+        const list = el('div', 'sk-list');
+        for (const p of roster) {
+          const c = counts.get(p.id);
+          const row = el('div', 'sk-list-row');
+          const name = el('div', null, personName(p));
+          name.style.flex = '1';
+          const info = el('div', null, '');
+          info.style.textAlign = 'right';
+          if (c && c.days > 0) {
+            const pct = Math.round((c.present / c.days) * 1000) / 10;
+            const mark = Math.round((c.present / c.days) * type.max * 10) / 10;
+            info.textContent = pct + '% · ' + mark + ' / ' + type.max;
+          } else {
+            info.textContent = '— · Not recorded';
+          }
+          row.append(name, info);
+          list.appendChild(row);
+        }
+        body.appendChild(list);
+        return;
+      }
+
+      const nameLc = String(type.name).toLowerCase();
+      const savedBy = new Map();
+      for (const r of allScores) {
+        if (r.subject !== subjectId || !inCtx(r, ctx)) continue;
+        const match = r.typeId ? r.typeId === type.id : String(r.assessment || '').toLowerCase() === nameLc;
+        if (match && !savedBy.has(r.pupil)) savedBy.set(r.pupil, r);
+      }
+      const drafts = readDrafts();
+      const savedStr = (pid) => { const r = savedBy.get(pid); return r ? String(r.score) : ''; };
+      const currentOf = (pid) => (Object.prototype.hasOwnProperty.call(drafts, pid) ? String(drafts[pid]) : savedStr(pid));
+      const problem = (raw) => {
+        const v = String(raw).trim();
+        if (v === '') return '';
+        const n = Number(v);
+        if (!Number.isFinite(n)) return 'Enter a number';
+        if (n < 0) return 'Score cannot be less than 0';
+        if (n > type.max) return 'More than ' + type.max + ' for ' + type.name;
+        return '';
+      };
+
+      const stateLine = el('p', 'sk-muted-text', '');
+      const saveErr = el('p', null, '');
+      saveErr.style.cssText = 'color:var(--color-danger);font-weight:600;display:none;';
+      body.append(stateLine, saveErr);
+      const paintState = () => {
+        const n = Object.keys(drafts).length;
+        stateLine.textContent = n > 0
+          ? 'Not saved yet \u2014 ' + n + ' ' + (n === 1 ? 'entry' : 'entries') + ' waiting. These scores do not count until you save.'
+          : (savedBy.size > 0 ? 'All saved.' : '');
+      };
+      paintState();
+
+      const list = el('div', 'sk-list');
+      const errEls = new Map();
+      for (const p of roster) {
+        const row = el('div', 'sk-list-row');
+        row.style.cssText = 'flex-wrap:wrap;align-items:center;gap:8px;';
+        const name = el('div', null, personName(p));
+        name.style.flex = '1';
+        const inp = el('input', 'sk-input');
+        inp.type = 'text';
+        inp.setAttribute('inputmode', 'decimal');
+        inp.style.cssText = 'width:96px;flex:none;';
+        inp.setAttribute('aria-label', 'Score for ' + personName(p));
+        inp.value = currentOf(p.id);
+        const suffix = el('span', 'sk-muted-text', '/' + type.max);
+        const err = el('div', null, '');
+        err.style.cssText = 'flex-basis:100%;text-align:right;color:var(--color-danger);font-size:.9rem;display:none;';
+        errEls.set(p.id, err);
+        const showErr = () => {
+          const m = problem(currentOf(p.id));
+          err.textContent = m;
+          err.style.display = m ? '' : 'none';
+        };
+        inp.addEventListener('input', () => {
+          const raw = inp.value;
+          const sv = savedStr(p.id);
+          const same = raw.trim() === sv || (raw.trim() !== '' && sv !== '' && Number(raw) === Number(sv));
+          if (same) delete drafts[p.id]; else drafts[p.id] = raw;
+          writeDrafts(drafts);
+          paintState();
+          showErr();
+          saveErr.style.display = 'none';
+        });
+        row.append(name, inp, suffix, err);
+        list.appendChild(row);
+        showErr();
+      }
+      body.appendChild(list);
+
+      const btnRow = el('div', 'sk-btn-row');
+      btnRow.style.marginTop = '12px';
+      const saveBtn = el('button', 'btn btn-primary', 'Save Scores');
+      saveBtn.type = 'button';
+      const clearBtn = el('button', 'btn', 'Clear All');
+      clearBtn.type = 'button';
+      btnRow.append(saveBtn, clearBtn);
+      body.appendChild(btnRow);
+
+      saveBtn.addEventListener('click', async () => {
+        saveErr.style.display = 'none';
+        for (const p of roster) {
+          const m = problem(currentOf(p.id));
+          if (m) {
+            saveErr.textContent = personName(p) + ': ' + m + '. Nothing was saved.';
+            saveErr.style.display = '';
+            return;
+          }
+        }
+        if (Object.keys(drafts).length === 0) return;
+        try {
+          for (const [pid, raw] of Object.entries(drafts)) {
+            const id = Number(pid);
+            const saved = savedBy.get(id);
+            const v = String(raw).trim();
+            if (v === '') { if (saved) await db.Score.remove(saved.id); continue; }
+            const values = { pupil: id, subject: subjectId, assessment: type.name, score: Number(v), maxScore: type.max, ...ctx };
+            if (scoreHasTypeId()) values.typeId = type.id;
+            if (saved) await db.Score.update(saved.id, values);
+            else await db.Score.add(values);
+          }
+        } catch (e) {
+          saveErr.textContent = Array.isArray(e) ? e.map(String).join(' ') : String((e && e.message) || e);
+          saveErr.style.display = '';
+          return;
+        }
+        writeDrafts({});
+        await paint();
+        renderScoreList();
+      });
+
+      clearBtn.addEventListener('click', () => {
+        if (savedBy.size === 0) {
+          writeDrafts({});
+        } else {
+          if (!window.confirm('Clear All will remove the saved ' + type.name + ' scores for ' +
+            (subject ? subject.name : 'this subject') + ' when you save. Continue?')) return;
+          const next = {};
+          for (const pid of savedBy.keys()) next[pid] = '';
+          writeDrafts(next);
+        }
+        paint();
+      });
+    }
+
+    subjSel.addEventListener('change', () => { subjectId = Number(subjSel.value); paint(); });
+    typeSel.addEventListener('change', () => { typeId = typeSel.value; paint(); });
+    paint();
+    return box;
+  }
+
+  function togglePanel(open) {
+    const want = open === undefined ? !panel : open;
+    if (!want) { if (panel) panel.remove(); panel = null; addBtn.textContent = 'Add Scores'; return; }
+    if (panel) return;
+    panel = buildPanel();
+    addStack.after(panel);
+    addBtn.textContent = 'Close';
+  }
+  addBtn.addEventListener('click', () => togglePanel());
+  const classReportBtn = el('button', 'btn', 'Class Report');
+  classReportBtn.type = 'button';
+  classReportBtn.addEventListener('click', () => navigate('class-report'));
+  if (ctxEditable()) addStack.appendChild(addBtn);
+  addStack.appendChild(classReportBtn);
+  viewEl.appendChild(addStack);
+  if (ctxEditable() && params.openEntry) togglePanel(true);
 
   // --- Pupil filter ---
   const filterRow = el('div');
@@ -1179,55 +2510,30 @@ async function renderScoresView() {
     onChange: () => renderScoreList(),
   });
   picker.style.cssText = 'flex:1;min-width:160px;';
-  const pupils = await db.Pupil.list();
   filterRow.append(label, picker);
   viewEl.appendChild(filterRow);
-
-  const subjects = await subjectMap();
-
-  const holder = el('div');
   viewEl.appendChild(holder);
-
-  function openScoreForm(record) {
-    if (formEl) { formEl.remove(); formEl = null; }
-    addBtn.textContent = 'Add Score';
-    const f = makeScoreForm({
-      record,
-      onSaved: () => navigate('scores'),
-      onCancel: () => { f.remove(); if (formEl === f) formEl = null; },
-      onDeleted: async (rec) => {
-        if (await confirmRemove(db.Score, rec, rec.assessment)) navigate('scores');
-      },
-    });
-    formEl = f;
-    addBtn.after(f);
-    f.scrollIntoView && f.scrollIntoView({ block: 'nearest' });
-  }
 
   function renderScoreList() {
     holder.innerHTML = '';
-    holder.appendChild(listFor('Score', {
+    holder.appendChild(ctxListFor('Score', {
       sorts: [
-      { key: 'newest', label: 'Newest', compare: byRecent },
-      { key: 'oldest', label: 'Oldest', compare: byOldest },
-    ],
-    defaultSort: 'newest',
-      filter: picker.value ? { pupil: Number(picker.value) } : null,
-      onEdit: (record) => openScoreForm(record),
-      rowActions: (record, helpers) => [
-        { label: 'Edit', handler: () => openScoreForm(record) },
-        { label: 'Delete', danger: true, handler: () => helpers.remove(record) },
+        { key: 'newest', label: 'Newest', compare: byRecent },
+        { key: 'oldest', label: 'Oldest', compare: byOldest },
       ],
+      defaultSort: 'newest',
+      filter: picker.value ? { pupil: Number(picker.value) } : null,
       renderItem: (record) => {
         const wrapper = document.createElement('div');
         const pupil = pupils.find(p => p.id === record.pupil);
         const subj = subjects.get(record.subject);
         wrapper.appendChild(el('div', 'sk-row-title',
           `${pupil ? personName(pupil) : 'Pupil'} · ${record.assessment}`));
-        const line = el('div', null, subj ? subj.name : 'subject');
-        wrapper.appendChild(line);
+        wrapper.appendChild(el('div', null, subj ? subj.name : 'subject'));
         const scoreLine = el('div', 'money', record.maxScore != null ? record.score + '/' + record.maxScore : String(record.score));
+        if (record.auto === true) scoreLine.appendChild(autoSuffix());
         wrapper.appendChild(scoreLine);
+        if (ctxEditable()) wrapper.appendChild(scoreDeleteBtn(record, () => { renderScoreList(); if (panel) { togglePanel(false); togglePanel(true); } }));
         return wrapper;
       },
     }));
@@ -1344,6 +2650,8 @@ async function startApp(landOnSettings = false) {
   profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') });
   await migratePersonNames(db, schema);
   await migrateScores();
+  await migrateTermKeys();
+  await syncAllAttendanceTerms();
   const hasRecords = (await db.Pupil.list()).length > 0 || (await db.Subject.list()).length > 0
     || (await db.Attendance.list()).length > 0 || (await db.Score.list()).length > 0;
   nav.start(landOnSettings ? 'settings' : (profile.shouldOfferSetup(hasRecords) ? 'setup' : 'home'));

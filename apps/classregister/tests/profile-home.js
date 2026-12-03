@@ -148,7 +148,7 @@ report('the Pupils pivot lands on the Pupils view', true);
 await tab('home');
 await until(() => view.querySelector('.sk-home'), 'home a third time');
 pivot('Scores').click();
-await until(() => [...view.querySelectorAll('button')].some(b => b.textContent.trim() === 'Add Score'), 'scores view');
+await until(() => [...view.querySelectorAll('button')].some(b => b.textContent.trim() === 'Add Scores'), 'scores view');
 report('the Scores pivot lands on the Scores view', true);
 
 await tab('home');

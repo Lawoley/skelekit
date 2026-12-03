@@ -18,6 +18,7 @@ entities:
       - { name: phone, type: phone, required: true }
       - { name: email, type: email }
       - { name: notes, type: text, showOptional: true }
+      - { name: picture, type: text, system: true }
     computed:
       - name: balance
         from: Entry

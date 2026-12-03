@@ -2,13 +2,17 @@
  * kit/drive.js — Google Drive backup client (one file per app, by exact name).
  *
  * export: createDrive({ clientId, fileName, fetchFn, requestToken })
- *         → { configured, backupToDrive, restoreFromDrive, token }
+ *         → { configured, prepare, backupToDrive, restoreFromDrive, token }
  * Nothing browser-specific runs at import time; Google Identity Services is
- * loaded lazily inside token().
+ * loaded lazily by loadGis(), and the token client is created once per drive
+ * instance by prepare() so a tap never pays the init cost.
  */
 
 const GIS_URL = 'https://accounts.google.com/gsi/client';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const BLOCKED = 'Your browser blocked the Google sign-in window. Allow popups for this site, then try again.';
+const SIGNIN_FAILED = 'Google sign-in did not finish. Check your connection and try again.';
+const NOT_CONFIRMED = 'Drive did not confirm the backup. Please try again.';
 const NO_CONNECTION = 'No connection — your book is unchanged.';
 
 let gisLoading = null;
@@ -31,27 +35,60 @@ function loadGis() {
 }
 
 export function createDrive({ clientId, fileName, fetchFn = null, requestToken = null }) {
+  let client = null;
+  let preparing = null;
+  let pending = null; // { resolve, reject } of the sign-in in flight
+
   function configured() {
     return typeof clientId === 'string' && clientId !== '';
   }
 
+  function settle(kind, value) {
+    const p = pending;
+    pending = null;
+    if (p) p[kind](value);
+  }
+
+  function prepare() {
+    if (requestToken) return Promise.resolve();
+    if (client) return Promise.resolve();
+    if (!preparing) {
+      preparing = (async () => {
+        await loadGis();
+        try {
+          client = globalThis.google.accounts.oauth2.initTokenClient({
+            client_id: clientId,
+            scope: SCOPE,
+            callback: (resp) => {
+              if (resp && resp.access_token && !resp.error) settle('resolve', resp.access_token);
+              else if (resp && resp.error === 'popup_closed') settle('resolve', null);
+              else settle('reject', new Error(SIGNIN_FAILED));
+            },
+            error_callback: (err) => {
+              const type = err && err.type;
+              if (type === 'popup_closed') settle('resolve', null);
+              else if (type === 'popup_failed_to_open') settle('reject', new Error(BLOCKED));
+              else settle('reject', new Error(SIGNIN_FAILED));
+            },
+          });
+        } catch (_) {
+          throw new Error(SIGNIN_FAILED);
+        }
+      })();
+      preparing.catch(() => { preparing = null; });
+    }
+    return preparing;
+  }
+
   async function token() {
     if (requestToken) return requestToken();
-    await loadGis();
-    return new Promise((resolve) => {
+    await prepare();
+    return new Promise((resolve, reject) => {
+      pending = { resolve, reject };
       try {
-        const client = globalThis.google.accounts.oauth2.initTokenClient({
-          client_id: clientId,
-          scope: SCOPE,
-          callback: (resp) => {
-            if (!resp || resp.error || !resp.access_token) resolve(null);
-            else resolve(resp.access_token);
-          },
-          error_callback: () => resolve(null),
-        });
         client.requestAccessToken();
       } catch (_) {
-        resolve(null);
+        settle('reject', new Error(SIGNIN_FAILED));
       }
     });
   }
@@ -69,19 +106,41 @@ export function createDrive({ clientId, fileName, fetchFn = null, requestToken =
   }
 
   async function findFile(tok) {
-    const url = 'https://www.googleapis.com/drive/v3/files?q=name%20%3D%20\''
-      + encodeURIComponent(fileName)
-      + '\'%20and%20trashed%20%3D%20false&fields=files(id%2Cname)';
-    const res = await call(url, { headers: { Authorization: 'Bearer ' + tok } });
-    let body;
-    try { body = await res.json(); } catch (_) { throw new Error(NO_CONNECTION); }
-    const files = (body && Array.isArray(body.files)) ? body.files : [];
-    return files.find((f) => f && f.name === fileName) || null;
+    let pageToken = null;
+    do {
+      const params = new URLSearchParams({
+        q: `name = '${fileName.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}' and trashed = false`,
+        spaces: 'drive',
+        fields: 'files(id,name,modifiedTime),nextPageToken',
+        orderBy: 'modifiedTime desc',
+        pageSize: '100',
+      });
+      if (pageToken) params.set('pageToken', pageToken);
+      const res = await call('https://www.googleapis.com/drive/v3/files?' + params.toString(), {
+        headers: { Authorization: 'Bearer ' + tok },
+      });
+      let body;
+      try { body = await res.json(); } catch (_) { throw new Error(NO_CONNECTION); }
+      const files = (body && Array.isArray(body.files)) ? body.files : [];
+      const hit = files.find((f) => f && f.name === fileName);
+      if (hit) return hit;
+      pageToken = (body && body.nextPageToken) || null;
+    } while (pageToken);
+    return null;
+  }
+
+  async function verify(tok, id, status) {
+    const res = await call('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id)
+      + '?fields=id,name,modifiedTime', { headers: { Authorization: 'Bearer ' + tok } });
+    let meta;
+    try { meta = await res.json(); } catch (_) { throw new Error(NOT_CONFIRMED); }
+    if (!meta || meta.name !== fileName) throw new Error(NOT_CONFIRMED);
+    return { status, id: meta.id || id, modifiedTime: meta.modifiedTime };
   }
 
   async function backupToDrive(payload) {
     const tok = await token();
-    if (tok === null) return { status: 'dismissed' };
+    if (tok === null) return { status: 'cancelled' };
     const found = await findFile(tok);
     if (found) {
       await call('https://www.googleapis.com/upload/drive/v3/files/' + encodeURIComponent(found.id) + '?uploadType=media', {
@@ -89,7 +148,7 @@ export function createDrive({ clientId, fileName, fetchFn = null, requestToken =
         headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      return { status: 'updated', id: found.id };
+      return verify(tok, found.id, 'updated');
     }
     const boundary = 'skbackup' + Date.now().toString(36);
     const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n`
@@ -106,13 +165,14 @@ export function createDrive({ clientId, fileName, fetchFn = null, requestToken =
       body,
     });
     let id;
-    try { const j = await res.json(); if (j && j.id) id = j.id; } catch (_) { /* id optional */ }
-    return id ? { status: 'created', id } : { status: 'created' };
+    try { const j = await res.json(); if (j && j.id) id = j.id; } catch (_) { /* handled below */ }
+    if (!id) throw new Error(NOT_CONFIRMED);
+    return verify(tok, id, 'created');
   }
 
   async function restoreFromDrive() {
     const tok = await token();
-    if (tok === null) return { status: 'dismissed' };
+    if (tok === null) return { status: 'cancelled' };
     const found = await findFile(tok);
     if (!found) return { status: 'absent' };
     const res = await call('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(found.id) + '?alt=media', {
@@ -120,8 +180,8 @@ export function createDrive({ clientId, fileName, fetchFn = null, requestToken =
     });
     let payload;
     try { payload = await res.json(); } catch (_) { throw new Error(NO_CONNECTION); }
-    return { status: 'ok', payload };
+    return { status: 'ok', payload, id: found.id, modifiedTime: found.modifiedTime };
   }
 
-  return { configured, backupToDrive, restoreFromDrive, token };
+  return { configured, prepare, backupToDrive, restoreFromDrive, token };
 }

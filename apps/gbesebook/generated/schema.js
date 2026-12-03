@@ -31,6 +31,11 @@ export const schema = {
           "name": "notes",
           "type": "text",
           "showOptional": true
+        },
+        {
+          "name": "picture",
+          "type": "text",
+          "system": true
         }
       ],
       "computed": [

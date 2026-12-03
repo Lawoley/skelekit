@@ -234,8 +234,8 @@ async function menuLabels(row) {
   const css = readFileSync(join(repoRoot, 'kit', 'shell.css'), 'utf8');
   const btnBlock = css.slice(css.indexOf('.btn {'), css.indexOf('}', css.indexOf('.btn {')));
   report('the button spec: single-line labels, standard height, outlined secondary',
-    btnBlock.includes('white-space: nowrap') && btnBlock.includes('min-height: 44px')
-    && btnBlock.includes('border: 1px solid var(--color-border)'), btnBlock.replace(/\s+/g, ' ').slice(0, 200));
+    btnBlock.includes('white-space: nowrap') && btnBlock.includes('min-height: 40px')
+    && btnBlock.includes('border: 1px solid var(--color-border-strong)'), btnBlock.replace(/\s+/g, ' ').slice(0, 200));
   report('detail actions are a two-column grid', /\.detail-actions\s*\{[^}]*display:\s*grid/.test(css)
     && /\.detail-actions\s*\{[^}]*grid-template-columns:\s*1fr 1fr/.test(css));
   const printBlock = css.slice(css.indexOf('@media print'));
@@ -292,6 +292,7 @@ async function menuLabels(row) {
     if (url.includes('uploadType=multipart')) { created++; const id = 'drive-file-1'; files = [{ id, name: 'GbeseBook Backup.json' }]; return { ok: true, json: async () => ({ id }) }; }
     if (url.includes('uploadType=media')) return { ok: true, json: async () => ({}) };
     if (url.includes('alt=media')) return { ok: true, json: async () => payload };
+    if (/\/drive\/v3\/files\/[^?]+\?fields=/.test(url)) { const id = url.match(/files\/([^?]+)/)[1]; return { ok: true, json: async () => ({ id, name: 'GbeseBook Backup.json', modifiedTime: '2026-12-03T00:00:00.000Z' }) }; }
     if (url.includes('/drive/v3/files?')) return { ok: true, json: async () => ({ files }) };
     throw new Error('unexpected url ' + url);
   };
@@ -318,7 +319,7 @@ async function menuLabels(row) {
   const absent = await drive.restoreFromDrive();
   report('no file yet reads as absent (the plain line case)', absent.status === 'absent');
   const dismissed = await createDrive({ clientId: 'x', fileName: 'GbeseBook Backup.json', fetchFn, requestToken: async () => null }).backupToDrive(payload);
-  report('a dismissed sign-in is quiet, not an error', dismissed.status === 'dismissed');
+  report('a cancelled sign-in is quiet, not an error', dismissed.status === 'cancelled');
   let netErr = '';
   try {
     await createDrive({ clientId: 'x', fileName: 'GbeseBook Backup.json', fetchFn: async () => { throw new Error('offline'); }, requestToken: async () => 'tok' }).backupToDrive(payload);

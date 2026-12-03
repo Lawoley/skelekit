@@ -240,22 +240,19 @@ check('Oldest order reverses the scores list',
   JSON.stringify(rowTitles()) === JSON.stringify(
     ['Zainab Bello · Test 1', 'adaeze Obi · Test 2', 'Bola Ahmed · Test 3']));
 
-click(btnByText('Add Score'));
-await until(() => document.querySelector('#view form'), 'score form opens');
-const pupilPicker = document.querySelectorAll('#view form .sk-ref-picker')[0];
-click(pupilPicker.querySelector('.sk-ref-picker-button'));
-await until(() => pupilPicker.querySelectorAll('.sk-ref-picker-option').length === 3,
-  'pupil picker options load');
-check('score form pupil picker is alphabetical',
-  JSON.stringify([...pupilPicker.querySelectorAll('.sk-ref-picker-option')].map(o => o.textContent))
-    === JSON.stringify(['adaeze Obi', 'Bola Ahmed', 'Zainab Bello']));
-const subjectPicker = document.querySelectorAll('#view form .sk-ref-picker')[1];
-click(subjectPicker.querySelector('.sk-ref-picker-button'));
-await until(() => subjectPicker.querySelectorAll('.sk-ref-picker-option').length === 3,
-  'subject picker options load');
-check('score form subject picker is alphabetical',
-  JSON.stringify([...subjectPicker.querySelectorAll('.sk-ref-picker-option')].map(o => o.textContent))
+click(btnByText('Add Scores'));
+await until(() => document.querySelector('#view .sk-form select.sk-input'), 'entry sheet opens');
+const subjSel = document.querySelector('#view .sk-form select.sk-input');
+check('entry sheet subject picker is alphabetical',
+  JSON.stringify([...subjSel.options].map(o => o.textContent.trim()))
     === JSON.stringify(['english', 'Maths', 'Science']));
+await until(() => document.querySelectorAll('#view .sk-form .sk-list-row').length === 3,
+  'entry sheet class list loads');
+check('entry sheet lists the class by last name (Ahmed, Bello, Obi)',
+  JSON.stringify([...document.querySelectorAll('#view .sk-form .sk-list-row')]
+    .map(r => r.textContent.replace(/\s+/g, ' ').trim().split('/')[0].trim()))
+    === JSON.stringify(['Bola Ahmed', 'Zainab Bello', 'adaeze Obi']),
+  JSON.stringify([...document.querySelectorAll('#view .sk-form .sk-list-row')].map(r => r.textContent)));
 
 // ---------------------------------------------------------------------------
 // Verdict

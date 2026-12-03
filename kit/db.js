@@ -236,6 +236,32 @@ async function checkUnique(uniqueSets, entityName, candidate, table, excludeId) 
 // Computed-field evaluator
 // ---------------------------------------------------------------------------
 
+// ----- term-context filter ---------------------------------------------------
+// Optional rule suffix: "; context: view=<session>|<term>; home=<session>|<term>".
+// Term is the LAST '|' segment; session is everything before it, rejoined.
+// A row with no session/term stamped belongs to the home session/term.
+function splitContext(rule) {
+  const m = rule.match(/;\s*context:\s*view=([^;]*);\s*home=([^;]*)/i);
+  if (!m) return { rule, ctx: null };
+  const parse = (v) => {
+    const parts = v.split('|');
+    const term = parts.pop();
+    return { session: parts.join('|'), term };
+  };
+  return {
+    rule: rule.slice(0, m.index) + rule.slice(m.index + m[0].length),
+    ctx: { view: parse(m[1]), home: parse(m[2].replace(/\s+$/, '')) },
+  };
+}
+function filterByContext(rows, ctx) {
+  if (!ctx) return rows;
+  return rows.filter(r => {
+    const session = r.session ? r.session : ctx.home.session;
+    const term = r.term ? r.term : ctx.home.term;
+    return session === ctx.view.session && term === ctx.view.term;
+  });
+}
+
 /**
  * Parse one computed field rule (a plain-English string from the schema) and
  * evaluate it against the live Dexie tables.
@@ -307,10 +333,11 @@ async function evalComputed(comp, record, tables, peers) {
     const refField = findRefFieldForRecord(record, fromEntity, tables);
     if (!refField) return undefined;
     const id = record.id;
-    const all = await table.where(refField).equals(id).toArray();
+    const { rule: bareRule, ctx } = splitContext(rule);
+    const all = filterByContext(await table.where(refField).equals(id).toArray(), ctx);
     if (all.length === 0) return undefined;
     // Extract the status value name: "status = present"
-    const statusMatch = rule.match(/with\s+(\w+)\s*=\s*(\w+)/i);
+    const statusMatch = bareRule.match(/with\s+(\w+)\s*=\s*(\w+)/i);
     if (!statusMatch) return undefined;
     const [, statusField, statusVal] = statusMatch;
     const presentCount = all.filter(r => r[statusField] === statusVal).length;
@@ -324,10 +351,18 @@ async function evalComputed(comp, record, tables, peers) {
     const scoreField = sums[0][1], maxField = sums[1][1];
     const refField = findRefFieldForRecord(record, fromEntity, tables);
     if (!refField) return undefined;
-    const rows = await table.where(refField).equals(record.id).toArray();
+    const { rule: bareRule, ctx } = splitContext(rule);
+    const rows = filterByContext(await table.where(refField).equals(record.id).toArray(), ctx);
     if (rows.length === 0) return undefined;
+    // Optional suffix "; counting type ids: a, b" limits the rows summed.
+    let counted = rows;
+    const idsMatch = bareRule.match(/counting type ids:([^;]*)/i);
+    if (idsMatch) {
+      const ids = new Set(idsMatch[1].split(',').map(x => x.trim()).filter(Boolean));
+      counted = rows.filter(r => r.typeId != null && ids.has(String(r.typeId)));
+    }
     let s = 0, m = 0;
-    for (const r of rows) {
+    for (const r of counted) {
       const sv = Number(r[scoreField]);
       const mv = Number(r[maxField] ?? 100);
       if (!Number.isNaN(sv)) s += sv;
