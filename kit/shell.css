@@ -1555,6 +1555,12 @@ p + p { margin-top: var(--space-3); }
   letter-spacing:-0.01em; line-height:1.15; font-variant-numeric:tabular-nums;
   margin-top:2px; }
 .app-hero__headline-sub { font-size:.88rem; color: var(--hero-muted); margin-top:2px; }
+/* Optional second figure (Stage I): white-family on the hero, a softer tint, never red or green. */
+.app-hero__second { margin-top:10px; }
+.app-hero__second-label { font-size:.72rem; font-weight:700; letter-spacing:.1em;
+  text-transform:uppercase; color: var(--hero-muted); }
+.app-hero__second-value { font-size:1.3rem; font-weight:700; color: rgba(255,255,255,.82);
+  letter-spacing:-0.01em; line-height:1.15; font-variant-numeric:tabular-nums; margin-top:2px; }
 
 .sk-profile-note {
   color: var(--color-text-secondary);
@@ -1951,6 +1957,10 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
   .app-header:not(.is-collapsed) .app-hero__headline { grid-column: 2 / 4; grid-row: 2; margin-top: 0; text-align: right; }
   .app-header:not(.is-collapsed) .app-hero__headline-value { font-size: 1.75rem; }
   .app-header:not(.is-collapsed) .app-hero__headline-sub { margin-top: 0; }
+  .app-header:not(.is-collapsed) .app-hero__headline { display: flex; justify-content: flex-end; align-items: flex-start; gap: 28px; }
+  .app-header:not(.is-collapsed) .app-hero__headline[hidden] { display: none; }
+  .app-header:not(.is-collapsed) .app-hero__second { margin-top: 0; }
+  .app-header:not(.is-collapsed) .app-hero__second-value { font-size: 1.3rem; }
   .app-header:not(.is-collapsed) .sk-disc-menu { right: 24px; }
 }
 
@@ -1970,7 +1980,8 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 .app-header.is-collapsed .app-hero__person,
 .app-header.is-collapsed .app-hero__subline,
 .app-header.is-collapsed .app-hero__headline-label,
-.app-header.is-collapsed .app-hero__headline-sub { display: none; }
+.app-header.is-collapsed .app-hero__headline-sub,
+.app-header.is-collapsed .app-hero__second { display: none; }
 .app-header.is-collapsed .app-hero__headline { grid-column: 2; grid-row: 1; margin: 0; text-align: right; }
 .app-header.is-collapsed .app-hero__headline-value { font-size: 1.15rem; margin: 0; line-height: 1.2; white-space: nowrap; }
 .app-header.is-collapsed .offline-indicator { grid-column: 3; grid-row: 1; margin: 0; font-size: 0; gap: 0; }

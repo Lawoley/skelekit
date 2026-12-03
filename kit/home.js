@@ -18,7 +18,7 @@
  *   Pivots may carry icon (a key of the built-in icon set) and detail
  *   (a small second line under the label).
  *
- * export: setHeroHeadline({ label, value, sub }) — fills the header's
+ * export: setHeroHeadline({ label, value, sub, secondary: { label, value } }) — fills the header's
  *   .app-hero__headline slot (value: string or DOM node) and shows it.
  * export: clearHeroHeadline() — empties and hides that slot.
  */
@@ -42,10 +42,12 @@ function heroSlot() {
   return document.querySelector('.app-hero__headline');
 }
 
-export function setHeroHeadline({ label, value, sub } = {}) {
+export function setHeroHeadline({ label, value, sub, secondary } = {}) {
   const slot = heroSlot();
   if (!slot) return;
   slot.textContent = '';
+  const main = document.createElement('div');
+  main.className = 'app-hero__headline-main';
   const l = document.createElement('div');
   l.className = 'app-hero__headline-label';
   l.textContent = label || '';
@@ -53,12 +55,28 @@ export function setHeroHeadline({ label, value, sub } = {}) {
   v.className = 'app-hero__headline-value';
   if (value && value.nodeType === 1) v.appendChild(value);
   else v.textContent = String(value ?? '');
-  slot.append(l, v);
+  main.append(l, v);
   if (typeof sub === 'string' && sub !== '') {
     const s = document.createElement('div');
     s.className = 'app-hero__headline-sub';
     s.textContent = sub;
-    slot.appendChild(s);
+    main.appendChild(s);
+  }
+  slot.appendChild(main);
+  // Optional second figure: shown in the expanded header only (the slim bar
+  // keeps the headline figure alone), in the header's own palette.
+  if (secondary && typeof secondary === 'object' && secondary.label) {
+    const box = document.createElement('div');
+    box.className = 'app-hero__second';
+    const sl = document.createElement('div');
+    sl.className = 'app-hero__second-label';
+    sl.textContent = secondary.label;
+    const sv = document.createElement('div');
+    sv.className = 'app-hero__second-value';
+    if (secondary.value && secondary.value.nodeType === 1) sv.appendChild(secondary.value);
+    else sv.textContent = String(secondary.value ?? '');
+    box.append(sl, sv);
+    slot.appendChild(box);
   }
   slot.removeAttribute('hidden');
 }

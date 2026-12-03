@@ -245,6 +245,7 @@ async function renderHomeView() {
     label: 'Total Outstanding',
     value: moneyNode(outstanding),
     sub: owingCount ? `${owingCount} customer${owingCount === 1 ? '' : 's'} owing` : 'Nobody owes you',
+    secondary: { label: 'Customer Advances', value: moneyNode(advanceTotal) },
   });
   const stats = [
     { label: 'Total in Advance', value: moneyNode(advanceTotal),
