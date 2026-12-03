@@ -1,7 +1,7 @@
 /**
  * apps/gbesebook/tests/build41.js
  *
- * Phase 40 proofs for GbeseBook, Items 16/19/10 (Joseph, 3 Dec 2026):
+ * Phase 40 proofs for GbeseBook, Items 16/19/10 (the owner, 3 Dec 2026):
  *  - Record pictures: a customer carries a picture — disc in the list,
  *    the working picture on their page, rides the backup.
  *  - History: day / week / month look-back with period totals.

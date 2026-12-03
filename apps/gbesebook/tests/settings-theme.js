@@ -2,9 +2,9 @@
  * apps/gbesebook/tests/settings-theme.js
  *
  * Phase 37 — Settings placement and theme.
- * Placement (Joseph's correction): "Settings can fall under same menu
- * where profile is chosen from. Not that you go give it some giant
- * bubble on the main page again." So:
+ * Placement (the owner's correction): Settings belongs under the same menu
+ * that Profile is chosen from, and does not return to the main page as a
+ * large tile. So:
  *   - the Home view contains NO Settings element at all;
  *   - Settings is reached only through the top-right disc's compact
  *     menu (identity at top, then Profile and Settings rows), which

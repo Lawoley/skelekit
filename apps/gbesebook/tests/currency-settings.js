@@ -1,8 +1,8 @@
 /**
  * apps/gbesebook/tests/currency-settings.js
  *
- * Phase 37 — currency. Joseph: "GbeseBook should not be limited to the
- * naira. It's money. Worldwide usage is expected." The currency is the
+ * Phase 37 — currency. At the owner's direction, GbeseBook is not
+ * limited to the naira, because worldwide use is expected. The currency is the
  * owner's profile setting (declared in the schema, edited in Settings),
  * never the app's assumption:
  *   - fresh install renders ₦ (NGN default) on every surface;

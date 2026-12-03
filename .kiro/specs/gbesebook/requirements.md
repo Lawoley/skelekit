@@ -4,7 +4,7 @@ Proof app 1 for SkeleKit (Skeleton Crew). Built entirely from `schemas/gbesebook
 
 ## The user
 
-A market trader who sells goods on credit from a paper "gbese book": names, goods taken, part-payments, balances argued from memory when the book is lost, wet or disputed. She has a low-end Android phone and unreliable network.
+A market trader who sells goods on credit from a paper "gbese book": names, goods taken, part-payments, balances argued from memory when the book is lost, wet or disputed. She has a modest phone and unreliable network.
 
 ## Requirements
 

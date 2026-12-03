@@ -1,7 +1,7 @@
 /**
  * apps/gbesebook/tests/build40.js
  *
- * Phase 40 proofs for GbeseBook (Joseph's live perusal, 3 Dec 2026):
+ * Phase 40 proofs for GbeseBook (the owner's live review, 3 Dec 2026):
  *  - Drive: create in one session, restore in a FRESH session sharing only
  *    the persisted store (no shared in-memory references); duplicates pick
  *    the newest; failed uploads refuse and never confirm (Items 1).
@@ -10,7 +10,7 @@
  *    label (Items 2/4).
  *  - Profile picture: the form carries no picture block; the page-top
  *    display with its pencil is the one working picture (Items 5/6).
- *  - Hero medallion removed (Joseph, 3 Dec ~14:45): the initials disc
+ *  - Hero medallion removed (the owner, 3 Dec ~14:45): the initials disc
  *    beside the shop name duplicated the corner disc, so it is gone —
  *    no '.app-hero__disc' renders, with or without a picture set, and
  *    the corner disc stands as the one identity mark.
@@ -252,8 +252,8 @@ await until(() => view.textContent.includes('Ada Provisions Store'), 'profile vi
 }
 
 // ---------------------------------------------------------------------------
-// Hero medallion: removed (Joseph, 3 Dec ~14:45 — "Is it needed when
-// there's one in the top corner already?"). The corner disc is the one
+// Hero medallion: removed (the owner, 3 Dec ~14:45; the top corner
+// already carries one, so this one is not needed). The corner disc is the one
 // identity mark; the greeting's name stands on its own type.
 // ---------------------------------------------------------------------------
 {

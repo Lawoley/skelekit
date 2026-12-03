@@ -4,7 +4,7 @@
  * Phase 29 — the customer statement must read whole on a phone. On Build 28
  * the statement table rendered wider than a 360px viewport: the right-hand
  * amounts were clipped mid-figure ("₦30,00" for ₦30,000) and the left edge
- * started mid-table (Joseph's screenshot, statement for Ebunoluwa Ojo).
+ * started mid-table (the owner's screenshot, statement for Ebunoluwa Ojo).
  *
  * The columns cannot be squeezed into 360px — the table area is ~270px,
  * less than Date + Amount + Outstanding alone need at a legible size —

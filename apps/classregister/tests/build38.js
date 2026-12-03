@@ -297,7 +297,7 @@ report('no pupil row carries an inline Delete',
 {
   await until(() => view.querySelector('.sk-drive-status') || view.textContent.includes('Backup & Restore'), 'settings surface');
   const text = view.textContent;
-  report('the guidance line states Joseph\u2019s close-of-day practice', text.includes('Close of day is the best time to back up.'));
+  report('the guidance line states the owner\u2019s close-of-day practice', text.includes('Close of day is the best time to back up.'));
   report('Drive rows render live now that this app\u2019s own ID is in its config (no set-up line)',
     !text.includes('Drive backup is being set up.')
     && [...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Back up to Google Drive')?.disabled === false);

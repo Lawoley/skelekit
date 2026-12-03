@@ -1,7 +1,7 @@
 /**
  * apps/classregister/tests/build41.js
  *
- * Phase 40 acceptance proofs for ClassRegister, Items 11–18 (Joseph,
+ * Phase 40 acceptance proofs for ClassRegister, Items 11–18 (the owner,
  * 3 Dec 2026): marks configuration as a single source of truth, the class
  * entry sheet, attendance as an automatic assessment, the grading engine,
  * reports, record pictures, pupil details, and the term/session model.

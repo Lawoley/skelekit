@@ -1,9 +1,9 @@
 /**
  * apps/gbesebook/tests/strict-separation.js
  *
- * Phase 36 — STRICT SEPARATION. Joseph: "Add entries and record payment
- * have different buttons but then go on again to appear in each other.
- * Make your mind up." The decision: each door holds only its own kind.
+ * Phase 36 — STRICT SEPARATION. At the owner's direction, the
+ * goods form and the payment form no longer appear inside each other (the two
+ * buttons had been leading to overlapping forms). The decision: each door holds only its own kind.
  *   - The invoice form renders NO payment field and a save writes credit
  *     lines and nothing else (grep-asserted at source level too).
  *   - Record Payment writes exactly one payment entry, with its own

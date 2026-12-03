@@ -2,7 +2,7 @@
 
 ## What SkeleKit is
 
-SkeleKit is a reusable template ("skeleton") for building **offline-first record-keeping apps** as progressive web apps (PWAs) for low-end Android phones. A builder describes an app in **one compact schema file**; the kit supplies everything else: the offline data layer, generated entry forms, validation, computed fields, and printable reports, all inside a touch-friendly app shell that works with no network.
+SkeleKit is a reusable kit ("skeleton") for building **offline-first record-keeping apps** as progressive web apps (PWAs) for modest phones. A builder describes an app in **one compact schema file**; the kit supplies everything else: the offline data layer, generated entry forms, validation, computed fields, and printable reports, all inside a touch-friendly app shell that works with no network.
 
 The audience for apps built on the kit: Nigerian record-keepers who still run their work from paper notebooks — market traders with a credit book, rural school teachers with a register and score book. They cannot afford a developer, and existing apps assume connectivity they do not have.
 
@@ -39,7 +39,7 @@ Two proof apps are built on the kit, in two separate repo folders, to prove the 
 
 ### R5 — App shell
 1. Each app is an installable PWA: web app manifest, service worker caching the app shell, and an always-visible offline/online indicator.
-2. Big touch targets, high contrast, works on a small low-end Android screen. No account, no sign-up, no network needed to start keeping records.
+2. Big touch targets, high contrast, works on a small, modest phone screen. No account, no sign-up, no network needed to start keeping records.
 3. No build step: each app runs as plain HTML/CSS/JavaScript ES modules served by any static file server, so a fresh clone runs with one command.
 
 ### R6 — Regeneration (the Reanimate rule)

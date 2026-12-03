@@ -8,7 +8,7 @@
  * produced by kit/db.js createDb().
  *
  * Offline-first: no network calls, no CDN, works without internet.
- * Design for low-end Android: 48 px+ touch targets, readable contrast.
+ * Design for modest hardware: 48 px+ touch targets, readable contrast.
  */
 
 import { formatMoney as moneyFormatMoney } from './money.js';
