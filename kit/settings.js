@@ -361,7 +361,7 @@ export function createSettings({
       el('div', { class: 'sk-btn-stack' }, driveBackupBtn, driveRestoreBtn),
       driveStatus),
     el('div', { class: 'sk-backup-group sk-backup-group--local' },
-      el('h3', { class: 'sk-backup-subhead', text: 'On this phone' }),
+      el('h3', { class: 'sk-backup-subhead', text: 'On this device' }),
       el('div', { class: 'sk-btn-stack' },
         download,
         el('label', { class: 'btn sk-restore-label' }, 'Restore Backup', fileInput))),

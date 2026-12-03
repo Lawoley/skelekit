@@ -225,10 +225,10 @@ await until(() => view.textContent.includes('Backup & Restore'), 'settings view'
   {
     const groups = [...view.querySelectorAll('.sk-backup-group')];
     const heads = groups.map(g => g.querySelector('.sk-backup-subhead')?.textContent.trim());
-    report('Stage F: Backup & Restore has two subheadings, Google Drive first then On this phone',
-      heads.join('|') === 'Google Drive|On this phone', heads.join('|'));
+    report('Stage F: Backup & Restore has two subheadings, Google Drive first then On this device',
+      heads.join('|') === 'Google Drive|On this device', heads.join('|'));
     const lbl = g => [...g.querySelectorAll('.btn')].map(b => b.textContent.trim().replace(/\s+/g, ' ')).join('|');
-    report('Stage F: Google Drive group holds the online pair, On this phone group the local pair',
+    report('Stage F: Google Drive group holds the online pair, On this device group the local pair',
       groups.length === 2 && lbl(groups[0]) === 'Back up to Google Drive|Restore from Google Drive'
       && lbl(groups[1]) === 'Download Backup|Restore Backup', groups.map(lbl).join(' / '));
     report('Stage F: subheadings are quiet h3s with no explanatory paragraph in their groups',
