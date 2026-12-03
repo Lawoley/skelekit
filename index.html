@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SkeleKit — offline-first apps from a schema</title>
+  <title>SkeleKit: offline-first apps from a schema</title>
   <meta name="description" content="A skeleton kit that raises offline-first record-keeping apps from a single schema file.">
   <meta name="theme-color" content="#081226">
   <link rel="stylesheet" href="kit/shell.css">
   <style>
     /* -----------------------------------------------------------------------
-       Showcase-only layout — uses the same :root tokens as kit/shell.css
+       Showcase-only layout: uses the same :root tokens as kit/shell.css
     ----------------------------------------------------------------------- */
 
     /* Override body padding: no tab bar on the showcase page */
@@ -117,10 +117,10 @@
       margin-top: var(--space-5);
     }
 
-    .sc-code .hl-key   { color: #A8E6C0; }  /* accent tint — keys */
-    .sc-code .hl-val   { color: #F4F6F8; }  /* bone — string values */
-    .sc-code .hl-rule  { color: #F5C07A; }  /* amber — rule text */
-    .sc-code .hl-cmt   { color: #6B8C7A; }  /* muted — comments */
+    .sc-code .hl-key   { color: #A8E6C0; }  /* accent tint: keys */
+    .sc-code .hl-val   { color: #F4F6F8; }  /* bone: string values */
+    .sc-code .hl-rule  { color: #F5C07A; }  /* amber: rule text */
+    .sc-code .hl-cmt   { color: #6B8C7A; }  /* muted: comments */
 
     /* Product blocks */
     .sc-product {
@@ -145,15 +145,16 @@
 
     .sc-frames {
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       gap: var(--space-4);
       margin-bottom: var(--space-4);
     }
 
     .sc-frame {
-      flex: 1 1 160px;
+      flex: 1 1 0;
       max-width: 240px;
       min-width: 0;
+      margin: 0;
       border: 1px solid var(--color-border-strong);
       border-radius: 26px;
       padding: 6px;
@@ -166,6 +167,16 @@
       width: 100%;
       height: auto;
       border-radius: 20px;
+    }
+
+    .sc-frame figcaption {
+      text-align: center;
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--color-text-secondary);
+      padding-top: var(--space-2);
     }
 
     .sc-product .btn,
@@ -214,19 +225,20 @@
 
     <div class="sc-product">
       <h3>GbeseBook</h3>
-      <p>For traders who sell on credit. Who owes you, how much, and since when — added up from every sale and payment, never typed in by hand. Statements print, and the History view looks back by day, week or month.</p>
+      <p>For traders who sell on credit. Who owes you, how much, and since when, added up from every sale and payment, never typed in by hand. Statements print, and the History view looks back by day, week or month.</p>
       <div class="sc-frames">
-        <div class="sc-frame"><img src="assets/gbesebook-home-light.png" alt="GbeseBook home screen" width="390" height="844"></div>
-        <div class="sc-frame"><img src="assets/gbesebook-home-dark.png" alt="GbeseBook home screen in dark mode" width="390" height="844" loading="lazy"></div>
+        <figure class="sc-frame"><img src="assets/gbesebook-home-light.png" alt="GbeseBook home screen" width="390" height="844"><figcaption>Light</figcaption></figure>
+        <figure class="sc-frame"><img src="assets/gbesebook-home-dark.png" alt="GbeseBook home screen in dark mode" width="390" height="844" loading="lazy"><figcaption>Dark</figcaption></figure>
       </div>
       <a class="btn btn-primary" href="apps/gbesebook/">Open GbeseBook</a>
     </div>
 
     <div class="sc-product">
       <h3>ClassRegister</h3>
-      <p>For teachers. Pupils, attendance and scores in one register. Marks are saved by the teacher's own hand, grades and positions work themselves out, and pupil and class reports print — by term and for the whole session.</p>
+      <p>For teachers. Pupils, attendance and scores in one register. Marks are saved by the teacher's own hand, grades and positions work themselves out, and pupil and class reports print, by term and for the whole session.</p>
       <div class="sc-frames">
-        <div class="sc-frame"><img src="assets/classregister-home-light.png" alt="ClassRegister home screen" width="390" height="844" loading="lazy"></div>
+        <figure class="sc-frame"><img src="assets/classregister-home-light.png" alt="ClassRegister home screen" width="390" height="844" loading="lazy"><figcaption>Light</figcaption></figure>
+        <figure class="sc-frame"><img src="assets/classregister-home-dark.png" alt="ClassRegister home screen in dark mode" width="390" height="844" loading="lazy"><figcaption>Dark</figcaption></figure>
       </div>
       <a class="btn btn-primary" href="apps/classregister/">Open ClassRegister</a>
     </div>
@@ -258,7 +270,7 @@
     <div class="sc-section-label">How it was built</div>
     <h2>Built with Kiro</h2>
     <p>
-      SkeleKit was specced and built with Kiro. The requirements, the design rules and the build record live in the open, in this repository: the .kiro folder holds the specs and the steering rules the apps were built against — button sizes, print discipline, what counts as saved — and every change was tested against them before it shipped.
+      SkeleKit was specced and built with Kiro. The requirements, the design rules and the build record live in the open, in this repository: the .kiro folder holds the specs and the steering rules the apps were built against (button sizes, print discipline, what counts as saved), and every change was tested against them before it shipped.
     </p>
     <p><a class="btn" href="https://github.com/Lawoley/skelekit">See the code on GitHub</a></p>
   </section>
