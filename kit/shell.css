@@ -1904,3 +1904,19 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 /* First-run setup: the quiet "already have a backup" route under the form */
 .sk-restore-entry { display: flex; flex-direction: column; align-items: center; margin-top: var(--space-3); text-align: center; }
 .sk-restore-entry__status { margin: 4px 0 0; font-size: 0.95rem; color: var(--color-text-secondary); }
+
+/* Automatic backup: the Home prompt and the Settings group */
+.sk-backup-prompt {
+  background: var(--color-surface); border: 1px solid var(--color-border-strong);
+  border-radius: 20px; padding: var(--space-3) var(--space-4); margin-bottom: var(--space-3);
+  display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start;
+}
+.sk-backup-prompt__text { margin: 0; font-size: 1rem; color: var(--color-text); }
+.sk-backup-prompt__btn { white-space: nowrap; }
+.sk-backup-prompt__note { margin: 0 0 var(--space-3); font-size: 0.95rem; color: var(--color-text-secondary); }
+.sk-auto-backup { margin-top: var(--space-4); }
+.sk-auto-backup__row { display: flex; align-items: center; gap: var(--space-2); min-height: 48px; font-size: 1rem; }
+.sk-auto-backup__check { width: 24px; height: 24px; }
+.sk-auto-backup__time { font-size: 1rem; min-height: 44px; }
+.sk-auto-backup__copy { color: var(--color-text-secondary); font-size: 0.95rem; }
+@media print { .sk-backup-prompt-slot, .sk-auto-backup { display: none !important; } }

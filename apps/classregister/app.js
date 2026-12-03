@@ -16,6 +16,8 @@ import { createReportEngine, formatDateDisplay } from '../../kit/reports.js';
 import { createProfile } from '../../kit/profile.js';
 import { createTheme } from '../../kit/theme.js';
 import { createSettings } from '../../kit/settings.js';
+import { createAutoBackup } from '../../kit/autobackup.js';
+import { createDrive } from '../../kit/drive.js';
 import { createLock, renderLockScreen } from '../../kit/lock.js';
 import { DRIVE_CLIENT_ID } from './config.js';
 import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.js';
@@ -887,6 +889,7 @@ async function renderHomeView() {
     identity: profile.displayName(),
     stats,
     pivots,
+    notice: autoBackup.renderPrompt(),
     setupPrompt: profile.displayName() ? null : { label: 'Set up your school profile', view: 'profile' },
     onNavigate: (v) => navigate(v),
   }));
@@ -909,6 +912,7 @@ function renderSettingsView() {
     driveClientId: DRIVE_CLIENT_ID,
     appDisplayName: 'ClassRegister',
     hasRecords: () => backup.hasData(),
+    autoBackup,
     onRestored: async () => { await migrateTermKeys(); profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') }); navigate('pupils'); },
   }));
   renderCRSettingsSections();
@@ -2624,6 +2628,10 @@ async function renderSummaryView() {
 }
 
 const backup = createBackup(db, schema, 'classregister');
+const autoBackup = createAutoBackup({
+  schema, backup,
+  drive: DRIVE_CLIENT_ID ? createDrive({ clientId: DRIVE_CLIENT_ID, fileName: 'ClassRegister Backup.json' }) : null,
+});
 const theme = createTheme(schema);
 const lock = createLock({ app: schema.app, db, schema });
 
@@ -2639,6 +2647,7 @@ async function startApp(landOnSettings = false) {
   await syncAllAttendanceTerms();
   const hasRecords = (await db.Pupil.list()).length > 0 || (await db.Subject.list()).length > 0
     || (await db.Attendance.list()).length > 0 || (await db.Score.list()).length > 0;
+  autoBackup.start();
   nav.start(landOnSettings ? 'settings' : (profile.shouldOfferSetup(hasRecords) ? 'setup' : 'home'));
 }
 

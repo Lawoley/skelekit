@@ -7,6 +7,8 @@
  *                          onRestored, onCurrencyChanged, lock, driveClientId,
  *                          appDisplayName, hasRecords, lock }) → div.sk-settings
  *   lock (optional, a kit/lock.js instance) adds the App Lock section.
+ *   autoBackup (optional, a kit/autobackup.js instance) adds the Automatic
+ *   backup setting under Backup & Restore when Drive is configured.
  */
 
 import { CURRENCIES, setCurrency } from './money.js';
@@ -46,8 +48,8 @@ export function readLastBackup(schema) {
   }
 }
 
-export function stampLastBackup(schema) {
-  const iso = new Date().toISOString();
+export function stampLastBackup(schema, when = null) {
+  const iso = (when instanceof Date ? when : new Date()).toISOString();
   try {
     if (globalThis.localStorage) globalThis.localStorage.setItem(stampKey(schema), iso);
   } catch (_) { /* storage blocked: the backup itself still happened */ }
@@ -72,6 +74,7 @@ export function createSettings({
   schema, profile, backup, theme, downloadName,
   onRestored = null, onCurrencyChanged = null,
   driveClientId = '', appDisplayName = '', hasRecords = null, lock = null,
+  autoBackup = null,
 }) {
   const root = el('div', { class: 'sk-settings' });
 
@@ -229,6 +232,7 @@ export function createSettings({
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       stampLastBackup(schema);
       refreshStamp();
+      if (autoBackup) autoBackup.noteBackedUp();
     } catch (_) { /* ignore failure */ }
   });
 
@@ -308,6 +312,7 @@ export function createSettings({
         stampLastBackup(schema);
         refreshStamp();
         removeNotYet();
+        if (autoBackup) autoBackup.noteBackedUp();
         driveStatus.textContent = 'Backed up to Google Drive.';
       } else if (r.status === 'cancelled') {
         driveStatus.textContent = 'Google sign-in was closed, so nothing was backed up.';
@@ -359,6 +364,25 @@ export function createSettings({
     driveStatus,
     restoreStatus,
   ];
+  if (driveOn && autoBackup && autoBackup.available()) {
+    const cur = autoBackup.getSettings();
+    const toggle = el('input', { type: 'checkbox', id: 'sk-auto-backup-on', class: 'sk-auto-backup__check' });
+    toggle.checked = cur.enabled;
+    const timeIn = el('input', { type: 'time', id: 'sk-auto-backup-time', class: 'sk-auto-backup__time', value: cur.time, step: '60' });
+    timeIn.disabled = !cur.enabled;
+    toggle.addEventListener('change', () => {
+      timeIn.disabled = !toggle.checked;
+      autoBackup.setSettings({ enabled: toggle.checked });
+    });
+    timeIn.addEventListener('change', () => {
+      if (timeIn.value) autoBackup.setSettings({ time: timeIn.value });
+    });
+    backupChildren.push(el('div', { class: 'sk-auto-backup' },
+      el('h3', { text: 'Automatic backup' }),
+      el('label', { class: 'sk-auto-backup__row', for: 'sk-auto-backup-on' }, toggle, ' Back up automatically'),
+      el('label', { class: 'sk-auto-backup__row', for: 'sk-auto-backup-time' }, 'Time of day ', timeIn),
+      el('p', { class: 'sk-auto-backup__copy', text: autoBackup.copy })));
+  }
   if (!driveOn) backupChildren.push(el('p', { class: 'sk-drive-setup', text: 'Drive backup is being set up.' }));
   backupSection.append(...backupChildren);
   root.append(backupSection);

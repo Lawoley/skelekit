@@ -14,6 +14,8 @@ import { createReportEngine, formatMoney as kitFormatMoney, formatDateDisplay, f
 import { createProfile } from '../../kit/profile.js';
 import { createTheme } from '../../kit/theme.js';
 import { createSettings } from '../../kit/settings.js';
+import { createAutoBackup } from '../../kit/autobackup.js';
+import { createDrive } from '../../kit/drive.js';
 import { createLock, renderLockScreen } from '../../kit/lock.js';
 import { DRIVE_CLIENT_ID } from './config.js';
 import { setCurrency } from '../../kit/money.js';
@@ -262,6 +264,7 @@ async function renderHomeView() {
     identity: profile.displayName(),
     stats,
     pivots,
+    notice: autoBackup.renderPrompt(),
     setupPrompt: profile.displayName() ? null : { label: 'Set up your shop profile', view: 'profile' },
     onNavigate: (v) => { if (v === 'payment') return navigate('entries', { openPayment: true }); navigate(v); },
   }));
@@ -1972,6 +1975,10 @@ async function renderReportsView() {
 }
 
 const backup = createBackup(db, schema, 'gbesebook');
+const autoBackup = createAutoBackup({
+  schema, backup,
+  drive: DRIVE_CLIENT_ID ? createDrive({ clientId: DRIVE_CLIENT_ID, fileName: 'GbeseBook Backup.json' }) : null,
+});
 const theme = createTheme(schema);
 const lock = createLock({ app: schema.app, db, schema });
 
@@ -1983,6 +1990,7 @@ function renderSettingsView() {
     driveClientId: DRIVE_CLIENT_ID,
     appDisplayName: 'GbeseBook',
     hasRecords: () => backup.hasData(),
+    autoBackup,
     onRestored: () => {
       setCurrency(profile.load().currency || 'NGN');
       profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') });
@@ -2004,6 +2012,7 @@ async function startApp(landOnSettings = false) {
   profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') });
   await migratePersonNames(db, schema);
   const hasRecords = (await db.Customer.list()).length > 0 || (await db.Entry.list()).length > 0;
+  autoBackup.start();
   nav.start(landOnSettings ? 'settings' : (profile.shouldOfferSetup(hasRecords) ? 'setup' : 'home'));
 }
 

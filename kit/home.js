@@ -12,6 +12,8 @@
  *                the app's sections.
  *   setupPrompt: { label, view } — shown first as a pivot-style row
  *                only when identity is empty.
+ *   notice:      an optional element shown first (the app's automatic-backup
+ *                prompt); it draws nothing when it has nothing to say.
  *   onNavigate:  called with a view name when a row is tapped.
  *   Pivots may carry icon (a key of the built-in icon set) and detail
  *   (a small second line under the label).
@@ -90,9 +92,10 @@ function pivotLabel(text) {
   return l;
 }
 
-export function renderHome({ identity = '', stats = [], pivots = [], setupPrompt = null, onNavigate = null } = {}) {
+export function renderHome({ identity = '', stats = [], pivots = [], setupPrompt = null, notice = null, onNavigate = null } = {}) {
   const root = document.createElement('div');
   root.className = 'sk-home';
+  if (notice && notice.nodeType === 1) root.appendChild(notice);
 
   const hasIdentity = typeof identity === 'string' && identity !== '';
 

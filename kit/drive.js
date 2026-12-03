@@ -2,7 +2,10 @@
  * kit/drive.js — Google Drive backup client (one file per app, by exact name).
  *
  * export: createDrive({ clientId, fileName, fetchFn, requestToken })
- *         → { configured, prepare, backupToDrive, restoreFromDrive, token }
+ *         → { configured, prepare, backupToDrive, restoreFromDrive, token, silentToken }
+ * backupToDrive(payload, { silent: true }) never opens a sign-in window: when
+ * Google cannot hand over a token without the owner it returns
+ * { status: 'needs-signin' } and nothing is uploaded.
  * Nothing browser-specific runs at import time; Google Identity Services is
  * loaded lazily by loadGis(), and the token client is created once per drive
  * instance by prepare() so a tap never pays the init cost.
@@ -38,6 +41,8 @@ export function createDrive({ clientId, fileName, fetchFn = null, requestToken =
   let client = null;
   let preparing = null;
   let pending = null; // { resolve, reject } of the sign-in in flight
+  let pendingSilent = false; // the in-flight request must never surface an error or window
+  let cached = null; // { value, expiresAt } from the last token Google issued
 
   function configured() {
     return typeof clientId === 'string' && clientId !== '';
@@ -46,6 +51,8 @@ export function createDrive({ clientId, fileName, fetchFn = null, requestToken =
   function settle(kind, value) {
     const p = pending;
     pending = null;
+    if (pendingSilent && kind === 'reject') { kind = 'resolve'; value = null; }
+    pendingSilent = false;
     if (p) p[kind](value);
   }
 
@@ -60,7 +67,11 @@ export function createDrive({ clientId, fileName, fetchFn = null, requestToken =
             client_id: clientId,
             scope: SCOPE,
             callback: (resp) => {
-              if (resp && resp.access_token && !resp.error) settle('resolve', resp.access_token);
+              if (resp && resp.access_token && !resp.error) {
+                const ttl = Number(resp.expires_in) > 0 ? Number(resp.expires_in) : 3600;
+                cached = { value: resp.access_token, expiresAt: Date.now() + (ttl - 60) * 1000 };
+                settle('resolve', resp.access_token);
+              }
               else if (resp && resp.error === 'popup_closed') settle('resolve', null);
               else settle('reject', new Error(SIGNIN_FAILED));
             },
@@ -85,10 +96,31 @@ export function createDrive({ clientId, fileName, fetchFn = null, requestToken =
     await prepare();
     return new Promise((resolve, reject) => {
       pending = { resolve, reject };
+      pendingSilent = false;
       try {
         client.requestAccessToken();
       } catch (_) {
         settle('reject', new Error(SIGNIN_FAILED));
+      }
+    });
+  }
+
+  // A token without the owner: the still-valid one from this session, else
+  // Google's silent grant (prompt 'none'). Resolves null when it needs the
+  // owner. Never opens a window.
+  async function silentToken() {
+    if (requestToken) return requestToken({ silent: true });
+    if (cached && cached.expiresAt > Date.now()) return cached.value;
+    try { await prepare(); } catch (_) { return null; }
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => { if (pending && pending.resolve === done) settle('resolve', null); }, 8000);
+      const done = (v) => { clearTimeout(timer); resolve(v); };
+      pending = { resolve: done, reject: () => done(null) };
+      pendingSilent = true;
+      try {
+        client.requestAccessToken({ prompt: 'none' });
+      } catch (_) {
+        settle('resolve', null);
       }
     });
   }
@@ -138,9 +170,9 @@ export function createDrive({ clientId, fileName, fetchFn = null, requestToken =
     return { status, id: meta.id || id, modifiedTime: meta.modifiedTime };
   }
 
-  async function backupToDrive(payload) {
-    const tok = await token();
-    if (tok === null) return { status: 'cancelled' };
+  async function backupToDrive(payload, { silent = false } = {}) {
+    const tok = silent ? await silentToken() : await token();
+    if (tok === null) return { status: silent ? 'needs-signin' : 'cancelled' };
     const found = await findFile(tok);
     if (found) {
       await call('https://www.googleapis.com/upload/drive/v3/files/' + encodeURIComponent(found.id) + '?uploadType=media', {
@@ -183,5 +215,5 @@ export function createDrive({ clientId, fileName, fetchFn = null, requestToken =
     return { status: 'ok', payload, id: found.id, modifiedTime: found.modifiedTime };
   }
 
-  return { configured, prepare, backupToDrive, restoreFromDrive, token };
+  return { configured, prepare, backupToDrive, restoreFromDrive, token, silentToken };
 }
