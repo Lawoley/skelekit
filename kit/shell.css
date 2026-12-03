@@ -1933,12 +1933,26 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
    HERO BAND AND COLLAPSING HEADER (Stage G)
    Wide screens: the hero is a compact band, identity on one side and the
    headline figure on the other. All widths: scrolling shrinks the hero into
-   a slim bar (kit/hero.js drives height and margin from the scroll; the
-   rules below arrange the contents at each end).
+   a slim bar. kit/hero.js drives the collapse with transforms and opacity
+   only (the hero keeps its layout height, so nothing below it reflows); the
+   .is-collapsed rules below are the slim-bar layout, applied for the instant
+   of measurement and never while the page is painted.
    ========================================================================= */
 
 .app-header { overflow: visible; }
-.app-header.is-collapsing { overflow: hidden; }
+/* Compositor-only collapse: transforms and opacity, never layout, never a transition. */
+.app-header.is-collapsing,
+.app-header.is-collapsing .app-hero__greeting,
+.app-header.is-collapsing .app-hero__headline-value,
+.app-header.is-collapsing .app-header__title,
+.app-header.is-collapsing .offline-indicator,
+.app-header.is-collapsing .app-header__disc { will-change: transform; }
+/* The slim bar keeps the online dot only: the indicator's words fade with the
+   progress (gone by 40%), the dot (::before) keeps its own colour. */
+.app-header.is-collapsing .offline-indicator {
+  color: rgba(255,255,255, max(0, calc(.74 * (1 - var(--hero-p, 0) * 2.5))));
+  transition: none;
+}
 
 @media (min-width: 601px) {
   .app-header:not(.is-collapsed) {
@@ -1988,14 +2002,10 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 .app-header.is-collapsed .app-header__disc { grid-column: 4; grid-row: 1; }
 .app-header.is-collapsed .sk-disc-menu { right: 16px; }
 
-@keyframes sk-hero-settle { from { opacity: 0; } to { opacity: 1; } }
-.app-header.is-collapsed .app-hero__greeting,
-.app-header.is-collapsed .app-hero__headline,
-.app-header.is-collapsed .app-header__title { animation: sk-hero-settle .18s ease-out; }
+/* Reduced motion: kit/hero.js snaps between expanded and slim (with
+   hysteresis) instead of following the scroll; nothing in the hero animates. */
 @media (prefers-reduced-motion: reduce) {
-  .app-header.is-collapsed .app-hero__greeting,
-  .app-header.is-collapsed .app-hero__headline,
-  .app-header.is-collapsed .app-header__title { animation: none; }
+  .app-header, .app-header * { transition: none !important; animation: none !important; }
 }
 
 body { min-height: calc(100dvh + var(--hero-range, 0px)); }

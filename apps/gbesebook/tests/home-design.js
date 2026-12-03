@@ -229,36 +229,76 @@ report('the statement total renders the ₦ in its own span too',
   && totalLi.querySelector('.money__digits').textContent === '550,000',
   totalLi && totalLi.textContent);
 
-// --- Stage G: the hero band and the collapsing header ---------------------------
+// --- Stage G, reworked in Stage K: the hero band and the collapsing header -----
+// Stage K re-pointed these assertions from the height-and-margin mechanism to
+// the transform mechanism: the collapse is a translation of the sticky hero,
+// progress is a pure function of scrollY, and no layout property is written.
 {
-  const { initHeroCollapse, computeHeroState } = await import('../../../kit/hero.js');
+  const { initHeroCollapse, computeHeroState, reducedMotionProgress, easeOut, indicatorOpacity, COLLAPSE_AT, EXPAND_AT } = await import('../../../kit/hero.js');
   const hdr = document.querySelector('.app-header');
   report('the hero is bound to the scroll-collapse behaviour on boot', !!initHeroCollapse(hdr) && initHeroCollapse(hdr) === initHeroCollapse(hdr));
   const s0 = computeHeroState(0, 262, 56);
-  report('at scroll 0 the hero is expanded: no forced height, no gap', s0.p === 0 && s0.height === null && s0.gap === 0 && !s0.collapsed);
+  report('at scroll 0 the hero is expanded: no offset, no progress', s0.p === 0 && s0.offset === 0 && !s0.slim && !s0.collapsing);
   const s1 = computeHeroState(100, 262, 56);
-  report('scrolling shrinks the hero one pixel per pixel while its margin takes up the same, so layout height is constant',
-    s1.height === 162 && s1.gap === 100 && s1.height + s1.gap === 262 && s1.collapsing && !s1.collapsed);
+  report('partway the collapse is a 100px translation at progress 100/206, and the state carries no height or margin',
+    s1.offset === 100 && s1.p === 100 / 206 && s1.collapsing && !s1.slim && !('height' in s1) && !('gap' in s1));
   const s2 = computeHeroState(900, 262, 56);
-  report('past the range the hero rests at the slim height, fully collapsed',
-    s2.height === 56 && s2.collapsed && !s2.collapsing && s2.p === 1);
-  report('a hero with no range to collapse never forces a height', computeHeroState(500, 56, 56).height === null);
+  report('past the range the hero rests fully slim, translated by the whole range',
+    s2.offset === 206 && s2.slim && s2.p === 1);
+  report('a hero with no range to collapse never moves', computeHeroState(500, 56, 56).offset === 0 && computeHeroState(500, 56, 56).p === 0);
+  let mono = true; let prev = -1;
+  for (let y = 0; y <= 300; y += 0.5) { const p = computeHeroState(y, 262, 56).p; if (p < prev) mono = false; prev = p; }
+  for (let y = 300; y >= 0; y -= 0.5) { const p = computeHeroState(y, 262, 56).p; if (p > prev) mono = false; prev = p; }
+  report('progress is monotonic in scrollY both ways, in half-pixel steps (no oscillation)', mono);
+  report('reduced motion snaps with hysteresis: collapses only past the upper threshold, expands only below the lower one',
+    COLLAPSE_AT > EXPAND_AT
+    && reducedMotionProgress(COLLAPSE_AT, 0) === 0 && reducedMotionProgress(COLLAPSE_AT + 1, 0) === 1
+    && reducedMotionProgress(EXPAND_AT + 1, 1) === 1 && reducedMotionProgress(EXPAND_AT, 1) === 1
+    && reducedMotionProgress(EXPAND_AT - 1, 1) === 0 && reducedMotionProgress((COLLAPSE_AT + EXPAND_AT) / 2, 0) === 0
+    && reducedMotionProgress((COLLAPSE_AT + EXPAND_AT) / 2, 1) === 1);
+  report('the easing and the indicator fade are bounded and start and end where they should',
+    easeOut(0) === 0 && easeOut(1) === 1 && easeOut(0.5) === 0.75 && indicatorOpacity(0) === 1 && indicatorOpacity(0.6) === 0 && indicatorOpacity(1) === 1);
   const ctl = initHeroCollapse(hdr);
-  Object.defineProperty(hdr, 'offsetHeight', { configurable: true, get() { return hdr.classList.contains('is-collapsed') ? 56 : 262; } });
+  // jsdom has no layout: a hero reports 262px expanded and 56px in the slim
+  // layout (the measuring clone carries .is-collapsed).
+  Object.defineProperty(dom.window.HTMLElement.prototype, 'offsetHeight', { configurable: true, get() {
+    return this.classList.contains('app-header') ? (this.classList.contains('is-collapsed') ? 56 : 262) : 0; } });
   ctl.measure();
   const setY = (y) => { Object.defineProperty(dom.window, 'scrollY', { configurable: true, value: y }); return ctl.apply(); };
+  // The translation the hero carries, read back from its inline transform.
+  const ty = () => { const m = /translate3d\(0(?:px)?,\s*(-?[\d.]+)px/.exec(hdr.style.transform); return m ? Number(m[1]) : null; };
+  const noLayoutWrites = () => hdr.style.height === '' && hdr.style.marginBottom === '' && !hdr.classList.contains('is-collapsed') && document.querySelectorAll('.app-header').length === 1;
   setY(0);
-  report('in the DOM, scroll 0 leaves the hero expanded', !hdr.classList.contains('is-collapsed') && !hdr.classList.contains('is-collapsing') && hdr.style.height === '');
+  report('in the DOM, scroll 0 leaves the hero expanded and untransformed', !hdr.classList.contains('is-collapsing') && hdr.style.transform === '' && noLayoutWrites());
   setY(100);
-  report('partway the hero is collapsing at 162px with a 100px margin', hdr.classList.contains('is-collapsing') && hdr.style.height === '162px' && hdr.style.marginBottom === '100px');
+  report('partway the hero is translated up by 100px with no height or margin written', hdr.classList.contains('is-collapsing') && ty() === -100 && noLayoutWrites());
   setY(400);
-  report('scrolled far the hero is the slim bar at 56px', hdr.classList.contains('is-collapsed') && hdr.style.height === '56px');
+  report('scrolled far the hero is the slim bar, translated by the whole 206px range, layout untouched', hdr.classList.contains('is-slim') && ty() === -206 && noLayoutWrites());
   setY(0);
-  report('scrolling back to the top expands it again', !hdr.classList.contains('is-collapsed') && hdr.style.height === '' && hdr.style.marginBottom === '');
+  report('scrolling back to the top expands it again', !hdr.classList.contains('is-slim') && !hdr.classList.contains('is-collapsing') && hdr.style.transform === '' && noLayoutWrites());
+  // Scroll events are coalesced into one write per animation frame.
+  await new Promise((r) => setTimeout(r, 60)); // let any pending real frame run first
+  const realRaf = dom.window.requestAnimationFrame;
+  let rafCalls = 0; let queued = null;
+  dom.window.requestAnimationFrame = (f) => { rafCalls += 1; queued = f; return 1; };
+  for (let i = 0; i < 20; i++) dom.window.dispatchEvent(new dom.window.Event('scroll'));
+  const oneFrame = rafCalls === 1;
+  Object.defineProperty(dom.window, 'scrollY', { configurable: true, value: 50 });
+  if (queued) queued(0);
+  const appliedInFrame = ty() === -50;
+  dom.window.dispatchEvent(new dom.window.Event('scroll'));
+  report('twenty scroll events in one frame schedule one animation frame, which applies the latest scrollY', oneFrame && appliedInFrame && rafCalls === 2, `raf calls ${rafCalls}`);
+  if (queued) { Object.defineProperty(dom.window, 'scrollY', { configurable: true, value: 0 }); queued(0); }
+  dom.window.requestAnimationFrame = realRaf;
   const css = (await import('node:fs')).readFileSync(new URL('../../../kit/shell.css', import.meta.url), 'utf8');
   report('the stylesheet carries the wide-screen band and the slim-bar rules',
     /@media \(min-width: 601px\)[\s\S]*\.app-header:not\(\.is-collapsed\)[\s\S]*grid-template-columns/.test(css)
     && /\.app-header\.is-collapsed \.app-hero__headline-value/.test(css));
+  report('the stylesheet animates nothing in the collapse and turns all hero motion off under reduced motion',
+    !/sk-hero-settle/.test(css)
+    && /@media \(prefers-reduced-motion: reduce\) \{\s*\.app-header, \.app-header \* \{ transition: none !important; animation: none !important; \}/.test(css));
+  const heroSrc = (await import('node:fs')).readFileSync(new URL('../../../kit/hero.js', import.meta.url), 'utf8');
+  report('kit/hero.js writes no height or margin to the hero', !/style\.(height|marginBottom|marginTop)\s*=/.test(heroSrc));
 }
 
 console.log(`\nhome-design (gbesebook): ${passed} passed, ${failed} failed`);

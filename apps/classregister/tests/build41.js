@@ -17,6 +17,17 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
+// The age assertions below are written for 3 Dec 2026 (the birthday
+// boundary pair is born on 3 and 4 Dec 2014). The test's clock is pinned to
+// that day so the assertions hold whatever day the suite is run; dates passed
+// explicitly are untouched.
+const RealDate = Date;
+const PINNED_NOW = new RealDate(2026, 11, 3, 12, 0, 0).getTime();
+globalThis.Date = class PinnedDate extends RealDate {
+  constructor(...args) { if (args.length === 0) super(PINNED_NOW); else super(...args); }
+  static now() { return PINNED_NOW; }
+};
+
 const appDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const html = readFileSync(join(appDir, 'index.html'), 'utf8');
 const dom = new JSDOM(html, { url: 'http://localhost/apps/classregister/', pretendToBeVisual: true });
@@ -48,8 +59,8 @@ function report(name, ok, detail = '') {
 }
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 async function until(fn, what, timeout = 10000) {
-  const t0 = Date.now();
-  while (Date.now() - t0 < timeout) { try { if (await fn()) return; } catch (_) {} await sleep(50); }
+  const t0 = performance.now();
+  while (performance.now() - t0 < timeout) { try { if (await fn()) return; } catch (_) {} await sleep(50); }
   throw new Error('timeout waiting for: ' + what);
 }
 const view = () => document.getElementById('view');
