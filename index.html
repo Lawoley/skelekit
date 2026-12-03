@@ -103,8 +103,11 @@
 
     /* Code panel */
     .sc-code {
-      background: var(--color-text);
+      /* Fixed ink panel in both page themes: the token colours below are
+         chosen against this background, not against a theme-flipped one. */
+      background: #16191D;
       color: #E2DDD5;
+      border: 1px solid var(--color-border-strong);
       border-radius: var(--radius-card);
       padding: var(--space-5) var(--space-5);
       font-family: var(--font-mono);
@@ -120,7 +123,7 @@
     .sc-code .hl-key   { color: #A8E6C0; }  /* accent tint: keys */
     .sc-code .hl-val   { color: #F4F6F8; }  /* bone: string values */
     .sc-code .hl-rule  { color: #F5C07A; }  /* amber: rule text */
-    .sc-code .hl-cmt   { color: #6B8C7A; }  /* muted: comments */
+    .sc-code .hl-cmt   { color: #8FB8A3; }  /* muted: comments */
 
     /* Product blocks */
     .sc-product {
@@ -208,12 +211,12 @@
   <section class="sc-hero">
     <div class="sc-wordmark">Skele<span>Kit</span></div>
     <p class="sc-tagline">
-      Write one file that describes your records. SkeleKit turns it into an app that works with no internet, on a cheap phone.
+      Describe your records in one Markdown file and SkeleKit raises the whole app that keeps them: forms, lists, totals that work themselves out, statements that print. Offline, no server, no build step. Change the file and a Kiro hook raises the app again in its new shape. Built for Kiroween 2026.
     </p>
     <div class="sc-facts">
       <span>No build step</span>
       <span>No accounts</span>
-      <span>Works in airplane mode</span>
+      <span>Works without internet</span>
       <span>MIT licensed</span>
     </div>
   </section>

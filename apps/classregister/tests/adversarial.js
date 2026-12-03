@@ -164,7 +164,7 @@ const today = new Date().toISOString().slice(0, 10);
 
 await tab('pupils');
 await until(() => viewText().includes('records yet'), 'empty pupils');
-check('empty pupils: a plain no-records line', viewText().includes('No Pupil records yet.'));
+check('empty pupils: a plain no-records line', viewText().includes('No Student records yet.'));
 await tab('subjects');
 await until(() => viewText().includes('records yet'), 'empty subjects');
 check('empty subjects: a plain no-records line', viewText().includes('No Subject records yet.'));

@@ -1,6 +1,6 @@
 # SkeleKit
 
-SkeleKit is a schema-driven kit that raises offline-first record-keeping PWAs for low-end Android phones from a single Markdown schema file. There is no build step, no account and no server — every app runs from static files, and all data lives in IndexedDB on the device. Built for Kiroween 2026 (Skeleton Crew).
+Describe your records in one Markdown file and SkeleKit raises the whole app that keeps them: forms, lists, totals that work themselves out, statements that print. Offline, no server, no build step. Change the file and a Kiro hook raises the app again in its new shape. Built for Kiroween 2026 (Skeleton Crew).
 
 ## The two proof apps
 
@@ -24,7 +24,7 @@ Then open:
 - http://localhost:8000/apps/gbesebook/
 - http://localhost:8000/apps/classregister/
 
-Any static file server works. After first load, the apps keep working in airplane mode: the service worker serves the cached app shell and the records live in IndexedDB.
+Any static file server works. After first load, the apps keep working without internet: the service worker serves the cached app shell and the records live in IndexedDB.
 
 ## How it works
 

@@ -13,7 +13,7 @@ version: 1
 
 entities:
   - name: Pupil
-    title: Pupil
+    title: Student
     fields:
       - { name: firstName, type: text, required: true }
       - { name: lastName, type: text }

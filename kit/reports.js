@@ -13,7 +13,7 @@
  * The kit is app-agnostic: every behaviour is driven by the schema object
  * (report definitions, field types, computed rules). No domain words are
  * hard-coded. All data flows through the db data layer only — no fetch,
- * no network, works in airplane mode.
+ * no network, works without internet.
  */
 
 import { formatMoney as moneyFormatMoney, currencySymbol } from './money.js';

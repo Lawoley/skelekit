@@ -7,7 +7,7 @@ export const schema = {
   "entities": [
     {
       "name": "Pupil",
-      "title": "Pupil",
+      "title": "Student",
       "fields": [
         {
           "name": "firstName",

@@ -84,13 +84,13 @@ const today = '2026-01-01';
 
   const r1 = await rejection(cr.Pupil.remove(pAtt));
   report('(c) Pupil with Attendance: delete rejected, in plain words',
-    Array.isArray(r1) && r1.length === 1 && r1[0] === 'This pupil has 1 attendance record. Delete that attendance record first.',
+    Array.isArray(r1) && r1.length === 1 && r1[0] === 'This student has 1 attendance record. Delete that attendance record first.',
     JSON.stringify(r1));
   report('(c) Pupil with Attendance: row still exists', (await cr.Pupil.get(pAtt)) !== null);
 
   const r2 = await rejection(cr.Pupil.remove(pScore));
   report('(c) Pupil with Score: delete rejected, in plain words',
-    Array.isArray(r2) && r2.length === 1 && r2[0] === 'This pupil has 1 score. Delete that score first.',
+    Array.isArray(r2) && r2.length === 1 && r2[0] === 'This student has 1 score. Delete that score first.',
     JSON.stringify(r2));
   report('(c) Pupil with Score: row still exists', (await cr.Pupil.get(pScore)) !== null);
 

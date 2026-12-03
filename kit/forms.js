@@ -7,7 +7,7 @@
  * Everything is driven from the schema object and the db accessor
  * produced by kit/db.js createDb().
  *
- * Offline-first: no network calls, no CDN, works in airplane mode.
+ * Offline-first: no network calls, no CDN, works without internet.
  * Design for low-end Android: 48 px+ touch targets, readable contrast.
  */
 
@@ -978,7 +978,7 @@ export function createFormEngine(db) {
         const empty = document.createElement('p');
         empty.className = 'sk-list-empty';
         empty.textContent = allRecords.length === 0
-          ? `No ${entityName} records yet.`
+          ? `No ${entity.title || entityName} records yet.`
           : 'No matches for your search.';
         rowsHolder.appendChild(empty);
         return;
