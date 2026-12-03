@@ -222,10 +222,23 @@ await until(() => view.textContent.includes('Backup & Restore'), 'settings view'
 {
   const stack = [...view.querySelectorAll('.sk-btn-stack')].find(s => s.textContent.includes('Back up to Google Drive'));
   report('the Backup & Restore actions form one even stack', !!stack);
-  const labels = stack ? [...stack.children].map(c => c.textContent.trim().replace(/\s+/g, ' ')) : [];
-  report('the stack holds Download, Restore, Drive Backup, Drive Restore in order',
-    labels.join('|') === 'Download Backup|Restore Backup|Back up to Google Drive|Restore from Google Drive', labels.join('|'));
-  const restoreLabel = stack.querySelector('label');
+  {
+    const groups = [...view.querySelectorAll('.sk-backup-group')];
+    const heads = groups.map(g => g.querySelector('.sk-backup-subhead')?.textContent.trim());
+    report('Stage F: Backup & Restore has two subheadings, Google Drive first then On this phone',
+      heads.join('|') === 'Google Drive|On this phone', heads.join('|'));
+    const lbl = g => [...g.querySelectorAll('.btn')].map(b => b.textContent.trim().replace(/\s+/g, ' ')).join('|');
+    report('Stage F: Google Drive group holds the online pair, On this phone group the local pair',
+      groups.length === 2 && lbl(groups[0]) === 'Back up to Google Drive|Restore from Google Drive'
+      && lbl(groups[1]) === 'Download Backup|Restore Backup', groups.map(lbl).join(' / '));
+    report('Stage F: subheadings are quiet h3s with no explanatory paragraph in their groups',
+      groups.every(g => g.querySelector('h3.sk-backup-subhead') && !g.querySelector('p:not(.sk-drive-status)')));
+  }
+  const allStacks = [...view.querySelectorAll('.sk-backup-group .sk-btn-stack')];
+  const labels = allStacks.flatMap(st => [...st.children].map(c => c.textContent.trim().replace(/\s+/g, ' ')));
+  report('the stacks hold Drive Backup, Drive Restore, Download, Restore in order (Stage F: online first)',
+    labels.join('|') === 'Back up to Google Drive|Restore from Google Drive|Download Backup|Restore Backup', labels.join('|'));
+  const restoreLabel = view.querySelector('.sk-backup-group--local label.btn');
   report('Restore Backup is a label wearing the same .btn tier as its neighbours',
     !!restoreLabel && restoreLabel.classList.contains('btn'), restoreLabel ? restoreLabel.className : 'none');
 }
