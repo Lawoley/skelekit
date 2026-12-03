@@ -12,6 +12,8 @@
  * and the header line. Values live in localStorage only.
  */
 
+import { renderRestoreEntry } from './restore-entry.js';
+
 const MAX_LOGO_LENGTH = 150000;
 
 function storage() {
@@ -231,13 +233,22 @@ export function createProfile(schema) {
   }
 
   // The one-time fresh-install setup screen.
-  function renderSetupView({ onDone = null } = {}) {
+  // `restore` (optional) adds the quiet "already have a backup" route:
+  // { label, driveClientId, downloadName, backup, onRestored }.
+  function renderSetupView({ onDone = null, restore = null } = {}) {
     const wrap = el('div', 'sk-profile-setup');
     wrap.appendChild(el('h1', null, 'Set Up Your Profile'));
     const intro = el('p', null,
       `Put your name on this copy of ${(schema && schema.title) || 'the app'}. You can change it any time in Profile.`);
     wrap.appendChild(intro);
     wrap.appendChild(renderProfileForm({ onSaved: onDone, onSkip: onDone }));
+    if (restore) {
+      const entry = renderRestoreEntry({
+        ...restore,
+        onRestored: async () => { markSeen(); if (restore.onRestored) await restore.onRestored(); },
+      });
+      if (entry) wrap.appendChild(entry);
+    }
     return wrap;
   }
 

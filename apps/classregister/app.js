@@ -1142,6 +1142,13 @@ function renderCRSettingsSections() {
 function renderSetupView() {
   viewEl.appendChild(profile.renderSetupView({
     onDone: () => { profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') }); navigate('home'); },
+    restore: {
+      label: 'Already have a backup? Restore your register',
+      driveClientId: DRIVE_CLIENT_ID,
+      downloadName: 'ClassRegister Backup.json',
+      backup,
+      onRestored: async () => { await migrateTermKeys(); profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') }); navigate('pupils'); },
+    },
   }));
 }
 

@@ -279,6 +279,17 @@ function renderProfileView() {
 function renderSetupView() {
   viewEl.appendChild(profile.renderSetupView({
     onDone: () => { profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') }); navigate('home'); },
+    restore: {
+      label: 'Already have a backup? Restore your book',
+      driveClientId: DRIVE_CLIENT_ID,
+      downloadName: 'GbeseBook Backup.json',
+      backup,
+      onRestored: () => {
+        setCurrency(profile.load().currency || 'NGN');
+        profile.mountHeader({ onProfile: () => navigate('profile'), onSettings: () => navigate('settings') });
+        navigate('customers');
+      },
+    },
   }));
 }
 

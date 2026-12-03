@@ -1900,3 +1900,7 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 .sk-picture-menu button { display: block; width: 100%; text-align: left; background: none; border: none; padding: 11px 12px; font: inherit; font-weight: 600; color: var(--color-ink, var(--color-text)); cursor: pointer; border-radius: 8px; }
 .sk-picture-viewer { position: fixed; inset: 0; z-index: 120; background: rgba(6, 10, 14, 0.92); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .sk-picture-viewer img { max-width: 92vw; max-height: 82vh; object-fit: contain; border-radius: 12px; }
+
+/* First-run setup: the quiet "already have a backup" route under the form */
+.sk-restore-entry { display: flex; flex-direction: column; align-items: center; margin-top: var(--space-3); text-align: center; }
+.sk-restore-entry__status { margin: 4px 0 0; font-size: 0.95rem; color: var(--color-text-secondary); }
