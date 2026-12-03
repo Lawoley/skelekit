@@ -130,6 +130,12 @@ report('the KPIs live in exactly ONE panel', panels.length === 1);
 const stats = $$('.sk-home-stat', panels[0]);
 report('the panel holds the three remaining stats (the headline figure lives in the hero)', stats.length === 3, `${stats.length}`);
 const statByLabel = (label) => stats.find(t => t.querySelector('.sk-home-stat__label').textContent === label);
+report('each summary figure is a tile with label, figure and its own sub-line together', stats.every(t => t.querySelector('.sk-home-stat__label') && t.querySelector('.sk-home-stat__value'))
+  && /^(\d+ customers? in advance|No advances)$/.test(statByLabel('Total in Advance').querySelector('.sk-home-stat__sub').textContent));
+report('three tiles: the first spans the row, so the grid has no empty cell', panels[0].classList.contains('sk-home-panel--lead'));
+const heroUnits = [...document.querySelectorAll('.app-hero__headline .app-hero__unit')];
+report('both hero figures are units holding their label and figure', heroUnits.length === 2 && heroUnits.every(u => u.querySelector('[class$="-label"]') && u.querySelector('[class$="-value"]')));
+report('the hero sub-line sits inside the unit of its own figure', document.querySelector('.app-hero__headline-sub').closest('.app-hero__unit').querySelector('.app-hero__headline-value') !== null);
 function moneyParts(el) {
   const sym = el.querySelector('.money__sym');
   const dig = el.querySelector('.money__digits');
@@ -299,6 +305,11 @@ report('the statement total renders the ₦ in its own span too',
     && /@media \(prefers-reduced-motion: reduce\) \{\s*\.app-header, \.app-header \* \{ transition: none !important; animation: none !important; \}/.test(css));
   const heroSrc = (await import('node:fs')).readFileSync(new URL('../../../kit/hero.js', import.meta.url), 'utf8');
   report('kit/hero.js writes no height or margin to the hero', !/style\.(height|marginBottom|marginTop)\s*=/.test(heroSrc));
+  report('the stylesheet gives hero units tight spacing and a divider between them',
+    /\.app-hero__unit \{[^}]*gap:2px/.test(css) && /\.app-hero__second \{[^}]*border-top:1px/.test(css)
+    && /\.app-header:not\(\.is-collapsed\) \.app-hero__second \{[^}]*border-left: 1px/.test(css));
+  report('the odd-count rule is in the stylesheet and the empty-cell hack is gone',
+    /\.sk-home-panel--lead > \.sk-home-stat:first-child \{ grid-column: 1 \/ -1; \}/.test(css) && !/\.sk-home-panel:has\(/.test(css));
 }
 
 console.log(`\nhome-design (gbesebook): ${passed} passed, ${failed} failed`);

@@ -18,6 +18,9 @@
  *   Pivots may carry icon (a key of the built-in icon set) and detail
  *   (a small second line under the label).
  *
+ * Every figure is one defined unit (label, figure, own sub-line, tight spacing);
+ * units are separated by a divider, in the hero and in the summary panel alike.
+ *
  * export: setHeroHeadline({ label, value, sub, secondary: { label, value } }) — fills the header's
  *   .app-hero__headline slot (value: string or DOM node) and shows it.
  * export: clearHeroHeadline() — empties and hides that slot.
@@ -47,7 +50,9 @@ export function setHeroHeadline({ label, value, sub, secondary } = {}) {
   if (!slot) return;
   slot.textContent = '';
   const main = document.createElement('div');
-  main.className = 'app-hero__headline-main';
+  main.className = 'app-hero__headline-main app-hero__unit';
+  main.setAttribute('role', 'group');
+  if (label) main.setAttribute('aria-label', label);
   const l = document.createElement('div');
   l.className = 'app-hero__headline-label';
   l.textContent = label || '';
@@ -67,7 +72,9 @@ export function setHeroHeadline({ label, value, sub, secondary } = {}) {
   // keeps the headline figure alone), in the header's own palette.
   if (secondary && typeof secondary === 'object' && secondary.label) {
     const box = document.createElement('div');
-    box.className = 'app-hero__second';
+    box.className = 'app-hero__second app-hero__unit';
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', secondary.label);
     const sl = document.createElement('div');
     sl.className = 'app-hero__second-label';
     sl.textContent = secondary.label;
@@ -130,9 +137,13 @@ export function renderHome({ identity = '', stats = [], pivots = [], setupPrompt
   if (Array.isArray(stats) && stats.length > 0) {
     const panel = document.createElement('div');
     panel.className = 'sk-home-panel';
+    // An odd count leaves no empty cell: the first tile spans the full row.
+    if (stats.length % 2 === 1) panel.classList.add('sk-home-panel--lead');
     for (const s of stats) {
       const cell = document.createElement('div');
       cell.className = 'sk-home-stat';
+      cell.setAttribute('role', 'group');
+      if (s.label) cell.setAttribute('aria-label', s.label);
       const value = document.createElement('div');
       value.className = 'sk-home-stat__value';
       if (s.value && s.value.nodeType === 1) value.appendChild(s.value);
@@ -140,7 +151,7 @@ export function renderHome({ identity = '', stats = [], pivots = [], setupPrompt
       const label = document.createElement('div');
       label.className = 'sk-home-stat__label';
       label.textContent = s.label || '';
-      cell.append(value, label);
+      cell.append(label, value);
       if (s.sub) {
         const sub = document.createElement('div');
         sub.className = 'sk-home-stat__sub';

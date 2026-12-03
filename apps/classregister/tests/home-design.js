@@ -248,6 +248,19 @@ report('and the setup prompt is gone', !view.querySelector('.sk-home-setup'));
     && /@media \(prefers-reduced-motion: reduce\) \{\s*\.app-header, \.app-header \* \{ transition: none !important; animation: none !important; \}/.test(css));
   const heroSrc = (await import('node:fs')).readFileSync(new URL('../../../kit/hero.js', import.meta.url), 'utf8');
   report('kit/hero.js writes no height or margin to the hero', !/style\.(height|marginBottom|marginTop)\s*=/.test(heroSrc));
+  // KPI units: each figure is one defined block (label, figure, own sub-line), units divided, no empty cell.
+  const units = [...document.querySelectorAll('.app-hero__headline .app-hero__unit')];
+  report('every hero figure is one unit holding its label and figure', units.length >= 1 && units.every(u => u.querySelector('[class$="-label"]') && u.querySelector('[class$="-value"]')));
+  report('a hero sub-line sits inside the unit of its own figure', [...document.querySelectorAll('.app-hero__headline-sub')].every(s => s.closest('.app-hero__unit') && s.closest('.app-hero__unit').querySelector('.app-hero__headline-value')));
+  report('the stylesheet gives hero units tight spacing and a divider between them',
+    /\.app-hero__unit \{[^}]*gap:2px/.test(css) && /\.app-hero__second \{[^}]*border-top:1px/.test(css)
+    && /\.app-header:not\(\.is-collapsed\) \.app-hero__second \{[^}]*border-left: 1px/.test(css));
+  const kpiPanel = document.querySelector('.sk-home-panel');
+  const kpiTiles = kpiPanel ? [...kpiPanel.querySelectorAll('.sk-home-stat')] : [];
+  report('each summary figure is a tile with label, figure and its own sub-line together', kpiTiles.length > 0 && kpiTiles.every(t => t.querySelector('.sk-home-stat__label') && t.querySelector('.sk-home-stat__value')));
+  report('an odd tile count makes the first tile span the row (no empty cell); an even count does not',
+    (kpiTiles.length % 2 === 1) === kpiPanel.classList.contains('sk-home-panel--lead')
+    && /\.sk-home-panel--lead > \.sk-home-stat:first-child \{ grid-column: 1 \/ -1; \}/.test(css) && !/\.sk-home-panel:has\(/.test(css));
 }
 
 console.log(`\nhome-design (classregister): ${passed} passed, ${failed} failed`);
