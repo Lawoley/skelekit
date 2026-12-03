@@ -1236,6 +1236,15 @@ p + p { margin-top: var(--space-3); }
    PRINT RULES
    ========================================================================= */
 
+
+/* PRINT STANDARD (screen side): the details block and footer exist for paper only */
+.sk-pd-details, .sk-pd-foot { display: none; }
+.sk-pd-table tfoot td { font-weight: 700; }
+.sk-pd-totals { display: flex; flex-wrap: wrap; margin: var(--space-3) 0; background: var(--color-accent-tint); border: 1px solid var(--color-border-strong); border-radius: 14px; overflow: hidden; }
+.sk-pd-totals__cell { flex: 1 1 160px; display: flex; flex-direction: column; padding: var(--space-3) var(--space-4); }
+.sk-pd-totals__label { font-size: .78rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--color-text-secondary); }
+.sk-pd-totals__value { font-weight: 700; color: var(--color-text); }
+
 @media print {
   /* Light reset — a dark-themed device still prints light */
   :root {
@@ -1257,7 +1266,7 @@ p + p { margin-top: var(--space-3); }
   }
 
   @page {
-    margin: 20mm 15mm;
+    margin: 18mm;
   }
 
   .sk-letterhead--printonly { display: flex !important; }
@@ -1380,6 +1389,83 @@ p + p { margin-top: var(--space-3); }
   .report tbody tr {
     page-break-inside: avoid;
   }
+
+
+  /* ======================================================================
+     PRINT STANDARD — one document craft for every printed document
+     letterhead · title · details · bordered tables with an accent header ·
+     totals row/block · footer (app name, generated date)
+     Page: 18mm margins, content spans the full text width, tables stretch to
+     it. A landscape document sets its own @page (15mm) from the app.
+     ====================================================================== */
+  html, body { width: auto; min-width: 0; margin: 0; }
+  .view, #view { max-width: none !important; width: 100% !important; margin: 0 !important; padding: 0 !important; box-sizing: border-box; }
+  .sk-print-doc, .sk-pd, .statement-wrap { width: 100%; max-width: none; box-sizing: border-box; }
+  .sk-pd, .sk-pd-table, .sk-pd-totals, .sk-letterhead, .sk-pd-details { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+  .sk-pd .sk-letterhead, .statement-wrap .sk-letterhead { margin: 0 0 4mm; padding-bottom: 3mm; border-bottom: 2pt solid #005C2E; gap: 1mm; }
+  .sk-letterhead__logo { width: 18mm; height: 18mm; border-radius: 2mm; }
+  .sk-letterhead__name { font-size: 17pt; font-weight: 700; color: #000; }
+  .sk-letterhead__person { font-size: 11pt; color: #000; }
+  .sk-letterhead__line { font-size: 10pt; color: #333; }
+  .sk-pd .sk-print-title, .sk-print-doc .sk-print-title, .statement-wrap .sk-print-title { display: block; font-size: 15pt; font-weight: 700; color: #005C2E; margin: 0 0 3mm; letter-spacing: 0.02em; }
+
+  .sk-pd-details { display: flex; flex-wrap: nowrap; gap: 0; margin: 0 0 5mm; padding: 0; border: 0.75pt solid #5f6b64; background: #eef5f0; }
+  .sk-pd-details__row { flex: 1 1 0; min-width: 0; padding: 2mm 3mm; border-right: 0.5pt solid #b8c4bc; margin: 0; }
+  .sk-pd-details__row:last-child { border-right: none; }
+  .sk-pd-details dt { font-size: 8pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #333; margin: 0; }
+  .sk-pd-details dd { font-size: 11pt; font-weight: 700; color: #000; margin: 0.5mm 0 0; overflow-wrap: anywhere; }
+
+  .sk-pd-table, .statement-wrap .sk-pd-table { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 10pt; margin: 0 0 5mm; border: 0.75pt solid #5f6b64; }
+  .sk-pd-table caption { text-align: left; font-weight: 700; font-size: 11pt; padding: 0 0 2mm; caption-side: top; }
+  .sk-pd-table thead { display: table-header-group; }
+  .sk-pd-table thead tr, .sk-pd-table thead th { background: #005C2E !important; color: #fff !important; }
+  .sk-pd-table th { padding: 2mm 3mm; text-align: left; font-weight: 700; font-size: 9.5pt; border: 0.75pt solid #003d1f; }
+  .sk-pd-table td { padding: 1.8mm 3mm; border: 0.5pt solid #8c978f; color: #000; background: transparent; vertical-align: top; overflow-wrap: break-word; word-break: normal; }
+  .sk-pd-table tbody tr:nth-child(even) td { background: #f1f6f2; }
+  .sk-pd-table th:last-child, .sk-pd-table td:last-child { padding-right: 3mm; }
+  .sk-pd-table .sk-pd-num, .sk-pd-table td.col-money, .sk-pd-table th.col-money { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .sk-pd-table td.col-date, .sk-pd-table td.col-order { white-space: nowrap; }
+  .sk-pd-table tfoot { display: table-row-group; } /* the totals row prints once, after the last line */
+  .sk-pd-table tfoot td, .sk-pd-table tr.sk-pd-total td { background: #d6ebdd !important; font-weight: 700; border-top: 1.5pt solid #005C2E; border-bottom: 1.5pt solid #005C2E; }
+  .sk-pd-table tr { page-break-inside: avoid; break-inside: avoid; }
+  .sk-pd h3 { font-size: 12pt; margin: 4mm 0 2mm; color: #000; }
+
+  .sk-pd-totals { display: flex; flex-wrap: wrap; width: 100%; box-sizing: border-box; border-radius: 0; border: 1.5pt solid #005C2E; background: #d6ebdd; margin: 0 0 5mm; break-inside: avoid; }
+  .sk-pd-totals__cell { flex: 1 1 0; display: flex; flex-direction: column; padding: 2mm 3mm; border-right: 0.75pt solid #5f6b64; }
+  .sk-pd-totals__cell:last-child { border-right: none; }
+  .sk-pd-totals__label { font-size: 8.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #222; }
+  .sk-pd-totals__value { font-size: 12pt; font-weight: 700; color: #000; font-variant-numeric: tabular-nums; }
+
+  .sk-pd-foot { display: block; margin-top: 6mm; padding-top: 2mm; border-top: 0.75pt solid #5f6b64; font-size: 9pt; color: #333; text-align: right; }
+
+  /* statement: the kit report table joins the standard */
+  .statement-wrap .report.statement { width: 100%; }
+  .statement-wrap .report.statement table { width: 100%; font-size: 10pt; border: 0.75pt solid #5f6b64; }
+  .statement-wrap .report.statement thead tr { background: #005C2E !important; border-bottom: none; }
+  .statement-wrap .report.statement thead th { background: #005C2E !important; color: #fff !important; border: 0.75pt solid #003d1f; padding: 2mm 3mm; }
+  .statement-wrap .report.statement tbody td { border: 0.5pt solid #8c978f; padding: 1.8mm 3mm; }
+  .statement-wrap .report.statement tbody tr:nth-child(even) td { background: #f1f6f2; }
+  .sk-pd .report > h2 { display: none; }
+  .sk-pd .report { border: none; box-shadow: none; padding: 0; }
+  .sk-pd .report .report-totals, .statement-wrap .report.statement .report-totals { background: #d6ebdd; border: 1.5pt solid #005C2E; padding: 3mm; margin-top: 4mm; width: 100%; box-sizing: border-box; }
+  .statement-wrap .report.statement, .statement-wrap table { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+  /* Inside a standard document the page holds the table at full text width
+     (measured: A4 portrait 174mm carries the 7-column statement and daily
+     summary at 10pt), so the stacked fallback is not used there. */
+  .sk-pd .report--wide table { display: table; width: 100%; }
+  .sk-pd .report--wide thead { display: table-header-group; }
+  .sk-pd .report--wide tbody { display: table-row-group; width: auto; }
+  .sk-pd .report--wide tr { display: table-row; width: auto; border-bottom: none; padding: 0; }
+  .sk-pd .report--wide td { display: table-cell; width: auto; border: 0.5pt solid #8c978f !important; padding: 1.8mm 3mm; }
+  .sk-pd .report--wide td.is-empty { display: table-cell; }
+  .sk-pd .report--wide td::before { content: none; }
+  .sk-pd .report td.col-money, .sk-pd .report th.col-money { text-align: right; white-space: nowrap !important; }
+  .sk-pd .report td.col-date, .sk-pd .report td.col-order, .sk-pd .report td.col-number { white-space: nowrap !important; }
+  .sk-pd .report thead th { text-transform: none; letter-spacing: normal; font-size: 9.5pt; }
+  .statement-wrap .sk-pd-omit { display: none !important; }
+  .sk-pd .report td.col-text { min-width: 48mm; } /* free-text item lines get the room; figures stay whole */
 
   /* Skeleton is irrelevant in print */
   .sk-skeleton,

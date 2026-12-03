@@ -109,6 +109,13 @@ await sleep(250);
   const doc = view().querySelector('.sk-print-doc');
   report('the period prints in the daily-summary discipline',
     !!doc && doc.textContent.includes('Sugar 10kg') && doc.textContent.includes('Credit given'), doc ? '' : 'no print doc');
+  // Stage C print standard
+  report('the History print meets the print standard: letterhead, title, details naming the period, standard table, totals block, footer',
+    !!doc && !!doc.querySelector('.sk-letterhead') && doc.querySelector('.sk-print-title')?.textContent === 'History'
+    && [...doc.querySelectorAll('.sk-pd-details dt')].map(d => d.textContent).includes('Period')
+    && !!doc.querySelector('table.sk-pd-table thead th') && !!doc.querySelector('.sk-pd-totals')
+    && /^GbeseBook · Generated /.test(doc.querySelector('.sk-pd-foot')?.textContent || ''),
+    doc ? doc.textContent.replace(/\s+/g, ' ').slice(0, 240) : 'no print doc');
   btn('← Home').click();
   await until(() => view().querySelector('.sk-home'), 'home');
 }

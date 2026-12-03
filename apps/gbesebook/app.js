@@ -22,6 +22,7 @@ import { composePersonName, migratePersonNames } from '../../kit/person.js';
 import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.js';
 import { createRecordPicture } from '../../kit/record-picture.js';
 import { completeActionRows } from '../../kit/actions.js';
+import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/printdoc.js';
 
 
 // Ask the browser to keep this phone's data after the first successful save.
@@ -663,8 +664,37 @@ async function renderStatementDocument(customerId, customerName) {
   const lh = profile.renderLetterhead();
   lh.classList.add('sk-letterhead--printonly');
   wrap.insertBefore(lh, wrap.firstChild);
-  const pt = el('div', 'sk-print-title', customerName + ' — Customer Statement · ' + todayISO());
+  const pt = el('div', 'sk-print-title', 'Customer Statement');
   wrap.insertBefore(pt, lh.nextSibling);
+  // Print standard: details block (customer, period covered, date), bordered
+  // table, closing footer. Screen shows none of the three additions.
+  let period = 'No entries yet';
+  try {
+    const data = await reports.getReportData(schema, 'customerStatement', { recordId: customerId });
+    const dates = data.rows.map(r => String(r.date || '')).filter(Boolean).sort();
+    if (dates.length) {
+      period = dates[0] === dates[dates.length - 1]
+        ? formatDateDisplay(dates[0])
+        : formatDateDisplay(dates[0]) + ' – ' + formatDateDisplay(dates[dates.length - 1]);
+    }
+  } catch (_) { /* period stays at its plain default */ }
+  const dl = el('dl', 'sk-pd-details');
+  for (const [k, v] of [['Customer', customerName], ['Period Covered', period], ['Date', formatDateDisplay(todayISO())]]) {
+    const row = el('div', 'sk-pd-details__row');
+    row.append(el('dt', null, k), el('dd', null, v));
+    dl.appendChild(row);
+  }
+  wrap.insertBefore(dl, pt.nextSibling);
+  const tbl = reportEl.querySelector('table');
+  if (tbl) {
+    tbl.classList.add('sk-pd-table');
+    // The customer is named once, in the details block: the printed table
+    // does not repeat her name on every line (design rule 17).
+    const custIdx = [...tbl.querySelectorAll('thead th')].findIndex(th => th.textContent === 'Customer');
+    if (custIdx >= 0) for (const tr of tbl.querySelectorAll('tr')) tr.children[custIdx]?.classList.add('sk-pd-omit');
+  }
+  wrap.classList.add('sk-pd');
+  wrap.appendChild(printFoot('GbeseBook'));
   return wrap;
 }
 
@@ -1819,23 +1849,16 @@ async function renderHistoryView() {
     const old = viewEl.querySelector(':scope > .sk-print-doc');
     if (old) old.remove();
     const doc = el('div', 'sk-print-doc');
-    const lh = profile.renderLetterhead();
-    lh.classList.add('sk-letterhead--printonly');
-    doc.appendChild(lh);
-    doc.appendChild(el('div', 'sk-print-title', 'History — ' + current.title));
-    doc.appendChild(el('div', null, `Credit given: ${formatMoney(current.credit)} · Payments received: ${formatMoney(current.paid)}`));
-    const table = el('table');
-    const hr = el('tr');
-    for (const h of ['Date', 'Customer', 'Details', 'Amount']) hr.appendChild(el('th', null, h));
-    const thead = el('thead'); thead.appendChild(hr); table.appendChild(thead);
-    const tbody = el('tbody');
-    for (const r of current.rows) {
-      const tr = el('tr');
-      tr.append(el('td', null, formatDateDisplay(r.date)), el('td', null, r.name), el('td', null, r.details), el('td', null, formatMoney(r.amount)));
-      tbody.appendChild(tr);
-    }
-    table.appendChild(tbody);
-    doc.appendChild(table);
+    doc.appendChild(buildPrintDoc(profile, 'GbeseBook', 'History', [
+      ['Period', current.title],
+      ['Entries', String(current.rows.length)],
+      ['Date', formatDateDisplay(todayISO())],
+    ], [
+      printTable(['Date', 'Customer', 'Details', 'Amount'],
+        current.rows.map(r => [formatDateDisplay(r.date), r.name, r.details, formatMoney(r.amount)]),
+        { numeric: [3] }),
+      printTotals([['Credit given', formatMoney(current.credit)], ['Payments received', formatMoney(current.paid)]]),
+    ]));
     viewEl.appendChild(doc);
     window.print();
   });
@@ -1887,8 +1910,12 @@ async function renderReportsView() {
 
   dailyBtn.addEventListener('click', async () => {
     holder.innerHTML = '';
+    lh.remove(); // the document below carries its own letterhead
     holder.appendChild(printBtn);
-    holder.appendChild(await reports.renderReport(schema, 'dailySummary'));
+    const rep = await reports.renderReport(schema, 'dailySummary');
+    const tbl = rep.querySelector('table');
+    if (tbl) tbl.classList.add('sk-pd-table');
+    holder.appendChild(buildPrintDoc(profile, 'GbeseBook', 'Daily Summary', [['Date', formatDateDisplay(todayISO())]], [rep]));
   });
 
   let choices = [];
@@ -1904,6 +1931,7 @@ async function renderReportsView() {
       choices.forEach(b => { b.style.background = ''; });
       btn.style.background = '#EAF4EE';
       holder.innerHTML = '';
+      lh.remove(); // the statement carries its own letterhead
       holder.appendChild(printBtn);
       holder.appendChild(await renderStatementDocument(c.id, personName(c)));
     });

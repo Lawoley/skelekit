@@ -225,6 +225,21 @@ async function menuLabels(row) {
     stmt.textContent.replace(/\s+/g, ' ').slice(0, 220));
   report('the statement stays note-free (the trader\u2019s notes are internal)',
     !stmt.textContent.includes('Prefers evening delivery'));
+  // Stage C print standard
+  {
+    const dts = [...stmt.querySelectorAll('.sk-pd-details dt')].map(d => d.textContent);
+    report('the statement meets the print standard: details name the customer and the period covered',
+      ['Customer', 'Period Covered', 'Date'].every(k => dts.includes(k))
+      && stmt.querySelector('.sk-pd-details dd')?.textContent === 'Adaeze Obi', dts.join(','));
+    report('the statement meets the print standard: standard table, totals block, footer naming the app and date',
+      !!stmt.querySelector('table.sk-pd-table thead th') && !!stmt.querySelector('.report-totals')
+      && /^GbeseBook · Generated /.test(stmt.querySelector('.sk-pd-foot')?.textContent || ''));
+    const css38 = readFileSync(join(repoRoot, 'kit', 'shell.css'), 'utf8');
+    const pb = css38.slice(css38.indexOf('@media print'));
+    report('the print stylesheet sets deliberate page margins and full-width standard tables with an accent header row',
+      /@page\s*\{\s*margin:\s*18mm/.test(pb) && /\.sk-pd-table[^{]*\{[^}]*width:\s*100%/.test(pb)
+      && /\.sk-pd-table thead th\s*\{[^}]*background:\s*#005C2E/.test(pb));
+  }
   report('the picker still lists everyone after a statement opened',
     [...view.querySelectorAll('button')].some(b => b.textContent.trim().includes('Bola Ahmed')));
 }

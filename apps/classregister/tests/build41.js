@@ -395,7 +395,13 @@ await until(() => view().textContent.includes('Student Report'), 'pupil report v
   report('the pupil report carries subject totals, percentages, bands, remarks, positions',
     t.includes('Maths') && t.includes('80') && t.includes('Excellent') && t.includes('2nd'), t.slice(0, 400));
   report('the pupil report carries the overall line and the attendance line',
-    t.includes('75.9') && t.includes('Attendance: 4 of 4 days (100%)'), t.slice(0, 600));
+    t.includes('75.9') && t.includes('Attendance: 4 of 4 days (100%)'), t.slice(0, 600));  // Stage C print standard: the report builder's document carries every part.
+  const rdoc = view().querySelector('.sk-pd');
+  const dts = rdoc ? [...rdoc.querySelectorAll('.sk-pd-details dt')].map(d => d.textContent) : [];
+  report('the pupil report meets the print standard: details (Class, Term, Session, Date), standard table, totals block, footer',
+    !!rdoc && ['Class', 'Term', 'Session', 'Date'].every(k => dts.includes(k))
+    && !!rdoc.querySelector('table.sk-pd-table thead th') && !!rdoc.querySelector('.sk-pd-totals')
+    && /^ClassRegister · Generated /.test(rdoc.querySelector('.sk-pd-foot')?.textContent || ''), dts.join(','));
 }
 {
   await goHome();
@@ -406,6 +412,15 @@ await until(() => view().textContent.includes('Student Report'), 'pupil report v
   const t = view().textContent.replace(/\s+/g, ' ');
   report('the broadsheet carries the matrix, averages and the class-average row',
     t.includes('Adaeze Obi') && t.includes('75.9') && t.includes('Class average'), t.slice(0, 300));
+  const bdoc = view().querySelector('.sk-pd');
+  report('the broadsheet meets the print standard: details block, class average as a totals row, footer',
+    !!bdoc && bdoc.querySelectorAll('.sk-pd-details dt').length === 4
+    && (bdoc.querySelector('table.sk-pd-table tfoot')?.textContent || '').includes('Class average')
+    && !!bdoc.querySelector('.sk-pd-foot'));
+  btn('Print Class Report').click();
+  await sleep(200);
+  const pst = [...view().querySelectorAll('.sk-print-doc style')].map(x => x.textContent).join(' ');
+  report('the broadsheet prints landscape with 15mm margins', /size:\s*landscape;\s*margin:\s*15mm/.test(pst), pst);
   await goHome();
 }
 
@@ -515,6 +530,9 @@ await enterScores('Maths', 'Exam', { [bola]: 30 });
     !!doc && doc.textContent.includes('Promotion: Promoted'), doc ? doc.textContent.replace(/\s+/g, ' ').slice(0, 300) : 'no print doc');
   report('the annual report shows the annual average beside it',
     !!doc && doc.textContent.includes('90'), doc ? doc.textContent.replace(/\s+/g, ' ').slice(0, 300) : 'no print doc');
+  report('the annual report meets the print standard: details block, standard table, totals block, footer',
+    !!doc && doc.querySelectorAll('.sk-pd-details dt').length === 4 && !!doc.querySelector('table.sk-pd-table')
+    && (doc.querySelector('.sk-pd-totals')?.textContent || '').includes('Promotion: Promoted') && !!doc.querySelector('.sk-pd-foot'));
 }
 // Start New Session: carry-over + the old session closes view-only.
 await gotoSettings();

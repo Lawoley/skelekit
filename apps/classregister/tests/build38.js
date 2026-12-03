@@ -194,6 +194,18 @@ report('no pupil row carries an inline Delete',
   report('class summary rows carry the average and grade, and no day register',
     doc.textContent.includes('Adaeze Obi') && doc.textContent.includes('78.8%') && doc.textContent.includes('A')
     && !doc.textContent.includes('Unmarked'), doc.textContent.replace(/\s+/g, ' ').slice(0, 240));
+  // Stage C print standard: letterhead, title, details (Class/Term/Session/Date),
+  // bordered table with header row, totals row, footer with app name and date.
+  {
+    const dts = [...doc.querySelectorAll('.sk-pd-details dt')].map(d => d.textContent);
+    report('the class summary meets the print standard: letterhead, title, details block naming Class, Term, Session and Date',
+      !!doc.querySelector('.sk-letterhead') && doc.querySelector('.sk-print-title')?.textContent === 'Class Summary'
+      && ['Class', 'Term', 'Session', 'Date'].every(k => dts.includes(k)), dts.join(','));
+    report('the class summary meets the print standard: standard table with a header row and a totals row, footer names the app and the generated date',
+      !!doc.querySelector('table.sk-pd-table thead th') && !!doc.querySelector('table.sk-pd-table tfoot td')
+      && /^ClassRegister · Generated \d{1,2} [A-Z][a-z]{2} \d{4}$/.test(doc.querySelector('.sk-pd-foot')?.textContent || ''),
+      doc.querySelector('.sk-pd-foot')?.textContent || 'NO FOOTER');
+  }
   doc.remove();
 }
 
@@ -256,6 +268,20 @@ report('no pupil row carries an inline Delete',
     doc.textContent.replace(/\s+/g, ' ').slice(0, 240));
   report('the attendance summary holds no scores or grades',
     !doc.textContent.includes('Grade') && !doc.textContent.includes('78.8'), doc.textContent.replace(/\s+/g, ' ').slice(0, 240));
+  // Stage C print standard: letterhead, title, details (Class/Term/Session/Date),
+  // bordered table with header row, totals row, footer with app name and date.
+  {
+    const dts = [...doc.querySelectorAll('.sk-pd-details dt')].map(d => d.textContent);
+    report('the attendance summary meets the print standard: letterhead, title, details block naming Class, Term, Session and Date',
+      !!doc.querySelector('.sk-letterhead') && doc.querySelector('.sk-print-title')?.textContent === 'Attendance Summary'
+      && ['Class', 'Term', 'Session', 'Date'].every(k => dts.includes(k)), dts.join(','));
+    report('the attendance summary meets the print standard: standard table with a header row and a totals row, footer names the app and the generated date',
+      !!doc.querySelector('table.sk-pd-table thead th') && !!doc.querySelector('table.sk-pd-table tfoot td')
+      && /^ClassRegister · Generated \d{1,2} [A-Z][a-z]{2} \d{4}$/.test(doc.querySelector('.sk-pd-foot')?.textContent || ''),
+      doc.querySelector('.sk-pd-foot')?.textContent || 'NO FOOTER');
+  }
+  report('the attendance summary prints both tables (register and totals so far) in the standard form',
+    doc.querySelectorAll('table.sk-pd-table').length === 2 && doc.textContent.includes('Totals so far'));
   doc.remove();
 }
 

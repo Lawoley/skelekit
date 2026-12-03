@@ -23,6 +23,7 @@ import { createNav, registerDirtyCheck } from '../../kit/nav.js';
 import { composePersonName, migratePersonNames } from '../../kit/person.js';
 import { createRecordPicture } from '../../kit/record-picture.js';
 import { completeActionRows } from '../../kit/actions.js';
+import { buildPrintDoc, printTable, printTotals, pdAdd } from '../../kit/printdoc.js';
 
 
 // Ask the browser to keep this phone's data after the first successful save.
@@ -610,10 +611,25 @@ async function termsWithGradedData(session) {
   return n;
 }
 
+// --- Print standard: every document opens with the same details block (Class, Term, Session, Date) ---
+const APP_NAME = 'ClassRegister';
+function crDetails(ctx, dateISO, termLabel) {
+  let v = {};
+  try { v = profile.load() || {}; } catch (_) {}
+  const cls = [v.className, v.classArm].map(x => String(x || '').trim()).filter(Boolean).join(' ');
+  return [
+    ['Class', cls],
+    ['Term', termLabel || (ctx.term ? ctx.term + ' Term' : '')],
+    ['Session', ctx.session],
+    ['Date', formatDateDisplay(dateISO || todayISO())],
+  ];
+}
+function crDoc(title, details, opts = { letterheadOnScreen: true }) {
+  return buildPrintDoc(profile, APP_NAME, title, details, [], opts);
+}
+
 async function buildSessionReport(session) {
-  const doc = el('div');
-  doc.appendChild(profile.renderLetterhead());
-  doc.appendChild(el('div', 'sk-print-title', 'Whole Session Report — ' + session));
+  const doc = crDoc('Whole Session Report — ' + session, crDetails({ session, term: '' }, null, 'All terms'));
   const pupils = [...(await db.Pupil.list())].sort(byLastName);
   const data = [];
   const subjectCols = new Map();
@@ -624,7 +640,7 @@ async function buildSessionReport(session) {
     data.push({ p, byId: new Map(grades.map(g => [g.subjectId, g])), overall: table.overall.get(p.id) || null });
   }
   if (!subjectCols.size) {
-    doc.appendChild(el('p', null, 'No scores recorded yet for this session.'));
+    pdAdd(doc, el('p', null, 'No scores recorded yet for this session.'));
     return doc;
   }
   const cols = [...subjectCols.entries()].sort((a, b) => a[1].localeCompare(b[1], undefined, { sensitivity: 'base' }));
@@ -646,14 +662,12 @@ async function buildSessionReport(session) {
       return v.length ? mean(v) + '%' : '—';
     }),
     avgs.length ? mean(avgs) + '%' : '—', ''];
-  doc.appendChild(reportTable(['Student', ...cols.map(c => c[1]), 'Average', 'Position'], rows, footer));
+  pdAdd(doc, reportTable(['Student', ...cols.map(c => c[1]), 'Average', 'Position'], rows, footer));
   return doc;
 }
 
 async function buildAnnualPupilReport(pupil, session) {
-  const doc = el('div');
-  doc.appendChild(profile.renderLetterhead());
-  doc.appendChild(el('div', 'sk-print-title', 'Annual Report — ' + session));
+  const doc = crDoc('Annual Report — ' + session, crDetails({ session, term: '' }, null, 'All terms'));
 
   const idRow = el('div');
   idRow.style.cssText = 'display:flex;gap:16px;align-items:center;margin:12px 0;';
@@ -673,7 +687,7 @@ async function buildAnnualPupilReport(pupil, session) {
     block.appendChild(el('div', null, 'Date of Birth: ' + formatDateDisplay(pupil.dateOfBirth) + (age != null ? ' · Age ' + age : '')));
   }
   idRow.appendChild(block);
-  doc.appendChild(idRow);
+  pdAdd(doc, idRow);
 
   const table = await computeAnnualTable(session);
   const grades = table.grades.get(pupil.id) || [];
@@ -685,26 +699,26 @@ async function buildAnnualPupilReport(pupil, session) {
       rows.push([g.subjectName, pct(g.terms.First), pct(g.terms.Second), pct(g.terms.Third),
         round1(g.annual) + '%', g.band ? g.band.grade : '', g.remark || '', pos ? ordinal(pos) : '']);
     }
-    doc.appendChild(reportTable(['Subject', 'First', 'Second', 'Third', 'Annual', 'Grade', 'Remark', 'Position'], rows));
+    pdAdd(doc, reportTable(['Subject', 'First', 'Second', 'Third', 'Annual', 'Grade', 'Remark', 'Position'], rows));
   } else {
-    doc.appendChild(el('p', null, 'No scores recorded yet for this session.'));
+    pdAdd(doc, el('p', null, 'No scores recorded yet for this session.'));
   }
+  const totalsCells = [];
   const ov = table.overall.get(pupil.id) || null;
   if (ov) {
     const opos = table.overallPositions.get(pupil.id);
     let line = `Annual Average: ${round1(ov.average)}%`;
     if (ov.band) line += ` · ${ov.band.grade} — ${ov.remark}`;
     if (opos) line += ` · ${ordinal(opos)} in class`;
-    const p = el('p', null, line);
-    p.style.fontWeight = '700';
-    doc.appendChild(p);
+    totalsCells.push(['', line]);
   }
   const att = await cumulativeAttendance(pupil.id, session);
-  doc.appendChild(el('p', null, att.days === 0
+  totalsCells.push(['', att.days === 0
     ? 'Attendance for the session: no register days yet'
-    : `Attendance for the session: ${att.present} of ${att.days} days (${att.pct}%)`));
+    : `Attendance for the session: ${att.present} of ${att.days} days (${att.pct}%)`]);
   const verdict = promotionFor(session, pupil.id);
-  doc.appendChild(el('p', null, 'Promotion: ' + (verdict || 'not recorded')));
+  totalsCells.push(['', 'Promotion: ' + (verdict || 'not recorded')]);
+  pdAdd(doc, printTotals(totalsCells));
   return doc;
 }
 
@@ -756,7 +770,7 @@ async function renderSessionReportView() {
     printBtn.type = 'button';
     printBtn.style.marginTop = '16px';
     const sess = shown;
-    printBtn.addEventListener('click', printReportDoc(() => buildSessionReport(sess), '@page { size: landscape; margin: 10mm; }'));
+    printBtn.addEventListener('click', printReportDoc(() => buildSessionReport(sess), '@page { size: landscape; margin: 15mm; }'));
     body.appendChild(printBtn);
   }
   await draw();
@@ -1159,27 +1173,22 @@ async function renderPupilsView() {
       const old = viewEl.querySelector('.sk-print-doc');
       if (old) old.remove();
       const doc = el('div', 'sk-print-doc');
-      doc.appendChild(profile.renderLetterhead());
-      doc.appendChild(el('div', 'sk-print-title', 'Class Summary'));
-      const table = document.createElement('table');
-      const thead = document.createElement('thead');
-      const hr = document.createElement('tr');
-      for (const l of ['Student', 'Attendance', 'Average', 'Grade']) hr.appendChild(el('th', null, l));
-      thead.appendChild(hr);
-      table.appendChild(thead);
-      const tbody = document.createElement('tbody');
       const all = [...(await db.Pupil.list())].sort(byLastName);
+      const rows = [];
+      const atts = [], avgs = [];
       for (const p of all) {
         const e = await db.Pupil.withComputed(p);
-        const tr = document.createElement('tr');
-        tr.appendChild(el('td', null, personName(p)));
-        tr.appendChild(el('td', null, e.attendancePercent != null ? e.attendancePercent + '%' : '—'));
-        tr.appendChild(el('td', null, e.averageScore != null ? e.averageScore + '%' : '—'));
-        tr.appendChild(el('td', null, e.gradeBand || '—'));
-        tbody.appendChild(tr);
+        if (e.attendancePercent != null) atts.push(e.attendancePercent);
+        if (e.averageScore != null) avgs.push(e.averageScore);
+        rows.push([personName(p), e.attendancePercent != null ? e.attendancePercent + '%' : '—',
+          e.averageScore != null ? e.averageScore + '%' : '—', e.gradeBand || '—']);
       }
-      table.appendChild(tbody);
-      doc.appendChild(table);
+      const mean1 = (a) => a.length ? Math.round(10 * a.reduce((x, y) => x + y, 0) / a.length) / 10 + '%' : '—';
+      const inner = buildPrintDoc(profile, APP_NAME, 'Class Summary', crDetails(ctxNow()), [
+        printTable(['Student', 'Attendance', 'Average', 'Grade'], rows,
+          { footer: [`Class total: ${all.length} student${all.length === 1 ? '' : 's'}`, mean1(atts), mean1(avgs), ''], numeric: [1, 2] }),
+      ]);
+      doc.appendChild(inner);
       viewEl.appendChild(doc);
       window.print();
     } catch (err) {
@@ -1462,27 +1471,7 @@ async function attendanceLine(pupilId, ctx) {
 
 // --- Term reports: built from committed data for a context, shown on screen and printed from the same builder ---
 function reportTable(heads, rows, footer = null) {
-  const t = document.createElement('table');
-  const th = document.createElement('thead');
-  const hr = document.createElement('tr');
-  for (const h of heads) hr.appendChild(el('th', null, h));
-  th.appendChild(hr);
-  t.appendChild(th);
-  const tb = document.createElement('tbody');
-  for (const r of rows) {
-    const tr = document.createElement('tr');
-    for (const c of r) tr.appendChild(el('td', null, c));
-    tb.appendChild(tr);
-  }
-  t.appendChild(tb);
-  if (footer) {
-    const tf = document.createElement('tfoot');
-    const tr = document.createElement('tr');
-    for (const c of footer) { const td = el('td', null, c); td.style.fontWeight = '700'; tr.appendChild(td); }
-    tf.appendChild(tr);
-    t.appendChild(tf);
-  }
-  return t;
+  return printTable(heads, rows, { footer });
 }
 function reportTitle(prefix, ctx) {
   return `${prefix} — ${ctx.term} Term` + (ctx.session ? ' · ' + ctx.session : '');
@@ -1497,9 +1486,7 @@ function ageFromISO(iso) {
   return age >= 0 ? age : null;
 }
 async function buildPupilReport(pupil, ctx) {
-  const doc = el('div');
-  doc.appendChild(profile.renderLetterhead());
-  doc.appendChild(el('div', 'sk-print-title', reportTitle('Student Report', ctx)));
+  const doc = crDoc(reportTitle('Student Report', ctx), crDetails(ctx));
 
   const idRow = el('div');
   idRow.style.cssText = 'display:flex;gap:16px;align-items:center;margin:12px 0;';
@@ -1519,7 +1506,7 @@ async function buildPupilReport(pupil, ctx) {
     block.appendChild(el('div', null, 'Date of Birth: ' + formatDateDisplay(pupil.dateOfBirth) + (age != null ? ' · Age ' + age : '')));
   }
   idRow.appendChild(block);
-  doc.appendChild(idRow);
+  pdAdd(doc, idRow);
 
   const table = await computeClassTable(ctx);
   const grades = table.grades.get(pupil.id) || [];
@@ -1530,30 +1517,28 @@ async function buildPupilReport(pupil, ctx) {
       rows.push([g.subjectName, `${g.total}/${g.maxTotal}`, g.percentage + '%',
         g.band ? g.band.grade : '', g.remark || '', pos ? ordinal(pos) : '']);
     }
-    doc.appendChild(reportTable(['Subject', 'Total', '%', 'Grade', 'Remark', 'Position'], rows));
+    pdAdd(doc, reportTable(['Subject', 'Total', '%', 'Grade', 'Remark', 'Position'], rows));
   } else {
-    doc.appendChild(el('p', null, 'No scores recorded yet for this term.'));
+    pdAdd(doc, el('p', null, 'No scores recorded yet for this term.'));
   }
+  const totalsCells = [];
   const ov = table.overall.get(pupil.id) || null;
   if (ov) {
     const opos = table.overallPositions.get(pupil.id);
     let line = `Average: ${ov.average}%`;
     if (ov.band) line += ` · ${ov.band.grade} — ${ov.remark}`;
     if (opos) line += ` · ${ordinal(opos)} in class`;
-    const p = el('p', null, line);
-    p.style.fontWeight = '700';
-    doc.appendChild(p);
+    totalsCells.push(['', line]);
   }
   const att = await attendanceLine(pupil.id, ctx);
-  doc.appendChild(el('p', null, att.days === 0
+  totalsCells.push(['', att.days === 0
     ? 'Attendance: no register days yet'
-    : `Attendance: ${att.present} of ${att.days} days (${att.pct}%)`));
+    : `Attendance: ${att.present} of ${att.days} days (${att.pct}%)`]);
+  pdAdd(doc, printTotals(totalsCells));
   return doc;
 }
 async function buildClassReport(ctx) {
-  const doc = el('div');
-  doc.appendChild(profile.renderLetterhead());
-  doc.appendChild(el('div', 'sk-print-title', reportTitle('Class Report', ctx)));
+  const doc = crDoc(reportTitle('Class Report', ctx), crDetails(ctx));
   const pupils = [...(await db.Pupil.list())].sort(byLastName);
   const data = [];
   const subjectCols = new Map();
@@ -1564,7 +1549,7 @@ async function buildClassReport(ctx) {
     data.push({ p, byId: new Map(grades.map(g => [g.subjectId, g])), overall: table.overall.get(p.id) || null });
   }
   if (!subjectCols.size) {
-    doc.appendChild(el('p', null, 'No scores recorded yet for this term.'));
+    pdAdd(doc, el('p', null, 'No scores recorded yet for this term.'));
     return doc;
   }
   const cols = [...subjectCols.entries()].sort((a, b) => a[1].localeCompare(b[1], undefined, { sensitivity: 'base' }));
@@ -1586,7 +1571,7 @@ async function buildClassReport(ctx) {
       return v.length ? mean(v) + '%' : '—';
     }),
     avgs.length ? mean(avgs) + '%' : '—', ''];
-  doc.appendChild(reportTable(['Student', ...cols.map(c => c[1]), 'Average', 'Position'], rows, footer));
+  pdAdd(doc, reportTable(['Student', ...cols.map(c => c[1]), 'Average', 'Position'], rows, footer));
   return doc;
 }
 function printReportDoc(build, extraStyle = null) {
@@ -1629,7 +1614,7 @@ async function renderClassReportView() {
   viewEl.appendChild(scroller);
   const printBtn = el('button', 'btn btn-primary', 'Print Class Report');
   printBtn.style.marginTop = '16px';
-  printBtn.addEventListener('click', printReportDoc(() => buildClassReport(ctx), '@page { size: landscape; margin: 10mm; }'));
+  printBtn.addEventListener('click', printReportDoc(() => buildClassReport(ctx), '@page { size: landscape; margin: 15mm; }'));
   viewEl.appendChild(printBtn);
 }
 
@@ -1972,33 +1957,11 @@ async function renderAttendanceView() {
         const st = statusBy.get(p.id);
         if (st === 'present') P++; else if (st === 'absent') A++; else U++;
       }
-      const mkTable = (heads, rows) => {
-        const t = document.createElement('table');
-        const th = document.createElement('thead');
-        const hr = document.createElement('tr');
-        for (const h of heads) hr.appendChild(el('th', null, h));
-        th.appendChild(hr);
-        t.appendChild(th);
-        const tb = document.createElement('tbody');
-        for (const r of rows) {
-          const tr = document.createElement('tr');
-          for (const c of r) tr.appendChild(el('td', null, c));
-          tb.appendChild(tr);
-        }
-        t.appendChild(tb);
-        return t;
-      };
       const doc = el('div', 'sk-print-doc');
-      doc.appendChild(profile.renderLetterhead());
-      doc.appendChild(el('div', 'sk-print-title', 'Attendance Summary'));
-      doc.appendChild(el('div', null, 'Date: ' + formatDateDisplay(chosen)));
-      doc.appendChild(el('h3', null, 'Register'));
-      doc.appendChild(el('div', null, `Present: ${P} · Absent: ${A} · Unmarked: ${U}`));
-      doc.appendChild(mkTable(['Student', 'Status'], pupilsAll.map(p => {
+      const regRows = pupilsAll.map(p => {
         const st = statusBy.get(p.id);
         return [personName(p), st === 'present' ? 'Present' : st === 'absent' ? 'Absent' : 'Unmarked'];
-      })));
-      doc.appendChild(el('h3', null, 'Totals so far'));
+      });
       const tot = new Map();
       for (const m of (await db.Attendance.list()).filter(r => inCtx(r, ctxNow()))) {
         const t = tot.get(m.pupil) || { present: 0, recorded: 0 };
@@ -2006,10 +1969,22 @@ async function renderAttendanceView() {
         if (m.status === 'present') t.present++;
         tot.set(m.pupil, t);
       }
-      doc.appendChild(mkTable(['Student', 'Days Present', 'Days Recorded', 'Rate'], pupilsAll.map(p => {
+      let sumP = 0, sumR = 0;
+      const totRows = pupilsAll.map(p => {
         const t = tot.get(p.id) || { present: 0, recorded: 0 };
+        sumP += t.present; sumR += t.recorded;
         return [personName(p), String(t.present), String(t.recorded), t.recorded ? Math.round(100 * t.present / t.recorded) + '%' : '—'];
-      })));
+      });
+      const h3 = (t) => el('h3', null, t);
+      const inner = buildPrintDoc(profile, APP_NAME, 'Attendance Summary', crDetails(ctxNow(), chosen), [
+        h3('Register'),
+        printTable(['Student', 'Status'], regRows,
+          { footer: [`Present: ${P} · Absent: ${A} · Unmarked: ${U}`, `${pupilsAll.length} students`] }),
+        h3('Totals so far'),
+        printTable(['Student', 'Days Present', 'Days Recorded', 'Rate'], totRows,
+          { footer: ['Class total', String(sumP), String(sumR), sumR ? Math.round(100 * sumP / sumR) + '%' : '—'], numeric: [1, 2, 3] }),
+      ]);
+      doc.appendChild(inner);
       viewEl.appendChild(doc);
       window.print();
     } catch (err) {
