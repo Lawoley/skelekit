@@ -934,3 +934,28 @@ Presentation change only. No stored record, computed figure, report or backup be
 - **Suite additions.** apps/gbesebook/tests/build40.js and apps/classregister/tests/build40.js each gain 3 assertions: the subheadings read Google Drive then On this phone; each group holds exactly its own pair of buttons; the subheadings are h3s with no explanatory paragraph.
 - **Suite re-points (two, both forced by the requested change, neither weakened).** (1) GbeseBook build40 "the stack holds Download, Restore, Drive Backup, Drive Restore in order" asserted the old single-stack order; it now asserts the new online-first order across the two stacks. (2) Both build40 files located the Restore Backup label inside the stack that holds the Drive buttons; that label now lives in the local group, so the lookup targets the local group and still asserts the same .btn tier.
 - **Battery**, run sequentially with node: GbeseBook 33 files and ClassRegister 21 files, all exit 0. Counts for the changed files: GbeseBook build40 34 passed, ClassRegister build40 21 passed.
+
+### Stage G — hero band on wide screens and collapsing header (still the v2.0 label)
+
+Layout and behaviour of the header only. No stored record, computed figure, report or backup behaviour changed, and the footer still reads "v2.0 · 3 Dec 2026". Design rule 64 records the decision.
+
+- **Part 1, wide screens.** Above 600px the hero is a two-column band: app name, shop or school, owner and class lines on the left, the online dot, profile disc and headline figure on the right. Before the change the hero was 262px high at 1366px wide on GbeseBook Home, the same as on a phone. The phone layout is unchanged (262px at 360px).
+- **Part 2, all widths.** kit/hero.js (new, app-agnostic, bound from kit/profile.js mountHeader so both apps inherit it with no per-app code) ties the hero's height to the scroll position: one pixel of hero per pixel scrolled, down to a 56px slim bar holding the identity line, the headline figure, the online dot and the 44px profile disc. The hero's margin-bottom grows by the height it gives up, so the page's layout height is constant: content does not jump and the scroll position never clamps against the collapse. A short page gets extra scroll room (the body minimum height gains the collapse range) so the hero is never left half-collapsed with its figure cut off; this showed up first in measurement, where ClassRegister Home at 360px could scroll only 83px and left the figure clipped. With no profile set, the slim bar names the app. Heights are re-measured when the headline appears or clears, the identity changes, or the window resizes.
+- **Evidence method.** Headless Chromium rig (audit-v2/rig/stageg.mjs, the same lib.mjs harness as earlier stages), the audit's rich seed restored through each app's own Restore path, profile set where the seed carries none. Bounding boxes read with getBoundingClientRect at 360x740 and 1366x768, Home view, scroll 0 and scrolled to the bottom.
+
+| App, width | Scroll | Hero height | Share of viewport height | Identity line (top to bottom) | Figure (top to bottom) | First content top | Overlaps / clipped |
+|---|---|---|---|---|---|---|---|
+| GbeseBook 360 | 0 | 262.3px | 35.4% | 72 to 98.9 | 179 to 219.1 | 282.3 | none / none |
+| GbeseBook 360 | 333 (end) | 56px | 7.6% | 14.6 to 41.4 | 16.3 to 39.7 | scrolls under the bar | none / none |
+| GbeseBook 1366 | 0 | 152.3px | 19.8% | 64.1 to 91 | 81 to 115.2 | 172.3 | none / none |
+| GbeseBook 1366 | 172 (end) | 56px | 7.3% | 14.6 to 41.4 | 16.3 to 39.7 | scrolls under the bar | none / none |
+| ClassRegister 360 | 0 | 262.3px | 35.4% | 72 to 98.9 | 179 to 219.1 | 282.3 | none / none |
+| ClassRegister 360 | 206 (end) | 56px | 7.6% | 14.6 to 41.4 | 16.3 to 39.7 | scrolls under the bar | none / none |
+| ClassRegister 1366 | 0 | 152.3px | 19.8% | 64.1 to 91 | 81 to 115.2 | 172.3 | none / none |
+| ClassRegister 1366 | 96 (end) | 56px | 7.3% | 14.6 to 41.4 | 16.3 to 39.7 | scrolls under the bar | none / none |
+
+  The profile disc stays 44x44 in the slim bar (6 to 50). Scrolling back to 0 returned the hero to 262.3px (360) and 152.3px (1366). A sweep at scroll 0, 40, 80, 120, 160, 200 on GbeseBook 360 gave hero heights 262.3, 222, 182, 142, 102, 62 and a constant 20px between the hero's bottom and the first content, then 56px at the end; the document height stayed 1073px throughout. At 1366 the heights were 152.3, 112, 72, then 56, with the same constant 20px gap and a constant document height of 940px. The same sweep on ClassRegister gave a constant 20px gap until the bar was fully collapsed (documents 946px at 360 and 864px at 1366).
+- **Known, unchanged behaviour.** The long GbeseBook shop name is cut with an ellipsis at 360px in both states (it was before the change); in the slim bar it shares the row with the figure. A disc menu left open while the hero is partway collapsed is clipped by the hero until it is dismissed.
+- **Suite additions (none deleted, no re-points).** apps/gbesebook/tests/home-design.js and apps/classregister/tests/home-design.js each gain 10 assertions: the hero is bound; the pure geometry at scroll 0, partway, past the range and with no range (height plus margin constant); the DOM at scroll 0, partway (162px height, 100px margin), fully collapsed (56px) and back at the top; and the stylesheet carries the wide band and slim-bar rules. jsdom has no layout, so these cover the mechanism and the rig measurements above cover the geometry.
+- **Battery**, run sequentially with node: GbeseBook 34 files and ClassRegister 22 files, all exit 0. Counts for the changed files: GbeseBook home-design 43 passed, ClassRegister home-design 38 passed.
+

@@ -13,6 +13,7 @@
  */
 
 import { renderRestoreEntry } from './restore-entry.js';
+import { initHeroCollapse } from './hero.js';
 
 const MAX_LOGO_LENGTH = 150000;
 
@@ -424,6 +425,9 @@ export function createProfile(schema) {
     }
 
     greeting.style.display = (name || person || second) ? '' : 'none';
+    // No identity set: the slim bar names the app instead.
+    header.classList.toggle('app-header--anon', !(name || person || second));
+    initHeroCollapse(header);
   }
 
   // The designed header unit for the Profile view; null when nothing is set.

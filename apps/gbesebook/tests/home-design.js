@@ -229,5 +229,37 @@ report('the statement total renders the ₦ in its own span too',
   && totalLi.querySelector('.money__digits').textContent === '550,000',
   totalLi && totalLi.textContent);
 
+// --- Stage G: the hero band and the collapsing header ---------------------------
+{
+  const { initHeroCollapse, computeHeroState } = await import('../../../kit/hero.js');
+  const hdr = document.querySelector('.app-header');
+  report('the hero is bound to the scroll-collapse behaviour on boot', !!initHeroCollapse(hdr) && initHeroCollapse(hdr) === initHeroCollapse(hdr));
+  const s0 = computeHeroState(0, 262, 56);
+  report('at scroll 0 the hero is expanded: no forced height, no gap', s0.p === 0 && s0.height === null && s0.gap === 0 && !s0.collapsed);
+  const s1 = computeHeroState(100, 262, 56);
+  report('scrolling shrinks the hero one pixel per pixel while its margin takes up the same, so layout height is constant',
+    s1.height === 162 && s1.gap === 100 && s1.height + s1.gap === 262 && s1.collapsing && !s1.collapsed);
+  const s2 = computeHeroState(900, 262, 56);
+  report('past the range the hero rests at the slim height, fully collapsed',
+    s2.height === 56 && s2.collapsed && !s2.collapsing && s2.p === 1);
+  report('a hero with no range to collapse never forces a height', computeHeroState(500, 56, 56).height === null);
+  const ctl = initHeroCollapse(hdr);
+  Object.defineProperty(hdr, 'offsetHeight', { configurable: true, get() { return hdr.classList.contains('is-collapsed') ? 56 : 262; } });
+  ctl.measure();
+  const setY = (y) => { Object.defineProperty(dom.window, 'scrollY', { configurable: true, value: y }); return ctl.apply(); };
+  setY(0);
+  report('in the DOM, scroll 0 leaves the hero expanded', !hdr.classList.contains('is-collapsed') && !hdr.classList.contains('is-collapsing') && hdr.style.height === '');
+  setY(100);
+  report('partway the hero is collapsing at 162px with a 100px margin', hdr.classList.contains('is-collapsing') && hdr.style.height === '162px' && hdr.style.marginBottom === '100px');
+  setY(400);
+  report('scrolled far the hero is the slim bar at 56px', hdr.classList.contains('is-collapsed') && hdr.style.height === '56px');
+  setY(0);
+  report('scrolling back to the top expands it again', !hdr.classList.contains('is-collapsed') && hdr.style.height === '' && hdr.style.marginBottom === '');
+  const css = (await import('node:fs')).readFileSync(new URL('../../../kit/shell.css', import.meta.url), 'utf8');
+  report('the stylesheet carries the wide-screen band and the slim-bar rules',
+    /@media \(min-width: 601px\)[\s\S]*\.app-header:not\(\.is-collapsed\)[\s\S]*grid-template-columns/.test(css)
+    && /\.app-header\.is-collapsed \.app-hero__headline-value/.test(css));
+}
+
 console.log(`\nhome-design (gbesebook): ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
