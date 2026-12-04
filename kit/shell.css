@@ -2016,7 +2016,7 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 }
 .app-slimbar__name {
   font-size: .9rem; font-weight: 700; line-height: 1.15; color: #fff; min-width: 0; flex: 1 1 0;
-  overflow-wrap: break-word;
+  overflow-wrap: normal; word-break: normal;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
 }
 /* The figures keep their whole width (they are short: a glance figure is a handful of
@@ -2038,6 +2038,14 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 /* The online indicator shows its dot only; its words stay in the hero. */
 .app-slimbar .offline-indicator.app-slimbar__dot { margin: 0 0 0 auto; font-size: 0; gap: 0; }
 .app-slimbar .sk-disc-menu { right: 16px; }
+/* On a narrow phone the bar spends less on padding and gaps so the name gets its
+   share; the figures keep their size. kit/slimbar.js steps the name's type down
+   only if its longest word still does not fit. */
+@media (max-width: 400px) {
+  .app-slimbar { padding: 0 12px; gap: 6px; }
+  .app-slimbar__figures { gap: 8px; }
+  .app-slimbar .sk-disc-menu { right: 12px; }
+}
 @media (min-width: 601px) {
   .app-slimbar { padding: 0 24px; }
   .app-slimbar .sk-disc-menu { right: 24px; }

@@ -18,6 +18,41 @@
 
 const BOUND = new WeakMap();
 
+/** Fractions of the stylesheet size for the name, largest first. The name never goes below 0.8; a word longer than the bar can hold then breaks inside itself. */
+const NAME_STEPS = [1, 0.95, 0.9, 0.85, 0.8];
+
+/**
+ * Make the name fit its share of the bar: no word cut, no line clipped. Steps the
+ * type down through NAME_STEPS only as far as needed. Runs when content or width
+ * changes, never on scroll. No layout engine (or a hidden bar): nothing to fit.
+ */
+export function fitSlimName() {
+  const p = BOUND.get(document.querySelector('.app-header'));
+  if (!p) return;
+  const n = p.name;
+  n.style.removeProperty('font-size');
+  n.style.removeProperty('overflow-wrap');
+  if (!n.isConnected || n.getClientRects().length === 0) return;
+  const clips = () => n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 2; // scrollHeight rounds up; a real cut is a whole line
+  if (!clips()) return;
+  const base = parseFloat(getComputedStyle(n).fontSize);
+  for (let i = 1; i < NAME_STEPS.length; i++) {
+    n.style.fontSize = (base * NAME_STEPS[i]).toFixed(2) + 'px';
+    if (!clips()) return;
+  }
+  // Still too wide at the smallest step: a single very long word. Let it break
+  // inside the word so every letter stays visible instead of being cut off.
+  n.style.overflowWrap = 'anywhere';
+}
+
+let fitQueued = false;
+function scheduleFit() {
+  if (fitQueued || typeof document === 'undefined') return;
+  fitQueued = true;
+  const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (f) => setTimeout(f, 16);
+  raf(() => { fitQueued = false; try { fitSlimName(); } catch (e) { /* no layout engine */ } });
+}
+
 function mk(tag, cls) {
   const n = document.createElement(tag);
   n.className = cls;
@@ -37,6 +72,8 @@ export function ensureSlimBar() {
   const dot = mk('span', 'offline-indicator app-slimbar__dot is-online');
   bar.append(name, figures, dot);
   header.after(bar);
+  if (typeof window !== 'undefined') window.addEventListener('resize', scheduleFit);
+  if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) document.fonts.ready.then(scheduleFit);
 
   // The dot follows the hero's indicator. A class change is a content change
   // (online/offline), not a scroll event.
@@ -60,7 +97,7 @@ export function ensureSlimBar() {
 /** Set the slim bar's identity line. */
 export function setSlimName(text) {
   const p = ensureSlimBar();
-  if (p) p.name.textContent = text || '';
+  if (p) { p.name.textContent = text || ''; scheduleFit(); }
 }
 
 /**
@@ -86,4 +123,5 @@ export function setSlimFigures(blocks) {
     }
     p.figures.appendChild(block);
   }
+  scheduleFit();
 }

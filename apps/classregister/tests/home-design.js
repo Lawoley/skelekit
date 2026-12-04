@@ -239,6 +239,10 @@ report('and the setup prompt is gone', !view.querySelector('.sk-home-setup'));
   const units = [...document.querySelectorAll('.app-hero__headline .app-hero__unit')];
   report('every hero figure is one unit holding its label and figure', units.length >= 1 && units.every(u => u.querySelector('[class$="-label"]') && u.querySelector('[class$="-value"]')));
   report('a hero sub-line sits inside the unit of its own figure', [...document.querySelectorAll('.app-hero__headline-sub')].every(s => s.closest('.app-hero__unit') && s.closest('.app-hero__unit').querySelector('.app-hero__headline-value')));
+  report('the slim bar gives the name its share on a narrow phone: tighter padding and gaps at 400px and under, figures untouched',
+    /@media \(max-width: 400px\) \{[^}]*\.app-slimbar \{ padding: 0 12px; gap: 6px; \}/.test(css) && !/@media \(max-width: 400px\) \{[^@]*\.app-slimbar__figure \{[^}]*font-size/.test(css));
+  report('the slim bar name steps its type down (never below 0.8) and breaks a too-long word rather than clipping it',
+    /NAME_STEPS = \[1, 0\.95, 0\.9, 0\.85, 0\.8\]/.test(slimSrc) && /overflowWrap = 'anywhere'/.test(slimSrc) && !/addEventListener\(\s*['"]scroll/.test(slimSrc));
   report('the stylesheet gives hero units tight spacing and a divider between them',
     /\.app-hero__unit \{[^}]*gap:2px/.test(css) && /\.app-hero__second \{[^}]*border-top:1px/.test(css)
     && /\.app-header \.app-hero__second \{[^}]*border-left: 1px/.test(css));
