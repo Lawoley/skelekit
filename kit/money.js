@@ -45,3 +45,25 @@ export function formatMoney(value) {
   if (Number.isNaN(n)) return String(value);
   return currencySymbol() + n.toLocaleString('en-NG');
 }
+
+/**
+ * Glance wording of a money figure, for surfaces that only orient the reader
+ * (the slim bar). 1,000 and above is rounded to two decimal places with a
+ * K / M / B / T suffix and a trailing ".00" dropped (2,700,000 -> 2.70M,
+ * 200,000,000,000 -> 200B); anything under 1,000 shows in full. Display only:
+ * record surfaces (pages, statements, reports, prints) always use formatMoney.
+ */
+export function formatMoneyGlance(value) {
+  if (value === undefined || value === null || value === '') return '';
+  const n = Number(value);
+  if (Number.isNaN(n)) return String(value);
+  const abs = Math.abs(n);
+  if (abs < 1000) return formatMoney(n);
+  const units = ['K', 'M', 'B', 'T'];
+  let idx = Math.min(units.length - 1, Math.floor(Math.log10(abs) / 3) - 1);
+  let scaled = abs / Math.pow(1000, idx + 1);
+  if (Number(scaled.toFixed(2)) >= 1000 && idx < units.length - 1) { idx += 1; scaled = abs / Math.pow(1000, idx + 1); }
+  let text = scaled.toFixed(2);
+  if (text.endsWith('.00')) text = text.slice(0, -3);
+  return (n < 0 ? '-' : '') + currencySymbol() + text + units[idx];
+}

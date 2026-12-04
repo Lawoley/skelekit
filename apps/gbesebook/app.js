@@ -246,8 +246,10 @@ async function renderHomeView() {
   setHeroHeadline({
     label: 'Total Outstanding',
     value: moneyNode(outstanding),
+    amount: outstanding,
+    glanceLabel: 'Outstanding',
     sub: owingCount ? `${owingCount} customer${owingCount === 1 ? '' : 's'} owing` : 'Nobody owes you',
-    secondary: { label: 'Customer Advances', value: moneyNode(advanceTotal) },
+    secondary: { label: 'Customer Advances', value: moneyNode(advanceTotal), amount: advanceTotal, glanceLabel: 'Advances' },
   });
   const stats = [
     { label: 'Total in Advance', value: moneyNode(advanceTotal),

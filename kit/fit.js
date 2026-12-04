@@ -2,7 +2,7 @@
  * kit/fit.js — a computed money figure is never clipped and never overflows.
  *
  * App-agnostic. Every figure the kit draws as money (hero figures, summary
- * tiles, slim bar, list rows, detail figures, summary strips) is measured
+ * tiles, list rows, detail figures, summary strips) is measured
  * against the box it sits in. If the whole figure does not fit, its type steps
  * down through the defined sizes in FIT_STEPS, taking the first one that fits
  * and no further than needed. A figure that already fits keeps the size the
@@ -20,7 +20,6 @@ const BLOCK_FIGURES = [
   '.sk-home-stat__value',
   '.app-hero__headline-value',
   '.app-hero__second-value',
-  '.app-slimbar__figure',
   '.sk-pd-totals__value',
 ].join(',');
 

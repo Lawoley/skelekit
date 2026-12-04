@@ -2007,7 +2007,7 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
   margin-top: -56px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   padding: 0 16px;
   background: var(--hero-grad);
   color: #fff;
@@ -2015,18 +2015,26 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
   box-shadow: 0 12px 28px -12px rgba(8,18,38,.45);
 }
 .app-slimbar__name {
-  font-size: .95rem; font-weight: 700; color: #fff;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
-  flex: 1 1 0;
+  font-size: .9rem; font-weight: 700; line-height: 1.15; color: #fff; min-width: 0; flex: 1 1 0;
+  overflow-wrap: break-word;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
 }
-/* The figure keeps its natural width (capped at half the bar) and the name
-   takes what is left, truncating with an ellipsis. A text status steps down in type. */
+/* The figures keep their whole width (they are short: a glance figure is a handful of
+   characters) and the identity takes what is left, wrapping at word breaks rather than
+   being cut for a figure's sake. */
+.app-slimbar__figures { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; }
+.app-slimbar__figures:empty { display: none; }
+/* Each figure is one block: the figure on the top line, its name small beneath it.
+   A money figure is shortened at glance level (kit/money.js formatMoneyGlance), so it
+   keeps this size at every width: no step-down, no size floor. */
 .app-slimbar__figure {
-  flex: 0 1 auto; max-width: 50%; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  flex: 0 0 auto;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 1px;
   font-size: 1rem; font-weight: 700; line-height: 1.2; white-space: nowrap; text-align: right; color: #fff;
 }
+.app-slimbar__value { font-variant-numeric: tabular-nums; }
+.app-slimbar__label { font-size: .68rem; font-weight: 600; line-height: 1.1; color: var(--hero-muted); }
 .app-slimbar .offline-indicator.app-slimbar__dot, .app-slimbar .app-header__disc { flex: none; }
-.app-slimbar__figure:empty { display: none; }
 /* The online indicator shows its dot only; its words stay in the hero. */
 .app-slimbar .offline-indicator.app-slimbar__dot { margin: 0 0 0 auto; font-size: 0; gap: 0; }
 .app-slimbar .sk-disc-menu { right: 16px; }
@@ -2074,7 +2082,7 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
    down through defined sizes until the whole figure fits. At the last step, a figure that
    still cannot fit may break between digit groups rather than be cut. */
 .sk-home-stat__value, .app-hero__headline-value, .app-hero__second-value,
-.app-slimbar__figure, .sk-pd-totals__value { white-space: nowrap; min-width: 0; }
+.sk-pd-totals__value { white-space: nowrap; min-width: 0; }
 [data-fit-step="5"] { overflow-wrap: anywhere; white-space: normal; }
 
 /* =========================================================================

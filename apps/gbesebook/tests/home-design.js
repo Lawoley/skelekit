@@ -249,13 +249,16 @@ report('the statement total renders the ₦ in its own span too',
   const bar = document.querySelector('.app-slimbar');
   report('the slim bar is built once, directly after the hero in document flow', !!bar && hdr.nextElementSibling === bar && document.querySelectorAll('.app-slimbar').length === 1);
   report('the slim bar carries identity line, headline figure, online dot and its own profile disc',
-    !!bar.querySelector('.app-slimbar__name') && !!bar.querySelector('.app-slimbar__figure') && !!bar.querySelector('.app-slimbar__dot') && !!bar.querySelector('.app-header__disc'));
+    !!bar.querySelector('.app-slimbar__name') && !!bar.querySelector('.app-slimbar__figures') && !!bar.querySelector('.app-slimbar__dot') && !!bar.querySelector('.app-header__disc'));
   report('the slim bar is a visual duplicate: hidden from assistive technology, its disc out of the tab order',
     bar.getAttribute('aria-hidden') === 'true' && bar.querySelector('.app-header__disc').tabIndex === -1);
   report('the slim bar names the same identity as the hero', bar.querySelector('.app-slimbar__name').textContent === document.querySelector('.app-header__profile').textContent && bar.querySelector('.app-slimbar__name').textContent !== '');
   const heroFig = document.querySelector('.app-hero__headline-value');
-  report('the slim bar carries the headline figure and not the second figure',
-    !heroFig || bar.querySelector('.app-slimbar__figure').textContent === heroFig.textContent);
+  // Part 16 re-point: the bar carries every figure as a named block (figure over name), in the glance wording.
+  const gb = [...bar.querySelectorAll('.app-slimbar__figure')];
+  report('the slim bar carries Outstanding then Advances, each a block of figure over name; the hero keeps the exact figure',
+    gb.length === 2 && gb[0].querySelector('.app-slimbar__label').textContent === 'Outstanding' && gb[1].querySelector('.app-slimbar__label').textContent === 'Advances'
+    && gb.every(b => b.querySelector('.app-slimbar__value').textContent !== '') || !heroFig);
   report('the slim bar holds no second figure, label or sub-line', !bar.querySelector('.app-hero__second, .app-hero__headline-label, .app-hero__headline-sub'));
   // Nothing the header does depends on scrolling: scroll events write no style.
   const snap = () => (hdr.getAttribute('style') || '') + '|' + (bar.getAttribute('style') || '') + '|' + hdr.className + '|' + bar.className
@@ -269,8 +272,8 @@ report('the statement total renders the ₦ in its own span too',
   report('a stepped scroll leaves every inline style and class on the hero and slim bar unchanged', snap() === before);
   const css = fs.readFileSync(new URL('../../../kit/shell.css', import.meta.url), 'utf8');
   // Part 17: the bar's content row is a flex row in which the name takes the remaining width and the figure keeps its natural width (capped), so a long status never squeezes the name to a stub.
-  report('the slim bar is a flex row: the name takes the remaining width, the figure keeps its own width capped at half the bar',
-    /\.app-slimbar \{[^}]*display: flex;/.test(css) && /\.app-slimbar__name \{[^}]*flex: 1 1 0;/.test(css) && /\.app-slimbar__figure \{[^}]*flex: 0 1 auto; max-width: 50%;/.test(css));
+  report('the slim bar is a flex row: the name takes the remaining width, the figure blocks keep their own whole width (Part 16)',
+    /\.app-slimbar \{[^}]*display: flex;/.test(css) && /\.app-slimbar__name \{[^}]*flex: 1 1 0;/.test(css) && /\.app-slimbar__figures \{[^}]*flex: 0 0 auto;/.test(css) && /\.app-slimbar__figure \{[^}]*flex: 0 0 auto;/.test(css) && !/\.app-slimbar__figure \{[^}]*max-width/.test(css));
   report('setHeroHeadline accepts a glance wording for the slim bar only, and the hero keeps the exact value',
     /glance/.test(fs.readFileSync(new URL('../../../kit/home.js', import.meta.url), 'utf8')));
   report('the slim bar is sticky at the top of the viewport and the hero is not sticky',

@@ -81,12 +81,14 @@ report('the second figure is inside the same header', !!document.querySelector('
 // Part 1 re-point: the slim bar is now its own sticky element, so the check
 // reads the DOM instead of the retired .is-collapsed CSS rules. It asserts the
 // same behaviour (outstanding figure kept, advances absent) from the rendered bar.
-const slimFigure = document.querySelector('.app-slimbar__figure');
-const heroOutstanding = document.querySelector('.app-hero__headline-main .app-hero__headline-value');
-report('the slim bar (read on Home, while the header is populated) hides the second figure and keeps the outstanding value',
-  !!slimFigure && !!heroOutstanding && slimFigure.textContent === heroOutstanding.textContent && slimFigure.textContent !== ''
-  && !document.querySelector('.app-slimbar .app-hero__second') && !slimFigure.textContent.includes(String(5500).replace(/(\d)(?=(\d{3})$)/, '$1,')),
-  slimFigure && slimFigure.textContent);
+// Part 16 re-point: the bar now carries BOTH figures, each named, in the glance wording
+// (5,000 -> 5K, 5,500 -> 5.50K). It still holds no hero second-figure element.
+const slimBlocks = [...document.querySelectorAll('.app-slimbar__figure')].map(b => [b.querySelector('.app-slimbar__value').textContent, b.querySelector('.app-slimbar__label').textContent]);
+report('the slim bar (read on Home, while the header is populated) names both figures: Outstanding then Advances, shortened at glance level',
+  slimBlocks.length === 2 && slimBlocks[0][1] === 'Outstanding' && slimBlocks[0][0].replace(/\D/g, '') === '5' && /K$/.test(slimBlocks[0][0])
+  && slimBlocks[1][1] === 'Advances' && slimBlocks[1][0] === slimBlocks[1][0].replace(/,/g, '') && /^.5\.50K$/.test(slimBlocks[1][0])
+  && !document.querySelector('.app-slimbar .app-hero__second') && document.querySelector('.app-hero__headline-value').textContent.replace(/\D/g, '') === '5000',
+  JSON.stringify(slimBlocks));
 
 report('it equals the Home Total in Advance stat',
   [...document.querySelectorAll('.sk-home-stat')].some(s => s.textContent.includes('Total in Advance') && s.textContent.replace(/\D/g, '').startsWith('5500')));

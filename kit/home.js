@@ -21,8 +21,11 @@
  * Every figure is one defined unit (label, figure, own sub-line, tight spacing);
  * units are separated by a divider, in the hero and in the summary panel alike.
  *
- * export: setHeroHeadline({ label, value, sub, glance, secondary: { label, value } }) — fills the header's
- *   .app-hero__headline slot (value: string or DOM node) and shows it; glance (optional string) is a shorter wording for the slim bar only.
+ * export: setHeroHeadline({ label, value, sub, glance, glanceLabel, amount, secondary: { label, value, glanceLabel, amount } }) — fills the header's
+ *   .app-hero__headline slot (value: string or DOM node) and shows it. The slim bar carries every figure as a block
+ *   (figure over its name). Glance wording is for the slim bar only: `glance` is a shorter text for the figure,
+ *   `amount` (a number) is shortened by formatMoneyGlance (2,700,000 -> 2.70M), `glanceLabel` is a shorter name
+ *   (default: the hero's label). The hero itself always keeps the exact figure.
  * export: clearHeroHeadline() — empties and hides that slot.
  */
 
@@ -41,13 +44,14 @@ const ICONS = {
   person: SVG_OPEN + '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>',
 };
 
-import { setSlimFigure } from './slimbar.js';
+import { setSlimFigures } from './slimbar.js';
+import { formatMoneyGlance } from './money.js';
 
 function heroSlot() {
   return document.querySelector('.app-hero__headline');
 }
 
-export function setHeroHeadline({ label, value, sub, secondary, glance } = {}) {
+export function setHeroHeadline({ label, value, sub, secondary, glance, glanceLabel, amount } = {}) {
   const slot = heroSlot();
   if (!slot) return;
   slot.textContent = '';
@@ -88,9 +92,17 @@ export function setHeroHeadline({ label, value, sub, secondary, glance } = {}) {
     slot.appendChild(box);
   }
   slot.removeAttribute('hidden');
-  // The slim bar carries the headline figure alone (not the second figure).
-  // `glance` is an optional shorter wording for the slim bar only.
-  setSlimFigure(glance !== undefined && glance !== null && glance !== '' ? glance : value);
+  // The slim bar carries every figure as a block with its name beneath it.
+  const glanceOf = (g, amt, val) => {
+    if (g !== undefined && g !== null && g !== '') return g;
+    if (typeof amt === 'number' && Number.isFinite(amt)) return formatMoneyGlance(amt);
+    return val;
+  };
+  const blocks = [{ label: glanceLabel || label, value: glanceOf(glance, amount, value) }];
+  if (secondary && typeof secondary === 'object' && secondary.label) {
+    blocks.push({ label: secondary.glanceLabel || secondary.label, value: glanceOf(secondary.glance, secondary.amount, secondary.value) });
+  }
+  setSlimFigures(blocks);
 }
 
 export function clearHeroHeadline() {
@@ -98,7 +110,7 @@ export function clearHeroHeadline() {
   if (!slot) return;
   slot.textContent = '';
   slot.setAttribute('hidden', '');
-  setSlimFigure('');
+  setSlimFigures([]);
 }
 
 function pivotMark(iconKey) {
