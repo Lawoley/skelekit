@@ -2039,3 +2039,10 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 .sk-setup-strip.is-over::before { content: "⚠"; margin-right: 10px; }
 @media print { .sk-setup-row, .sk-setup-strip { box-shadow: none; } }
 @media (max-width: 479px) { .sk-setup-remark { flex: 1 0 100%; margin-left: 0; text-align: left; padding-left: calc(2.5rem + var(--space-3)); color: var(--color-text-secondary); } }
+
+/* FIGURES NEVER CLIP (kit/fit.js): a figure stays on one line; the script steps its type
+   down through defined sizes until the whole figure fits. At the last step, a figure that
+   still cannot fit may break between digit groups rather than be cut. */
+.sk-home-stat__value, .app-hero__headline-value, .app-hero__second-value,
+.app-slimbar__figure, .sk-pd-totals__value { white-space: nowrap; min-width: 0; }
+[data-fit-step="5"] { overflow-wrap: anywhere; white-space: normal; }

@@ -14,6 +14,7 @@
 
 import { renderRestoreEntry } from './restore-entry.js';
 import { ensureSlimBar, setSlimName } from './slimbar.js';
+import { installFit } from './fit.js';
 
 const MAX_LOGO_LENGTH = 150000;
 
@@ -382,6 +383,7 @@ export function createProfile(schema) {
   // greeting row (decorative disc, display name, person name).
   function mountHeader({ onProfile = null, onSettings = null } = {}) {
     lastHeaderArgs = { onProfile, onSettings };
+    installFit();
     if (!logoListenerAdded && typeof window !== 'undefined') {
       logoListenerAdded = true;
       window.addEventListener('skelekit:logo', () => { if (lastHeaderArgs) mountHeader(lastHeaderArgs); });
