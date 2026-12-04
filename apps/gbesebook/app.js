@@ -335,7 +335,20 @@ async function renderCustomersView() {
     addPic = attachFormPicture(formEl, 'New Customer', null);
     addBtn.after(formEl);
   });
-  viewEl.appendChild(addBtn);
+  const addSeveralBtn = el('button', 'btn btn-block', 'Add Several Customers');
+  addSeveralBtn.style.marginBottom = '20px';
+  let batchEl = null;
+  addSeveralBtn.addEventListener('click', () => {
+    if (batchEl) { batchEl.remove(); batchEl = null; addSeveralBtn.textContent = 'Add Several Customers'; return; }
+    addSeveralBtn.textContent = 'Close Form';
+    batchEl = forms.renderBatchForm(schema, 'Customer', {
+      mode: 'rows', noun: 'customers',
+      onSaved: () => navigate('customers'),
+      onCancel: () => { batchEl.remove(); batchEl = null; addSeveralBtn.textContent = 'Add Several Customers'; },
+    });
+    addSeveralBtn.after(batchEl);
+  });
+  viewEl.append(addBtn, addSeveralBtn);
 
   // --- Customer list with computed balances ---
   const entryTotals = new Map();

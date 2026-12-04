@@ -1284,7 +1284,255 @@ export function createFormEngine(db) {
     return list;
   }
 
-  return { renderForm, renderList, createRefPicker, showActionMenu, createMenuButton, createOptionList };
+  /**
+   * renderBatchForm(schema, entityName, options) — add several records in one form.
+   * Nothing is saved until the one Save; duplicates (inside the batch or already stored)
+   * are named and block the Save; if a write fails part-way, the ones written are removed.
+   *
+   * @param {string} options.mode   — 'lines' (one name per line, name field only) or 'rows' (repeatable field rows)
+   * @param {string} [options.noun] — plural lowercase word for messages, default entity title + 's'
+   * @param {function} [options.onSaved]  — called with the array of new ids
+   * @param {function} [options.onCancel]
+   * @param {object|function} [options.stamp] — extra values merged into every record
+   */
+  function renderBatchForm(schema, entityName, options = {}) {
+    const { mode = 'rows', onSaved = null, onCancel = null, stamp = null } = options;
+    const entity = (schema.entities || []).find(e => e.name === entityName);
+    if (!entity) throw new Error(`renderBatchForm: unknown entity "${entityName}"`);
+    const title = entity.title || entityName;
+    const noun = options.noun || (title.toLowerCase() + 's');
+    const all = (entity.fields || []).filter(f => f.type !== undefined && !f.system && f.type !== 'ref' && f.type !== 'boolean');
+    const split = hasSplitNames(entity);
+    const nameField = split ? null : (all.find(f => f.name === 'name') || all.find(f => f.type === 'text' && f.required) || all[0]).name;
+    const keyOf = (rec) => (split ? composePersonName(rec) : String(rec[nameField] ?? '')).trim().replace(/\s+/g, ' ').toLowerCase();
+    const shownOf = (rec) => split ? composePersonName(rec) : String(rec[nameField] ?? '').trim().replace(/\s+/g, ' ');
+
+    const form = document.createElement('form');
+    form.className = 'sk-form sk-batch';
+    form.noValidate = true;
+    form.setAttribute('data-batch', entityName);
+
+    const status = document.createElement('p');
+    status.className = 'sk-batch-status';
+    const problems = document.createElement('div');
+    problems.className = 'sk-batch-problems';
+    problems.setAttribute('role', 'alert');
+
+    let area = null;
+    const rows = []; // { box, controls }
+    const rowsBox = document.createElement('div');
+
+    function readRow(r) {
+      const rec = {};
+      for (const f of all) {
+        const raw = String(r.controls[f.name].value ?? '').trim();
+        if (raw === '') continue;
+        if (f.type === 'number' || f.type === 'money') rec[f.name] = parseLooseNumber(raw);
+        else rec[f.name] = raw;
+      }
+      return rec;
+    }
+    const rowTouched = (r) => all.some(f => String(r.controls[f.name].value ?? '').trim() !== '');
+    function currentItems() {
+      if (mode === 'lines') {
+        return String(area.value).split(/\r?\n/).map(s => s.trim().replace(/\s+/g, ' ')).filter(Boolean)
+          .map((s, i) => ({ rec: { [nameField]: s }, label: s, index: i + 1 }));
+      }
+      const out = [];
+      rows.forEach((r, i) => { if (rowTouched(r)) out.push({ rec: readRow(r), index: i + 1, row: r }); });
+      return out;
+    }
+    const dirty = () => (mode === 'lines' ? area.value.trim() !== '' : rows.some(rowTouched));
+    function refreshStatus() {
+      const n = currentItems().length;
+      status.textContent = n === 0 ? 'Nothing added yet.' : `Not saved yet · ${n} ${n === 1 ? title.toLowerCase() : noun} waiting`;
+      submitBtn.textContent = n > 1 ? `Save ${n} ${cap(noun)}` : `Save ${cap(noun)}`;
+    }
+    const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+    function addRow() {
+      const box = document.createElement('div');
+      box.className = 'sk-batch-row';
+      const head = document.createElement('div');
+      head.className = 'sk-batch-row__head';
+      const h = document.createElement('strong');
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.className = 'btn-text';
+      rm.textContent = 'Remove';
+      head.append(h, rm);
+      box.appendChild(head);
+      const controls = {};
+      for (const f of all) {
+        const w = document.createElement('div');
+        w.className = 'sk-field';
+        w.setAttribute('data-field', f.name);
+        const lab = document.createElement('label');
+        lab.textContent = humanLabel(f.name);
+        if (f.showOptional && !f.required) {
+          const s = document.createElement('span');
+          s.className = 'sk-label-suffix';
+          s.textContent = ' (optional)';
+          lab.appendChild(s);
+        }
+        let c;
+        if (f.type === 'enum') {
+          c = document.createElement('select');
+          const b = document.createElement('option');
+          b.value = ''; b.textContent = `— select ${humanLabel(f.name)} —`;
+          c.appendChild(b);
+          for (const v of (f.values || [])) { const o = document.createElement('option'); o.value = v; o.textContent = humanLabel(v); c.appendChild(o); }
+        } else {
+          c = document.createElement('input');
+          c.type = f.type === 'phone' ? 'tel' : f.type === 'email' ? 'email' : f.type === 'date' ? 'date' : 'text';
+          if (f.type === 'number' || f.type === 'money') c.setAttribute('inputmode', 'decimal');
+        }
+        styleControl(c);
+        c.name = f.name;
+        c.addEventListener('input', () => { problems.innerHTML = ''; refreshStatus(); });
+        c.addEventListener('change', () => { refreshStatus(); });
+        controls[f.name] = c;
+        w.append(lab, c);
+        box.appendChild(w);
+      }
+      const r = { box, controls, h, rm };
+      rm.addEventListener('click', () => {
+        if (rows.length <= 1) return;
+        rows.splice(rows.indexOf(r), 1);
+        box.remove(); renumber(); problems.innerHTML = ''; refreshStatus();
+      });
+      rows.push(r);
+      rowsBox.appendChild(box);
+      renumber();
+      return r;
+    }
+    function renumber() {
+      rows.forEach((r, i) => { r.h.textContent = `${title} ${i + 1}`; r.rm.hidden = rows.length <= 1; });
+    }
+
+    if (mode === 'lines') {
+      const w = document.createElement('div');
+      w.className = 'sk-field';
+      w.setAttribute('data-field', nameField);
+      const lab = document.createElement('label');
+      lab.textContent = `${cap(noun)} (one per line)`;
+      lab.htmlFor = `sk-batch-${entityName}`;
+      area = document.createElement('textarea');
+      area.id = `sk-batch-${entityName}`;
+      area.rows = 7;
+      area.name = nameField;
+      styleControl(area);
+      area.addEventListener('input', () => { problems.innerHTML = ''; refreshStatus(); });
+      w.append(lab, area);
+      form.appendChild(w);
+    } else {
+      form.appendChild(rowsBox);
+    }
+    form.append(problems, status);
+
+    const btnRow = document.createElement('div');
+    btnRow.className = 'sk-btn-row';
+    const submitBtn = document.createElement('button');
+    submitBtn.type = 'submit';
+    styleButton(submitBtn, 'primary');
+    btnRow.appendChild(submitBtn);
+    if (mode === 'rows') {
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.textContent = 'Add Another';
+      styleButton(more, 'secondary');
+      more.addEventListener('click', () => { const r = addRow(); const first = Object.values(r.controls)[0]; if (first && first.focus) first.focus(); });
+      btnRow.appendChild(more);
+    }
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.textContent = 'Clear Form';
+    styleButton(clearBtn, 'secondary');
+    clearBtn.addEventListener('click', () => {
+      if (mode === 'lines') area.value = '';
+      else { rows.splice(0).forEach(r => r.box.remove()); addRow(); }
+      problems.innerHTML = ''; refreshStatus();
+    });
+    btnRow.appendChild(clearBtn);
+    if (onCancel) {
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.textContent = 'Cancel';
+      styleButton(cancelBtn, 'secondary');
+      cancelBtn.addEventListener('click', () => onCancel());
+      btnRow.appendChild(cancelBtn);
+    }
+    form.appendChild(btnRow);
+    if (mode === 'rows') addRow();
+    refreshStatus();
+    registerDirtyCheck(() => form.isConnected && dirty());
+
+    function showProblems(list) {
+      problems.innerHTML = '';
+      const ul = document.createElement('ul');
+      ul.className = 'sk-field-error';
+      for (const m of list) { const li = document.createElement('li'); li.textContent = m; ul.appendChild(li); }
+      problems.appendChild(ul);
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const items = currentItems();
+      const msgs = [];
+      if (items.length === 0) { showProblems([`Add at least one ${title.toLowerCase()} first.`]); return; }
+      // Field rules per row
+      if (mode === 'rows') {
+        for (const it of items) {
+          for (const f of all) {
+            const v = it.rec[f.name];
+            const empty = v === undefined || v === '';
+            const who = `${title} ${it.index}`;
+            if (f.required && empty) { msgs.push(`${who}: ${humanLabel(f.name)} is required.`); continue; }
+            if (empty) continue;
+            if ((f.type === 'number' || f.type === 'money') && Number.isNaN(Number(v))) msgs.push(`${who}: ${humanLabel(f.name)} must be a number.`);
+            if (f.type === 'enum' && !(f.values || []).includes(v)) msgs.push(`${who}: ${humanLabel(f.name)} is not a valid choice.`);
+          }
+        }
+      }
+      // Duplicates: inside the batch, then against what is already stored
+      const seen = new Map();
+      const stored = new Set((await db[entityName].list()).map(keyOf));
+      const flagged = new Set();
+      for (const it of items) {
+        const k = keyOf(it.rec);
+        if (!k) continue;
+        if (seen.has(k) && !flagged.has(k + '|b')) { flagged.add(k + '|b'); msgs.push(`"${shownOf(it.rec)}" appears more than once in this list.`); }
+        seen.set(k, true);
+        if (stored.has(k) && !flagged.has(k + '|s')) { flagged.add(k + '|s'); msgs.push(`"${shownOf(it.rec)}" is already ${/^[aeiou]/i.test(title) ? 'an' : 'a'} ${title.toLowerCase()} here.`); }
+      }
+      if (msgs.length) { showProblems([...msgs, 'Nothing was saved. Fix or remove these first.']); return; }
+
+      submitBtn.disabled = true;
+      const written = [];
+      try {
+        for (const it of items) {
+          const rec = { ...it.rec };
+          const extra = typeof stamp === 'function' ? await stamp(rec) : stamp;
+          if (extra && typeof extra === 'object') Object.assign(rec, extra);
+          written.push(await db[entityName].add(rec));
+        }
+      } catch (failures) {
+        for (const id of written) { try { await db[entityName].remove(id); } catch (_) {} }
+        submitBtn.disabled = false;
+        const list = Array.isArray(failures) ? failures : [String(failures)];
+        showProblems([...list.map(displayBatch), 'Nothing was saved.']);
+        return;
+      }
+      if (mode === 'lines') area.value = ''; else { rows.splice(0).forEach(r => r.box.remove()); addRow(); }
+      refreshStatus();
+      submitBtn.disabled = false;
+      if (onSaved) onSaved(written);
+    });
+    function displayBatch(m) { return String(m).replace(/"(\w+)"/g, (_, n) => `"${humanLabel(n)}"`); }
+    return form;
+  }
+
+  return { renderForm, renderBatchForm, renderList, createRefPicker, showActionMenu, createMenuButton, createOptionList };
 }
 
 // ---------------------------------------------------------------------------

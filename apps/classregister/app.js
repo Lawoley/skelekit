@@ -1301,7 +1301,19 @@ async function renderPupilsView() {
     addPic = attachFormPicture(formEl, 'New Student', null);
     pupilActions.after(formEl);
   });
-  pupilActions.append(printBtn, addBtn);
+  const addSeveralBtn = el('button', 'btn', 'Add Several Students');
+  let batchEl = null;
+  addSeveralBtn.addEventListener('click', () => {
+    if (batchEl) { batchEl.remove(); batchEl = null; addSeveralBtn.textContent = 'Add Several Students'; return; }
+    addSeveralBtn.textContent = 'Close Form';
+    batchEl = forms.renderBatchForm(schema, 'Pupil', {
+      mode: 'rows', noun: 'students',
+      onSaved: () => navigate('pupils'),
+      onCancel: () => { batchEl.remove(); batchEl = null; addSeveralBtn.textContent = 'Add Several Students'; },
+    });
+    pupilActions.after(batchEl);
+  });
+  pupilActions.append(printBtn, addBtn, addSeveralBtn);
   viewEl.appendChild(pupilActions);
 
   const scoreCounts = new Map();
@@ -1965,7 +1977,20 @@ async function renderSubjectsView() {
     });
     addBtn.after(formEl);
   });
-  viewEl.appendChild(addBtn);
+  const addSeveralBtn = el('button', 'btn btn-block', 'Add Several Subjects');
+  addSeveralBtn.style.marginBottom = '20px';
+  let batchEl = null;
+  addSeveralBtn.addEventListener('click', () => {
+    if (batchEl) { batchEl.remove(); batchEl = null; addSeveralBtn.textContent = 'Add Several Subjects'; return; }
+    addSeveralBtn.textContent = 'Close Form';
+    batchEl = forms.renderBatchForm(schema, 'Subject', {
+      mode: 'lines', noun: 'subjects',
+      onSaved: () => navigate('subjects'),
+      onCancel: () => { batchEl.remove(); batchEl = null; addSeveralBtn.textContent = 'Add Several Subjects'; },
+    });
+    addSeveralBtn.after(batchEl);
+  });
+  viewEl.append(addBtn, addSeveralBtn);
 
   function openSubjectForm(record) {
     if (formEl) { formEl.remove(); formEl = null; }
