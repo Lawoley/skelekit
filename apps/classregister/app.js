@@ -896,10 +896,18 @@ async function renderHomeView() {
     { label: 'Subjects', value: String(subjects.length) },
   ];
   const attendanceSub = marks.length > 0 && unmarked > 0 ? `${unmarked} unmarked` : '';
+  // Term running rate: same saved register rows and present/absent counting as the attendance
+  // assessment (inCtx on the current session + term), whole-percent like the Attendance summary.
+  const termRows = (await db.Attendance.list()).filter(r => inCtx(r, termStamp()) && (r.status === 'present' || r.status === 'absent'));
+  const termPresent = termRows.filter(r => r.status === 'present').length;
+  const termNote = termRows.length ? `This term: ${Math.round(100 * termPresent / termRows.length)}%` : undefined;
   setHeroHeadline({
     label: "Today's Attendance",
     value: marks.length === 0 ? 'Not marked yet' : `${present} of ${marks.length} present`,
     sub: attendanceSub || undefined,
+    note: termNote,
+    secondary: marks.length === 0 ? undefined
+      : { label: 'Attendance Rate', value: Math.round(100 * present / marks.length) + '%', inBar: false },
     glance: marks.length === 0 ? 'Not marked' : undefined,
     barExtra: [{ label: 'Students', value: String(pupils.length) }],
   });

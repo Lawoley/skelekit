@@ -21,11 +21,13 @@
  * Every figure is one defined unit (label, figure, own sub-line, tight spacing);
  * units are separated by a divider, in the hero and in the summary panel alike.
  *
- * export: setHeroHeadline({ label, value, sub, barExtra, glance, glanceLabel, amount, secondary: { label, value, glanceLabel, amount } }) — fills the header's
+ * export: setHeroHeadline({ label, value, sub, barExtra, glance, glanceLabel, amount, secondary: { label, value, glanceLabel, amount, inBar }, note }) — fills the header's
  *   .app-hero__headline slot (value: string or DOM node) and shows it. The slim bar carries every figure as a block
  *   (figure over its name). Glance wording is for the slim bar only: `glance` is a shorter text for the figure,
  *   `amount` (a number) is shortened by formatMoneyGlance (2,700,000 -> 2.70M), `glanceLabel` is a shorter name
  *   (default: the hero's label). The hero itself always keeps the exact figure.
+ *   `note` is an optional plain line under the figure (its own element). `secondary.inBar: false` keeps
+ *   the second figure in the hero only; the slim bar then does not carry it.
  * export: clearHeroHeadline() — empties and hides that slot.
  */
 
@@ -51,7 +53,7 @@ function heroSlot() {
   return document.querySelector('.app-hero__headline');
 }
 
-export function setHeroHeadline({ label, value, sub, secondary, glance, glanceLabel, amount, barExtra } = {}) {
+export function setHeroHeadline({ label, value, sub, note, secondary, glance, glanceLabel, amount, barExtra } = {}) {
   const slot = heroSlot();
   if (!slot) return;
   slot.textContent = '';
@@ -72,6 +74,13 @@ export function setHeroHeadline({ label, value, sub, secondary, glance, glanceLa
     s.className = 'app-hero__headline-sub';
     s.textContent = sub;
     main.appendChild(s);
+  }
+  // Optional note: one plain line under the headline figure, in its own element (never the sub-line).
+  if (typeof note === 'string' && note !== '') {
+    const n = document.createElement('div');
+    n.className = 'app-hero__note';
+    n.textContent = note;
+    main.appendChild(n);
   }
   slot.appendChild(main);
   // Optional second figure: shown in the expanded header only (the slim bar
@@ -99,7 +108,7 @@ export function setHeroHeadline({ label, value, sub, secondary, glance, glanceLa
     return val;
   };
   const blocks = [{ label: glanceLabel || label, value: glanceOf(glance, amount, value) }];
-  if (secondary && typeof secondary === 'object' && secondary.label) {
+  if (secondary && typeof secondary === 'object' && secondary.label && secondary.inBar !== false) {
     blocks.push({ label: secondary.glanceLabel || secondary.label, value: glanceOf(secondary.glance, secondary.amount, secondary.value) });
   }
   // barExtra: further { label, value } blocks for the slim bar only (the hero does not repeat them).

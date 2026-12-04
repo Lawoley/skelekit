@@ -1580,6 +1580,7 @@ p + p { margin-top: var(--space-3); }
 .app-hero__headline-value { font-size:2.05rem; font-weight:800; color:#fff;
   letter-spacing:-0.01em; line-height:1.15; font-variant-numeric:tabular-nums; }
 .app-hero__headline-sub { font-size:.88rem; color: var(--hero-muted); }
+.app-hero__note { font-size:.88rem; font-weight:600; color: var(--hero-muted); }
 /* Second unit (Stage I): white-family on the hero, a softer tint, never red or green.
    Stacked (phones): a hairline divider and 12px either side set it apart from the first unit. */
 .app-hero__second { margin-top:12px; padding-top:12px; border-top:1px solid rgba(255,255,255,.28); }
