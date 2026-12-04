@@ -120,6 +120,8 @@ async function gotoCustomers() {
 }
 await gotoCustomers();
 const strip = () => view.querySelector('.sk-list-summary')?.textContent.trim();
+// The strip element mounts before its totals are computed; wait for its text (same race as Part 8).
+await until(() => strip(), 'customers strip text').catch(() => {});
 report('customers strip: count, outstanding, advance from the book',
   strip() === '4 customers · ₦5,000 outstanding · ₦3,000 advance', strip());
 {

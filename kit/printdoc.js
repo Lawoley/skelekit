@@ -93,6 +93,56 @@ export function printTable(heads, rows, { footer = null, numeric = [], caption =
   return t;
 }
 
+/**
+ * A grid table: the one table shape for wide, figure-heavy documents (a class
+ * broadsheet, a student's subject table). The same element serves the screen and
+ * the page. On screen it scrolls sideways inside its own frame with the first
+ * column held in view; in print it spreads to the text width and its header row
+ * repeats. `heads` are column names; `rows` are arrays of cell strings (an
+ * absent figure arrives as a dash, never a zero); `numeric` lists the right-aligned
+ * columns; `footer` is a list of rows, each cell a string or { text, span }.
+ */
+export function gridTable(heads, rows, { footer = [], numeric = [], label = null } = {}) {
+  const wrap = node('div', 'sk-gt-scroll');
+  if (label) { wrap.setAttribute('role', 'region'); wrap.setAttribute('aria-label', label); wrap.tabIndex = 0; }
+  const t = node('table', 'sk-pd-table sk-gt');
+  const thead = node('thead');
+  const hr = node('tr');
+  heads.forEach((h, i) => {
+    const th = node('th', numeric.includes(i) ? 'sk-pd-num' : null, h);
+    th.scope = 'col';
+    hr.appendChild(th);
+  });
+  thead.appendChild(hr);
+  t.appendChild(thead);
+  const tb = node('tbody');
+  for (const r of rows) {
+    const tr = node('tr');
+    r.forEach((c, i) => tr.appendChild(node('td', numeric.includes(i) ? 'sk-pd-num' : null, c)));
+    tb.appendChild(tr);
+  }
+  t.appendChild(tb);
+  if (footer.length) {
+    const tf = node('tfoot');
+    for (const fr of footer) {
+      const tr = node('tr', 'sk-pd-total');
+      let col = 0;
+      for (const c of fr) {
+        const text = c && typeof c === 'object' ? c.text : c;
+        const span = c && typeof c === 'object' && c.span ? c.span : 1;
+        const td = node('td', span === 1 && numeric.includes(col) ? 'sk-pd-num' : null, text);
+        if (span > 1) td.colSpan = span;
+        tr.appendChild(td);
+        col += span;
+      }
+      tf.appendChild(tr);
+    }
+    t.appendChild(tf);
+  }
+  wrap.appendChild(t);
+  return wrap;
+}
+
 /** A totals block: a row of label/figure cells with a defined border. pairs: [label, value]. */
 export function printTotals(pairs) {
   const box = node('div', 'sk-pd-totals');

@@ -340,9 +340,16 @@ await openPupil(ada, 'Adaeze Obi');
   report('per-subject grades on the pupil page: Maths 80.0 A, English 71.8 A',
     t.includes('Maths: 68/85 · 80% · A — Excellent') || (t.includes('Maths') && t.includes('80') && t.includes('Excellent')), t.slice(0, 400));
   report('the overall line carries average, band, remark and position',
-    /Average: 75\.9% · A — Excellent · 1st in class/.test(t), t.slice(0, 500));
+    // Part 13: the loose lines became the grades table; the same facts sit in its footer row.
+    (() => {
+      const f = [...document.querySelectorAll('.sk-gt tfoot tr')].map(r => [...r.children].map(c => c.textContent.trim()));
+      const first = f[0] || [], last = first[first.length - 1];
+      return first[0] === 'Overall Percent' && first.includes('75.9%') && first.includes('A') && last === '1st'
+        && (f[1] || []).join('|') === 'Remark|Excellent';
+    })(), t.slice(0, 500));
   report('subject positions honour the tie (Ada shares 2nd in Maths)',
-    t.includes('2nd in subject'), t.slice(0, 500));
+    // Part 13: the Position column of the grades table carries the subject position.
+    [...document.querySelectorAll('.sk-gt tbody tr')].some(r => r.children[0].textContent === 'Maths' && r.lastElementChild.textContent === '2nd'), t.slice(0, 500));
 }
 
 // ---------------------------------------------------------------------------

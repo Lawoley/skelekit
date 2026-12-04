@@ -26,7 +26,7 @@ import { composePersonName, migratePersonNames } from '../../kit/person.js';
 import { createRecordPicture } from '../../kit/record-picture.js';
 import { completeActionRows } from '../../kit/actions.js';
 import { createPreparedPrint } from '../../kit/printnow.js';
-import { buildPrintDoc, printTable, printTotals, pdAdd } from '../../kit/printdoc.js';
+import { buildPrintDoc, printTable, printTotals, pdAdd, gridTable } from '../../kit/printdoc.js';
 
 
 // Ask the browser to keep this phone's data after the first successful save.
@@ -212,6 +212,12 @@ const SESSIONS_KEY = 'skelekit-classregister-sessions';
 const TERM_NAMES = ['First', 'Second', 'Third'];
 let viewCtx = null; // null = follow the profile
 function ctxNow() { return viewCtx || termStamp(); }
+// A report opens on the current term; the term control on the report can still look back.
+function resetToCurrentTerm() {
+  if (!viewCtx) return;
+  viewCtx = null;
+  applyAssessmentConfig();
+}
 function sameCtx(a, b) { return a.session === b.session && a.term === b.term; }
 function closedSessions() {
   try {
@@ -480,17 +486,20 @@ const nav = createNav({ render: (view, params) => renderView(view, params) });
 function navigate(viewName, params = {}) { nav.go(viewName, params); }
 
 // ---- Term banner + switcher ----
-function termBannerLabel(ctx) {
+function termBannerLabel(ctx, { plain = false } = {}) {
   const home = termStamp();
   let label = ctx.term + ' Term' + (ctx.session ? ' · ' + ctx.session : '');
+  // A report states the term and session it covers and nothing else; the view-only note
+  // belongs to the working screens where editing happens.
+  if (plain) return label;
   if (ctx.session !== home.session) label += ' — past session, viewing only';
   else if (ctx.term !== home.term) label += ' — past term';
   return label;
 }
-function renderTermBanner() {
+function renderTermBanner({ plain = false } = {}) {
   const box = el('div');
   box.style.marginBottom = '16px';
-  const btn = el('button', 'btn btn-block', termBannerLabel(ctxNow()));
+  const btn = el('button', 'btn btn-block', termBannerLabel(ctxNow(), { plain }));
   btn.setAttribute('aria-expanded', 'false');
   const panel = el('div', 'sk-list');
   panel.hidden = true;
@@ -664,41 +673,14 @@ function crDoc(title, details, opts = { letterheadOnScreen: true }) {
   return buildPrintDoc(profile, APP_NAME, title, details, [], opts);
 }
 
-async function buildSessionReport(session) {
-  const doc = crDoc('Whole Session Report — ' + session, crDetails({ session, term: '' }, null, 'All terms'));
-  const pupils = [...(await db.Pupil.list())].sort(byLastName);
-  const data = [];
-  const subjectCols = new Map();
-  const table = await computeAnnualTable(session);
-  for (const p of pupils) {
-    const grades = table.grades.get(p.id) || [];
-    for (const g of grades) subjectCols.set(g.subjectId, g.subjectName);
-    data.push({ p, byId: new Map(grades.map(g => [g.subjectId, g])), overall: table.overall.get(p.id) || null });
-  }
-  if (!subjectCols.size) {
+async function buildSessionReport(session, { subject = 'all', order = 'position' } = {}) {
+  const doc = crDoc('Whole Session Report \u2014 ' + session, crDetails({ session, term: '' }, null, 'All terms'));
+  const model = await sessionGradeModel(session);
+  if (!gradeSubjectNames(model).length) {
     pdAdd(doc, el('p', null, 'No scores recorded yet for this session.'));
     return doc;
   }
-  const cols = [...subjectCols.entries()].sort((a, b) => a[1].localeCompare(b[1], undefined, { sensitivity: 'base' }));
-  const positions = table.overallPositions;
-  const rows = data.map(d => [
-    personName(d.p),
-    ...cols.map(([id]) => {
-      const g = d.byId.get(id);
-      return g ? `${round1(g.annual)}% (${g.band ? g.band.grade : '—'})` : '—';
-    }),
-    d.overall ? round1(d.overall.average) + '%' : '—',
-    positions.get(d.p.id) ? ordinal(positions.get(d.p.id)) : '—',
-  ]);
-  const mean = (arr) => round1(arr.reduce((s, v) => s + v, 0) / arr.length);
-  const avgs = data.filter(d => d.overall).map(d => d.overall.average);
-  const footer = ['Class average',
-    ...cols.map(([id]) => {
-      const v = data.filter(d => d.byId.has(id)).map(d => d.byId.get(id).annual);
-      return v.length ? mean(v) + '%' : '—';
-    }),
-    avgs.length ? mean(avgs) + '%' : '—', ''];
-  pdAdd(doc, reportTable(['Student', ...cols.map(c => c[1]), 'Average', 'Position'], rows, footer));
+  pdAdd(doc, gradeTableFor(model, subject, order));
   return doc;
 }
 
@@ -761,7 +743,8 @@ async function buildAnnualPupilReport(pupil, session) {
 async function renderSessionReportView() {
   viewEl.appendChild(viewHeader('Whole Session Report', () => nav.backTo('home'), '← Home'));
   const sessions = (await knownSessions()).sort();
-  let shown = ctxNow().session;
+  let shown = termStamp().session;
+  const gstate = { subject: 'all', order: 'position' };
   const body = el('div');
   viewEl.appendChild(body);
   async function draw() {
@@ -772,7 +755,7 @@ async function renderSessionReportView() {
         options: sessions.map(x => ({ value: x, label: x })),
         current: shown,
         ariaLabel: 'Session',
-        onChoose: (x) => { shown = x; draw(); },
+        onChoose: (x) => { shown = x; gstate.subject = 'all'; draw(); },
       }));
     }
     const partial = shown === termStamp().session && (await termsWithGradedData(shown)) < 3;
@@ -780,13 +763,12 @@ async function renderSessionReportView() {
     const h = el('h2', null, title);
     h.style.margin = '8px 0 12px 0';
     body.appendChild(h);
-    const scroller = el('div');
-    scroller.style.overflowX = 'auto';
-    const report = await buildSessionReport(shown);
+    const model = await sessionGradeModel(shown);
+    if (gradeSubjectNames(model).length) body.appendChild(gradeControls(model, gstate, draw));
+    const report = await buildSessionReport(shown, gstate);
     const printed = report.querySelector('.sk-print-title');
     if (printed) printed.textContent = title;
-    scroller.appendChild(report);
-    body.appendChild(scroller);
+    body.appendChild(report);
 
     const pupils = [...(await db.Pupil.list())].sort(byLastName);
     body.appendChild(el('div', 'sk-picker-title', 'Individual annual reports'));
@@ -803,7 +785,7 @@ async function renderSessionReportView() {
     body.appendChild(printBtn);
     // The printed title matches the one on screen, "(so far)" included.
     wirePrint(printBtn, async () => {
-      const d = await buildSessionReport(sess);
+      const d = await buildSessionReport(sess, gstate);
       const t = d.querySelector('.sk-print-title');
       if (t) t.textContent = title;
       return d;
@@ -1588,6 +1570,145 @@ async function attendanceLine(pupilId, ctx) {
   return { present, days, pct: days ? Math.round(1000 * present / days) / 10 : null };
 }
 
+// --- The grades table: ONE component at every level -------------------------------------
+// Columns come from the assessment types configured in Marks Setup (counted types, in setup
+// order; the automatic attendance type is shown by the Attendance column instead). A score
+// not yet entered is a dash, never a zero. Student page, class view, Class Report, Whole
+// Session Report and both prints all render through gradeTable* below, so screen and paper match.
+const DASH = '\u2014';
+function gradeTypeColumns() {
+  return (crSettings.types || []).filter(t => t.counts !== false && t.auto !== 'attendance');
+}
+function pctText(v) { return v == null ? DASH : v + '%'; }
+function meanOf(list) { return list.length ? Math.round(10 * list.reduce((s, v) => s + v, 0) / list.length) / 10 : null; }
+// Model of one term: the same committed rows the grading engine reads.
+async function termGradeModel(ctx) {
+  const [table, scoreRows, attRows, pupils] = await Promise.all([computeClassTable(ctx), db.Score.list(), db.Attendance.list(), db.Pupil.list()]);
+  const scores = new Map();
+  for (const r of scoreRows) {
+    if (!inCtx(r, ctx)) continue;
+    const t = typeForScore(r);
+    const v = Number(r.score);
+    if (!t || r.score === '' || r.score == null || !Number.isFinite(v)) continue;
+    scores.set(r.pupil + '|' + r.subject + '|' + t.id, v);
+  }
+  const att = new Map();
+  for (const r of attRows) {
+    if (!inCtx(r, ctx)) continue;
+    const c = att.get(r.pupil) || { present: 0, days: 0 };
+    if (r.status === 'present') { c.present++; c.days++; } else if (r.status === 'absent') c.days++;
+    att.set(r.pupil, c);
+  }
+  return {
+    table, pupils: [...pupils].sort(byLastName),
+    pct: (g) => g.percentage, avg: (o) => o.average,
+    score: (p, s, typeId) => scores.has(p + '|' + s + '|' + typeId) ? scores.get(p + '|' + s + '|' + typeId) : null,
+    attendance: (p) => { const c = att.get(p); return c && c.days ? Math.round(1000 * c.present / c.days) / 10 : null; },
+  };
+}
+// Model of a whole session: percentages are the equal mean of the term percentages; a score
+// column is the mean of that type's scores over the terms it was entered in.
+async function sessionGradeModel(session) {
+  const [table, scoreRows, attRows, pupils] = await Promise.all([computeAnnualTable(session), db.Score.list(), db.Attendance.list(), db.Pupil.list()]);
+  const home = termStamp();
+  const acc = new Map();
+  for (const r of scoreRows) {
+    if ((r.session || home.session) !== session) continue;
+    const t = typeForScore(r);
+    const v = Number(r.score);
+    if (!t || r.score === '' || r.score == null || !Number.isFinite(v)) continue;
+    const k = r.pupil + '|' + r.subject + '|' + t.id;
+    const a = acc.get(k) || { sum: 0, n: 0 };
+    a.sum += v; a.n++;
+    acc.set(k, a);
+  }
+  const att = new Map();
+  for (const r of attRows) {
+    if ((r.session || home.session) !== session) continue;
+    const c = att.get(r.pupil) || { present: 0, days: 0 };
+    if (r.status === 'present') { c.present++; c.days++; } else if (r.status === 'absent') c.days++;
+    att.set(r.pupil, c);
+  }
+  return {
+    table, pupils: [...pupils].sort(byLastName),
+    pct: (g) => round1(g.annual), avg: (o) => round1(o.average),
+    score: (p, s, typeId) => { const a = acc.get(p + '|' + s + '|' + typeId); return a ? round1(a.sum / a.n) : null; },
+    attendance: (p) => { const c = att.get(p); return c && c.days ? Math.round(1000 * c.present / c.days) / 10 : null; },
+  };
+}
+function gradeHeads(first, types, tail) { return [first, ...types.map(t => t.name), 'Attendance', ...tail]; }
+// numeric columns: every figure column; Grade stays left-aligned text.
+function gradeNumeric(count, gradeIdx) { return Array.from({ length: count }, (_, i) => i).filter(i => i > 0 && i !== gradeIdx); }
+function gradeSubjectNames(model) {
+  const names = new Map();
+  for (const gs of model.table.grades.values()) for (const g of gs) names.set(g.subjectId, g.subjectName);
+  return [...names.entries()].sort((a, b) => a[1].localeCompare(b[1], undefined, { sensitivity: 'base' }));
+}
+// A student's subjects: rows are subjects. Footer: overall percent, grade, remark, position in class.
+function gradeTableStudent(model, pupil) {
+  const types = gradeTypeColumns();
+  const heads = gradeHeads('Subject', types, ['Overall Score', 'Grade', 'Position']);
+  const grades = model.table.grades.get(pupil.id) || [];
+  const att = pctText(model.attendance(pupil.id));
+  const rows = grades.map(g => {
+    const pos = (model.table.subjectPositions.get(g.subjectId) || new Map()).get(pupil.id);
+    return [g.subjectName,
+      ...types.map(t => { const v = model.score(pupil.id, g.subjectId, t.id); return v == null ? DASH : String(v); }),
+      att, pctText(model.pct(g)), g.band ? g.band.grade : DASH, pos ? ordinal(pos) : DASH];
+  });
+  const ov = model.table.overall.get(pupil.id) || null;
+  const blanks = types.length + 1;
+  const footer = [];
+  if (ov) {
+    const opos = model.table.overallPositions.get(pupil.id);
+    footer.push(['Overall Percent', ...Array(blanks).fill(''), pctText(model.avg(ov)), ov.band ? ov.band.grade : DASH, opos ? ordinal(opos) : DASH]);
+    if (ov.band && ov.remark) footer.push(['Remark', { text: ov.remark, span: heads.length - 1 }]);
+  }
+  return gridTable(heads, rows, { footer, numeric: gradeNumeric(heads.length, heads.length - 2), label: 'Grades for ' + personName(pupil) });
+}
+// One subject, the whole class: rows are students, in position order (or by name).
+function gradeTableSubject(model, subjectId, order = 'position') {
+  const types = gradeTypeColumns();
+  const heads = gradeHeads('Name', types, ['Overall Score', 'Grade', 'Position']);
+  const posMap = model.table.subjectPositions.get(subjectId) || new Map();
+  const list = model.pupils.map(p => ({ p, g: (model.table.grades.get(p.id) || []).find(x => x.subjectId === subjectId) || null, pos: posMap.get(p.id) || null }));
+  if (order === 'position') {
+    list.sort((a, b) => (a.pos == null) - (b.pos == null) || (a.pos || 0) - (b.pos || 0) || byLastName(a.p, b.p));
+  }
+  const rows = list.map(({ p, g, pos }) => [personName(p),
+    ...types.map(t => { const v = model.score(p.id, subjectId, t.id); return v == null ? DASH : String(v); }),
+    pctText(model.attendance(p.id)), g ? pctText(model.pct(g)) : DASH, g && g.band ? g.band.grade : DASH, pos ? ordinal(pos) : DASH]);
+  const avg = meanOf(list.filter(x => x.g).map(x => model.pct(x.g)));
+  const footer = [['Class average', ...Array(types.length + 1).fill(''), pctText(avg), '', '']];
+  return gridTable(heads, rows, { footer, numeric: gradeNumeric(heads.length, heads.length - 2), label: 'Class grades' });
+}
+// Every subject: one column per subject carrying its overall percentage, then Average and Position.
+function gradeTableAll(model, order = 'position') {
+  const subjects = gradeSubjectNames(model);
+  const heads = ['Name', ...subjects.map(s => s[1]), 'Average', 'Position'];
+  const list = model.pupils.map(p => ({
+    p, byId: new Map((model.table.grades.get(p.id) || []).map(g => [g.subjectId, g])),
+    ov: model.table.overall.get(p.id) || null, pos: model.table.overallPositions.get(p.id) || null,
+  }));
+  if (order === 'position') {
+    list.sort((a, b) => (a.pos == null) - (b.pos == null) || (a.pos || 0) - (b.pos || 0) || byLastName(a.p, b.p));
+  }
+  const rows = list.map(d => [personName(d.p),
+    ...subjects.map(([id]) => { const g = d.byId.get(id); return g ? pctText(model.pct(g)) : DASH; }),
+    d.ov ? pctText(model.avg(d.ov)) : DASH, d.pos ? ordinal(d.pos) : DASH]);
+  const footer = [['Class average',
+    ...subjects.map(([id]) => pctText(meanOf(list.filter(d => d.byId.has(id)).map(d => model.pct(d.byId.get(id)))))),
+    pctText(meanOf(list.filter(d => d.ov).map(d => model.avg(d.ov)))), '']];
+  return gridTable(heads, rows, { footer, numeric: heads.map((_, i) => i).filter(i => i > 0), label: 'Class grades, all subjects' });
+}
+// The subject control's options: All subjects first, then the subjects that carry grades.
+function gradeSubjectOptions(model) {
+  return [{ value: 'all', label: 'All subjects' }, ...gradeSubjectNames(model).map(([id, name]) => ({ value: String(id), label: name }))];
+}
+function gradeTableFor(model, subject, order) {
+  return subject === 'all' ? gradeTableAll(model, order) : gradeTableSubject(model, Number(subject), order);
+}
+
 // --- Term reports: built from committed data for a context, shown on screen and printed from the same builder ---
 function reportTable(heads, rows, footer = null) {
   return printTable(heads, rows, { footer });
@@ -1627,28 +1748,13 @@ async function buildPupilReport(pupil, ctx) {
   idRow.appendChild(block);
   pdAdd(doc, idRow);
 
-  const table = await computeClassTable(ctx);
-  const grades = table.grades.get(pupil.id) || [];
-  if (grades.length) {
-    const rows = [];
-    for (const g of grades) {
-      const pos = (table.subjectPositions.get(g.subjectId) || new Map()).get(pupil.id);
-      rows.push([g.subjectName, `${g.total}/${g.maxTotal}`, g.percentage + '%',
-        g.band ? g.band.grade : '', g.remark || '', pos ? ordinal(pos) : '']);
-    }
-    pdAdd(doc, reportTable(['Subject', 'Total', '%', 'Grade', 'Remark', 'Position'], rows));
+  const model = await termGradeModel(ctx);
+  if ((model.table.grades.get(pupil.id) || []).length) {
+    pdAdd(doc, gradeTableStudent(model, pupil));
   } else {
     pdAdd(doc, el('p', null, 'No scores recorded yet for this term.'));
   }
   const totalsCells = [];
-  const ov = table.overall.get(pupil.id) || null;
-  if (ov) {
-    const opos = table.overallPositions.get(pupil.id);
-    let line = `Average: ${ov.average}%`;
-    if (ov.band) line += ` · ${ov.band.grade} — ${ov.remark}`;
-    if (opos) line += ` · ${ordinal(opos)} in class`;
-    totalsCells.push(['', line]);
-  }
   const att = await attendanceLine(pupil.id, ctx);
   totalsCells.push(['', att.days === 0
     ? 'Attendance: no register days yet'
@@ -1656,41 +1762,14 @@ async function buildPupilReport(pupil, ctx) {
   pdAdd(doc, printTotals(totalsCells));
   return doc;
 }
-async function buildClassReport(ctx) {
+async function buildClassReport(ctx, { subject = 'all', order = 'position' } = {}) {
   const doc = crDoc(reportTitle('Class Report', ctx), crDetails(ctx));
-  const pupils = [...(await db.Pupil.list())].sort(byLastName);
-  const data = [];
-  const subjectCols = new Map();
-  const table = await computeClassTable(ctx);
-  for (const p of pupils) {
-    const grades = table.grades.get(p.id) || [];
-    for (const g of grades) subjectCols.set(g.subjectId, g.subjectName);
-    data.push({ p, byId: new Map(grades.map(g => [g.subjectId, g])), overall: table.overall.get(p.id) || null });
-  }
-  if (!subjectCols.size) {
+  const model = await termGradeModel(ctx);
+  if (!gradeSubjectNames(model).length) {
     pdAdd(doc, el('p', null, 'No scores recorded yet for this term.'));
     return doc;
   }
-  const cols = [...subjectCols.entries()].sort((a, b) => a[1].localeCompare(b[1], undefined, { sensitivity: 'base' }));
-  const positions = table.overallPositions;
-  const rows = data.map(d => [
-    personName(d.p),
-    ...cols.map(([id]) => {
-      const g = d.byId.get(id);
-      return g ? `${g.percentage}% (${g.band ? g.band.grade : '—'})` : '—';
-    }),
-    d.overall ? d.overall.average + '%' : '—',
-    positions.get(d.p.id) ? ordinal(positions.get(d.p.id)) : '—',
-  ]);
-  const mean = (arr) => Math.round(10 * arr.reduce((s, v) => s + v, 0) / arr.length) / 10;
-  const avgs = data.filter(d => d.overall).map(d => d.overall.average);
-  const footer = ['Class average',
-    ...cols.map(([id]) => {
-      const v = data.filter(d => d.byId.has(id)).map(d => d.byId.get(id).percentage);
-      return v.length ? mean(v) + '%' : '—';
-    }),
-    avgs.length ? mean(avgs) + '%' : '—', ''];
-  pdAdd(doc, reportTable(['Student', ...cols.map(c => c[1]), 'Average', 'Position'], rows, footer));
+  pdAdd(doc, gradeTableFor(model, subject, order));
   return doc;
 }
 // Print buttons: the document is prepared in the page while the view is built
@@ -1710,7 +1789,7 @@ async function renderPupilReportView(pupilId) {
     return;
   }
   viewEl.appendChild(viewHeader('Student Report', () => nav.backTo('pupil', { pupilId }), '← Back'));
-  viewEl.appendChild(renderTermBanner());
+  viewEl.appendChild(renderTermBanner({ plain: true }));
   const ctx = ctxNow();
   viewEl.appendChild(await buildPupilReport(pupil, ctx));
   const printBtn = el('button', 'btn btn-primary', 'Print Report');
@@ -1718,17 +1797,45 @@ async function renderPupilReportView(pupilId) {
   wirePrint(printBtn, () => buildPupilReport(pupil, ctx));
   viewEl.appendChild(printBtn);
 }
+// Subject and order controls shared by the class and session report screens.
+function gradeControls(model, state, onChange) {
+  const box = el('div');
+  box.appendChild(el('div', 'sk-picker-title', 'Subject'));
+  const subjectList = forms.createOptionList({
+    options: gradeSubjectOptions(model),
+    current: state.subject,
+    ariaLabel: 'Subject',
+    onChoose: (v) => { state.subject = String(v); onChange(); },
+  });
+  subjectList.classList.add('sk-option-list--scroll');
+  box.appendChild(subjectList);
+  box.appendChild(el('div', 'sk-picker-title', 'Order'));
+  box.appendChild(forms.createOptionList({
+    options: [{ value: 'position', label: 'By Position' }, { value: 'name', label: 'By Name' }],
+    current: state.order,
+    ariaLabel: 'Order',
+    onChoose: (v) => { state.order = String(v); onChange(); },
+  }));
+  return box;
+}
 async function renderClassReportView() {
   viewEl.appendChild(viewHeader('Class Report', () => nav.backTo('scores'), '← Back'));
-  viewEl.appendChild(renderTermBanner());
+  viewEl.appendChild(renderTermBanner({ plain: true }));
   const ctx = ctxNow();
-  const scroller = el('div');
-  scroller.style.overflowX = 'auto';
-  scroller.appendChild(await buildClassReport(ctx));
-  viewEl.appendChild(scroller);
+  const state = { subject: 'all', order: 'position' };
+  const model = await termGradeModel(ctx);
+  const holder = el('div');
   const printBtn = el('button', 'btn btn-primary', 'Print Class Report');
   printBtn.style.marginTop = '16px';
-  wirePrint(printBtn, () => buildClassReport(ctx), '@page { size: landscape; margin: 15mm; }');
+  const printer = wirePrint(printBtn, () => buildClassReport(ctx, state), '@page { size: landscape; margin: 15mm; }');
+  async function draw() {
+    holder.innerHTML = '';
+    holder.appendChild(await buildClassReport(ctx, state));
+    printer.prepare();
+  }
+  if (gradeSubjectNames(model).length) viewEl.appendChild(gradeControls(model, state, draw));
+  viewEl.appendChild(holder);
+  await draw();
   viewEl.appendChild(printBtn);
 }
 
@@ -1862,7 +1969,7 @@ async function renderPupilDetailView(pupilId, params = {}) {
   }
   const viewReportBtn = el('button', 'btn', 'View Report');
   viewReportBtn.type = 'button';
-  viewReportBtn.addEventListener('click', () => navigate('pupil-report', { pupilId }));
+  viewReportBtn.addEventListener('click', () => { resetToCurrentTerm(); navigate('pupil-report', { pupilId }); });
   scoreActions.appendChild(viewReportBtn);
   completeActionRows(scoreActions);
   scoreAnchor.appendChild(scoreActions);
@@ -1892,31 +1999,12 @@ async function renderPupilDetailView(pupilId, params = {}) {
 
   // --- Grades (computed from saved rows in the viewed term) ---
   const gradeCtx = ctxNow();
-  const gradeTable = await computeClassTable(gradeCtx);
-  const gradeRows = gradeTable.grades.get(pupilId) || [];
-  if (gradeRows.length) {
+  const gradeModel = await termGradeModel(gradeCtx);
+  if ((gradeModel.table.grades.get(pupilId) || []).length) {
     const gh = el('h2', null, 'Grades');
     gh.style.margin = '8px 0 12px 0';
     viewEl.appendChild(gh);
-    const gBlock = el('div');
-    for (const g of gradeRows) {
-      const pos = (gradeTable.subjectPositions.get(g.subjectId) || new Map()).get(pupilId);
-      let line = `${g.subjectName}: ${g.total}/${g.maxTotal} · ${g.percentage}%`;
-      if (g.band) line += ` · ${g.band.grade} — ${g.remark}`;
-      if (pos) line += ` · ${ordinal(pos)} in subject`;
-      gBlock.appendChild(el('p', null, line));
-    }
-    const ov = gradeTable.overall.get(pupilId) || null;
-    if (ov) {
-      const opos = gradeTable.overallPositions.get(pupilId);
-      let line = `Average: ${ov.average}%`;
-      if (ov.band) line += ` · ${ov.band.grade} — ${ov.remark}`;
-      if (opos) line += ` · ${ordinal(opos)} in class`;
-      const p = el('p', null, line);
-      p.style.fontWeight = '700';
-      gBlock.appendChild(p);
-    }
-    viewEl.appendChild(gBlock);
+    viewEl.appendChild(gradeTableStudent(gradeModel, pupil));
   }
 
   // --- Their attendance marks ---
@@ -2591,7 +2679,7 @@ async function renderScoresView(params = {}) {
   addBtn.addEventListener('click', () => togglePanel());
   const classReportBtn = el('button', 'btn', 'Class Report');
   classReportBtn.type = 'button';
-  classReportBtn.addEventListener('click', () => navigate('class-report'));
+  classReportBtn.addEventListener('click', () => { resetToCurrentTerm(); navigate('class-report'); });
   if (ctxEditable()) addStack.appendChild(addBtn);
   addStack.appendChild(classReportBtn);
   viewEl.appendChild(addStack);

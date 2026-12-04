@@ -105,6 +105,8 @@ function buttonWith(text) {
   return [...view.querySelectorAll('button')].find(b => b.textContent.trim() === text);
 }
 async function openDetail(name) {
+  // The list heading can render before its rows; wait for the row itself.
+  await until(() => rowFor(name), `list row for ${name}`);
   const row = rowFor(name);
   row.querySelector('div').click();
   await until(() => row.querySelector('.sk-row-open'), 'row expansion');
