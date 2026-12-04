@@ -1069,7 +1069,7 @@ p + p { margin-top: var(--space-3); }
 .doc-head__title {
   font-size: 1.0rem;
   font-weight: 600;
-  color: var(--color-accent);
+  color: var(--color-accent-dark);   /* AA as small text: #007A3D light, #35C26E dark */
   margin-top: var(--space-1);
   text-transform: uppercase;
   letter-spacing: 0.08em;
