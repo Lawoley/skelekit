@@ -243,6 +243,7 @@ export function createProfile(schema) {
     const intro = el('p', null,
       `Put your name on this copy of ${(schema && schema.title) || 'the app'}. You can change it any time in Profile.`);
     wrap.appendChild(intro);
+    wrap.appendChild(renderProfileHeader());
     wrap.appendChild(renderProfileForm({ onSaved: onDone, onSkip: onDone }));
     if (restore) {
       const entry = renderRestoreEntry({
@@ -450,12 +451,12 @@ export function createProfile(schema) {
     }
   }
 
-  // The designed header unit for the Profile view; null when nothing is set.
+  // The designed header unit for the Profile view and the first-run setup:
+  // always present, so the picture control is there even before a name is set.
   function renderProfileHeader() {
     const person = personName();
     const disp = displayName();
     const second = secondLine();
-    if (!person && !disp && !second && !getLogo()) return null;
     const head = el('div', 'sk-profile-head');
     const box = el('div', 'sk-profile-picture');
     const initials = initialsOf(person || disp);

@@ -195,8 +195,9 @@ await until(() => { const m = document.querySelector('.sk-disc-menu'); return m 
 [...document.querySelectorAll('.sk-disc-menu__row')].find(b => b.textContent.trim() === 'Profile').click();
 await until(() => view.querySelector('.sk-profile-form'), 'profile view from deep view');
 report('the header disc’s menu on a customer page opens the Profile view', true);
-report('with nothing set, the Profile view is the setup form — no profile header',
-  !view.querySelector('.sk-profile-head'));
+report('with nothing set, the Profile view opens on the form with an empty picture control and no name lines',
+  !!view.querySelector('.sk-profile-head .sk-picture-edit') && !view.querySelector('.sk-profile-head img')
+  && !view.querySelector('.sk-profile-person, .sk-profile-display, .sk-profile-subline'));
 
 // --- Set the profile: disc, heading, profile header ----------------------------------
 const form = view.querySelector('.sk-profile-form');
