@@ -25,6 +25,7 @@ import { createNav, registerDirtyCheck } from '../../kit/nav.js';
 import { composePersonName, migratePersonNames } from '../../kit/person.js';
 import { createRecordPicture } from '../../kit/record-picture.js';
 import { completeActionRows } from '../../kit/actions.js';
+import { createPreparedPrint } from '../../kit/printnow.js';
 import { buildPrintDoc, printTable, printTotals, pdAdd } from '../../kit/printdoc.js';
 
 
@@ -775,8 +776,14 @@ async function renderSessionReportView() {
     printBtn.type = 'button';
     printBtn.style.marginTop = '16px';
     const sess = shown;
-    printBtn.addEventListener('click', printReportDoc(() => buildSessionReport(sess), '@page { size: landscape; margin: 15mm; }'));
     body.appendChild(printBtn);
+    // The printed title matches the one on screen, "(so far)" included.
+    wirePrint(printBtn, async () => {
+      const d = await buildSessionReport(sess);
+      const t = d.querySelector('.sk-print-title');
+      if (t) t.textContent = title;
+      return d;
+    }, '@page { size: landscape; margin: 15mm; }');
   }
   await draw();
 }
@@ -792,6 +799,7 @@ async function renderPupilAnnualReportView(pupilId, session) {
   const holder = el('div');
   viewEl.appendChild(holder);
   holder.appendChild(await buildAnnualPupilReport(pupil, session));
+  let annualPrint = null;
 
   if (session === termStamp().session) {
     const ov = await annualOverall(pupil.id, session);
@@ -811,6 +819,8 @@ async function renderPupilAnnualReportView(pupilId, session) {
       savePromotion(session, pupil.id, sel.value);
       holder.innerHTML = '';
       holder.appendChild(await buildAnnualPupilReport(pupil, session));
+      // The verdict is part of the printed report: prepare the document again.
+      if (annualPrint) await annualPrint.prepare();
     });
     row.appendChild(sel);
     viewEl.appendChild(row);
@@ -818,8 +828,8 @@ async function renderPupilAnnualReportView(pupilId, session) {
   const printBtn = el('button', 'btn btn-primary', 'Print Annual Report');
   printBtn.type = 'button';
   printBtn.style.marginTop = '16px';
-  printBtn.addEventListener('click', printReportDoc(() => buildAnnualPupilReport(pupil, session)));
   viewEl.appendChild(printBtn);
+  annualPrint = wirePrint(printBtn, () => buildAnnualPupilReport(pupil, session));
 }
 
 function renderSessionSettingsSection() {
@@ -1199,32 +1209,22 @@ async function renderPupilsView() {
   const pupilActions = el('div', 'sk-btn-stack');
   pupilActions.style.marginBottom = '20px';
   const printBtn = el('button', 'btn', 'Print Class Summary');
-  printBtn.addEventListener('click', async () => {
-    try {
-      const old = viewEl.querySelector('.sk-print-doc');
-      if (old) old.remove();
-      const doc = el('div', 'sk-print-doc');
-      const all = [...(await db.Pupil.list())].sort(byLastName);
-      const rows = [];
-      const atts = [], avgs = [];
-      for (const p of all) {
-        const e = await db.Pupil.withComputed(p);
-        if (e.attendancePercent != null) atts.push(e.attendancePercent);
-        if (e.averageScore != null) avgs.push(e.averageScore);
-        rows.push([personName(p), e.attendancePercent != null ? e.attendancePercent + '%' : '—',
-          e.averageScore != null ? e.averageScore + '%' : '—', e.gradeBand || '—']);
-      }
-      const mean1 = (a) => a.length ? Math.round(10 * a.reduce((x, y) => x + y, 0) / a.length) / 10 + '%' : '—';
-      const inner = buildPrintDoc(profile, APP_NAME, 'Class Summary', crDetails(ctxNow()), [
-        printTable(['Student', 'Attendance', 'Average', 'Grade'], rows,
-          { footer: [`Class total: ${all.length} student${all.length === 1 ? '' : 's'}`, mean1(atts), mean1(avgs), ''], numeric: [1, 2] }),
-      ]);
-      doc.appendChild(inner);
-      viewEl.appendChild(doc);
-      window.print();
-    } catch (err) {
-      alert('Could not print: ' + ((err && err.message) || err));
+  const classSummary = wirePrint(printBtn, async () => {
+    const all = [...(await db.Pupil.list())].sort(byLastName);
+    const rows = [];
+    const atts = [], avgs = [];
+    for (const p of all) {
+      const e = await db.Pupil.withComputed(p);
+      if (e.attendancePercent != null) atts.push(e.attendancePercent);
+      if (e.averageScore != null) avgs.push(e.averageScore);
+      rows.push([personName(p), e.attendancePercent != null ? e.attendancePercent + '%' : '—',
+        e.averageScore != null ? e.averageScore + '%' : '—', e.gradeBand || '—']);
     }
+    const mean1 = (a) => a.length ? Math.round(10 * a.reduce((x, y) => x + y, 0) / a.length) / 10 + '%' : '—';
+    return buildPrintDoc(profile, APP_NAME, 'Class Summary', crDetails(ctxNow()), [
+      printTable(['Student', 'Attendance', 'Average', 'Grade'], rows,
+        { footer: [`Class total: ${all.length} student${all.length === 1 ? '' : 's'}`, mean1(atts), mean1(avgs), ''], numeric: [1, 2] }),
+    ]);
   });
 
   let formEl = null;
@@ -1277,12 +1277,12 @@ async function renderPupilsView() {
     rowActions: (record, helpers) => [
       { label: 'Open', handler: () => navigate('pupil', { pupilId: record.id }) },
       { label: 'Edit Student', handler: () => navigate('pupil', { pupilId: record.id, openEdit: true }) },
-      { label: 'Delete Student', danger: true, handler: async () => { if (await deletePupilWithRecords(record)) await helpers.refresh(); } },
+      { label: 'Delete Student', danger: true, handler: async () => { if (await deletePupilWithRecords(record)) { await helpers.refresh(); classSummary.prepare(); } } },
     ],
     onEdit: (record) => navigate('pupil', { pupilId: record.id }),
     onRemove: async (record, refresh) => {
       const ok = await deletePupilWithRecords(record);
-      if (ok) await refresh();
+      if (ok) { await refresh(); classSummary.prepare(); }
       return ok;
     },
     renderItem: (record) => {
@@ -1605,20 +1605,15 @@ async function buildClassReport(ctx) {
   pdAdd(doc, reportTable(['Student', ...cols.map(c => c[1]), 'Average', 'Position'], rows, footer));
   return doc;
 }
-function printReportDoc(build, extraStyle = null) {
-  return async () => {
-    try {
-      const old = viewEl.querySelector('.sk-print-doc');
-      if (old) old.remove();
-      const doc = el('div', 'sk-print-doc');
-      doc.appendChild(await build());
-      if (extraStyle) { const st = el('style'); st.textContent = extraStyle; doc.appendChild(st); }
-      viewEl.appendChild(doc);
-      window.print();
-    } catch (err) {
-      alert(`Print failed: ${(err && err.message) || err}`);
-    }
-  };
+// Print buttons: the document is prepared in the page while the view is built
+// (and again after the data changes); the tap itself only calls window.print(),
+// synchronously, because Safari on iPhone drops a print call that follows an await.
+function wirePrint(btn, build, extraStyle = null) {
+  const pp = createPreparedPrint({ host: viewEl, build, extraStyle, anchor: btn });
+  const prepare = () => pp.prepare().catch((err) => { console.error('Print preparation failed', err); });
+  btn.addEventListener('click', () => { pp.print(); });
+  prepare();
+  return { prepare, pp };
 }
 async function renderPupilReportView(pupilId) {
   const pupil = await db.Pupil.get(pupilId);
@@ -1632,7 +1627,7 @@ async function renderPupilReportView(pupilId) {
   viewEl.appendChild(await buildPupilReport(pupil, ctx));
   const printBtn = el('button', 'btn btn-primary', 'Print Report');
   printBtn.style.marginTop = '16px';
-  printBtn.addEventListener('click', printReportDoc(() => buildPupilReport(pupil, ctx)));
+  wirePrint(printBtn, () => buildPupilReport(pupil, ctx));
   viewEl.appendChild(printBtn);
 }
 async function renderClassReportView() {
@@ -1645,7 +1640,7 @@ async function renderClassReportView() {
   viewEl.appendChild(scroller);
   const printBtn = el('button', 'btn btn-primary', 'Print Class Report');
   printBtn.style.marginTop = '16px';
-  printBtn.addEventListener('click', printReportDoc(() => buildClassReport(ctx), '@page { size: landscape; margin: 15mm; }'));
+  wirePrint(printBtn, () => buildClassReport(ctx), '@page { size: landscape; margin: 15mm; }');
   viewEl.appendChild(printBtn);
 }
 
@@ -1974,53 +1969,44 @@ async function renderAttendanceView() {
   const printAttRow = el('div');
   printAttRow.style.cssText = 'margin-bottom:16px;';
   const printAttBtn = el('button', 'btn', 'Print Attendance Summary');
-  printAttBtn.addEventListener('click', async () => {
-    try {
-      const chosen = dateInput.value;
-      const old = viewEl.querySelector('.sk-print-doc');
-      if (old) old.remove();
-      const pupilsAll = [...(await db.Pupil.list())].sort(byLastName);
-      const dayMarks = (await db.Attendance.list({ date: chosen })).filter(r => inCtx(r, ctxNow()));
-      const statusBy = new Map();
-      for (const m of dayMarks) statusBy.set(m.pupil, m.status);
-      let P = 0, A = 0, U = 0;
-      for (const p of pupilsAll) {
-        const st = statusBy.get(p.id);
-        if (st === 'present') P++; else if (st === 'absent') A++; else U++;
-      }
-      const doc = el('div', 'sk-print-doc');
-      const regRows = pupilsAll.map(p => {
-        const st = statusBy.get(p.id);
-        return [personName(p), st === 'present' ? 'Present' : st === 'absent' ? 'Absent' : 'Unmarked'];
-      });
-      const tot = new Map();
-      for (const m of (await db.Attendance.list()).filter(r => inCtx(r, ctxNow()))) {
-        const t = tot.get(m.pupil) || { present: 0, recorded: 0 };
-        t.recorded++;
-        if (m.status === 'present') t.present++;
-        tot.set(m.pupil, t);
-      }
-      let sumP = 0, sumR = 0;
-      const totRows = pupilsAll.map(p => {
-        const t = tot.get(p.id) || { present: 0, recorded: 0 };
-        sumP += t.present; sumR += t.recorded;
-        return [personName(p), String(t.present), String(t.recorded), t.recorded ? Math.round(100 * t.present / t.recorded) + '%' : '—'];
-      });
-      const h3 = (t) => el('h3', null, t);
-      const inner = buildPrintDoc(profile, APP_NAME, 'Attendance Summary', crDetails(ctxNow(), chosen), [
-        h3('Register'),
-        printTable(['Student', 'Status'], regRows,
-          { footer: [`Present: ${P} · Absent: ${A} · Unmarked: ${U}`, `${pupilsAll.length} students`] }),
-        h3('Totals so far'),
-        printTable(['Student', 'Days Present', 'Days Recorded', 'Rate'], totRows,
-          { footer: ['Class total', String(sumP), String(sumR), sumR ? Math.round(100 * sumP / sumR) + '%' : '—'], numeric: [1, 2, 3] }),
-      ]);
-      doc.appendChild(inner);
-      viewEl.appendChild(doc);
-      window.print();
-    } catch (err) {
-      alert('Could not print: ' + ((err && err.message) || err));
+  const attPrint = wirePrint(printAttBtn, async () => {
+    const chosen = dateInput.value;
+    const pupilsAll = [...(await db.Pupil.list())].sort(byLastName);
+    const dayMarks = (await db.Attendance.list({ date: chosen })).filter(r => inCtx(r, ctxNow()));
+    const statusBy = new Map();
+    for (const m of dayMarks) statusBy.set(m.pupil, m.status);
+    let P = 0, A = 0, U = 0;
+    for (const p of pupilsAll) {
+      const st = statusBy.get(p.id);
+      if (st === 'present') P++; else if (st === 'absent') A++; else U++;
     }
+    const regRows = pupilsAll.map(p => {
+      const st = statusBy.get(p.id);
+      return [personName(p), st === 'present' ? 'Present' : st === 'absent' ? 'Absent' : 'Unmarked'];
+    });
+    const tot = new Map();
+    for (const m of (await db.Attendance.list()).filter(r => inCtx(r, ctxNow()))) {
+      const t = tot.get(m.pupil) || { present: 0, recorded: 0 };
+      t.recorded++;
+      if (m.status === 'present') t.present++;
+      tot.set(m.pupil, t);
+    }
+    let sumP = 0, sumR = 0;
+    const totRows = pupilsAll.map(p => {
+      const t = tot.get(p.id) || { present: 0, recorded: 0 };
+      sumP += t.present; sumR += t.recorded;
+      return [personName(p), String(t.present), String(t.recorded), t.recorded ? Math.round(100 * t.present / t.recorded) + '%' : '—'];
+    });
+    const h3 = (t) => el('h3', null, t);
+    const inner = buildPrintDoc(profile, APP_NAME, 'Attendance Summary', crDetails(ctxNow(), chosen), [
+      h3('Register'),
+      printTable(['Student', 'Status'], regRows,
+        { footer: [`Present: ${P} · Absent: ${A} · Unmarked: ${U}`, `${pupilsAll.length} students`] }),
+      h3('Totals so far'),
+      printTable(['Student', 'Days Present', 'Days Recorded', 'Rate'], totRows,
+        { footer: ['Class total', String(sumP), String(sumR), sumR ? Math.round(100 * sumP / sumR) + '%' : '—'], numeric: [1, 2, 3] }),
+    ]);
+    return inner;
   });
   printAttRow.appendChild(printAttBtn);
   viewEl.appendChild(printAttRow);
@@ -2168,6 +2154,7 @@ async function renderAttendanceView() {
 
     state = { date: chosenDate, pupils, markByPupil, drafts: editable ? readDrafts(chosenDate) : {} };
     paintRoster();
+    attPrint.prepare();
   }
 
   saveBtn.addEventListener('click', async () => {

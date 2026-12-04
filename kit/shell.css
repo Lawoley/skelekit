@@ -1293,6 +1293,8 @@ p + p { margin-top: var(--space-3); }
 
   body {
     padding-bottom: 0;
+    /* The screen's full-viewport minimum height made a short document spill a blank second page. */
+    min-height: 0;
     background: #fff;
     color: #000;
     font-size: 11pt;

@@ -24,6 +24,7 @@ import { composePersonName, migratePersonNames } from '../../kit/person.js';
 import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.js';
 import { createRecordPicture } from '../../kit/record-picture.js';
 import { completeActionRows } from '../../kit/actions.js';
+import { printWithState } from '../../kit/printnow.js';
 import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/printdoc.js';
 
 
@@ -2057,9 +2058,8 @@ async function renderReportsView() {
   }
   dateInput.addEventListener('change', paintSummary);
   summaryPrintBtn.addEventListener('click', () => {
-    statementSection.classList.add('sk-no-print');
-    window.print();
-    statementSection.classList.remove('sk-no-print');
+    // Each print states both sections, so a missed afterprint from an earlier print cannot hide this one.
+    printWithState(() => { summarySection.classList.remove('sk-no-print'); statementSection.classList.add('sk-no-print'); }, () => statementSection.classList.remove('sk-no-print'));
   });
 
   // --- Customer statement: its own section, entered only on purpose ---
@@ -2089,9 +2089,7 @@ async function renderReportsView() {
   printBtn.style.margin = '0 0 16px 0';
   printBtn.classList.add('sk-no-print');
   printBtn.addEventListener('click', () => {
-    summarySection.classList.add('sk-no-print');
-    window.print();
-    summarySection.classList.remove('sk-no-print');
+    printWithState(() => { statementSection.classList.remove('sk-no-print'); summarySection.classList.add('sk-no-print'); }, () => summarySection.classList.remove('sk-no-print'));
   });
 
   let choices = [];
