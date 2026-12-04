@@ -14,6 +14,7 @@
 import { formatMoney as moneyFormatMoney } from './money.js';
 import { registerDirtyCheck } from './nav.js';
 import { composePersonName } from './person.js';
+import { statStrip } from './structured.js';
 
 /** True when an entity carries both a firstName and a lastName field */
 function hasSplitNames(entityDef) {
@@ -976,6 +977,10 @@ export function createFormEngine(db) {
       } else if (typeof content === 'string') {
         summaryEl.style.display = '';
         summaryEl.textContent = content;
+      } else if (Array.isArray(content)) {
+        summaryEl.style.display = '';
+        summaryEl.textContent = '';
+        summaryEl.appendChild(statStrip(content));
       } else {
         summaryEl.style.display = '';
         summaryEl.textContent = '';

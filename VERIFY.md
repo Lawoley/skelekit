@@ -1270,3 +1270,50 @@ The footer still reads "v2.0 · 3 Dec 2026". Changes: apps/classregister/app.js,
 - **Test waits fixed, no assertion changed.** Two existing suites had timing races that the full battery exposed under load. GbeseBook build38 read the Customers summary strip before its totals were written, so it saw an empty string; it now waits for the strip text, with the same expected value. ClassRegister delete-cascade looked up a list row as soon as the "Students" heading showed, before the rows rendered (a TypeError in 1 of 5 standalone runs); its openDetail helper now waits for the row. This is the same class of race Part 8 fixed for the pupils strip. GbeseBook delete-cascade crashed once in the first battery run and passed in every later run.
 - **Battery.** All 66 test files of both apps were run sequentially with node from the repo root: ClassRegister 27 (including grades-table.js) and GbeseBook 39. The final run had every file exit 0 with no FAIL lines.
 - **Not checked.** A real phone and touch scrolling; dark theme of the table; a table with many subjects (about ten or more) on a phone beyond the sideways scroll; a closed-session report rendered in the browser (the code path is the same).
+
+### Part 14 — No loose-text data anywhere: every screen sweep (both apps, still the v2.0 label)
+
+The footer still reads "v2.0 · 3 Dec 2026". Changes: kit/structured.js (new), kit/forms.js, kit/shell.css, apps/gbesebook/app.js, apps/classregister/app.js, apps/gbesebook/tests/structured-sweep.js (new), apps/classregister/tests/structured-sweep.js (new), and re-pointed assertions in apps/classregister/tests/build41.js, list-order.js and mark-all-present.js. No schema change.
+
+- **What changed, and why.** At the owner's direction (4 Dec 2026), because data shown as bare text on a page had recurred across boards, every screen of both apps was enumerated from the routers (renderView in each app.js, kit/nav.js) and audited. Records, totals and summaries must render through a structured piece: list rows, the table component, or two new kit pieces in kit/structured.js. The stat strip draws each count or total as its own cell (small label above a strong figure) inside one bordered panel. The fact list draws each fact as its own ruled row (label left, value right). Both keep hidden separators so the plain text of a piece still reads as the old one-line form for copy and assistive reading. The list shell's summary slot now accepts an array of cells and builds the stat strip (kit/forms.js).
+- **Test helper rule.** The sweep rigs scan every text element outside tables for two values run together (" · ", or two "Label: value" pairs in one string). Allowed by name, as captions and not records: the identity and context lines (letterhead, profile subline, document title and subline, the term switcher button), the print footer line, and the dated suffix on an entry card kind line.
+
+#### Screen-by-screen audit (29 screens: GbeseBook 13, ClassRegister 16; 15 needed fixes)
+
+GbeseBook
+1. Home: glance figures in one panel of cells, routes as rows. Before: structured. After: unchanged.
+2. First-run Setup: profile form and a restore link. No data display.
+3. Profile: owner fields and picture. No data display.
+4. Settings: currency, theme, backup, lock controls. No data display (the last-backup line is a single status sentence).
+5. Lock screen: PIN pad. No data display.
+6. Customers list: Before: summary was one string "3 customers · ₦… outstanding · ₦… advance"; expanded row was seven bare lines. After: three-cell stat strip; expanded row is ruled fact rows (phone, email, balance, taken, paid, last activity, notes). FIXED.
+7. Customer detail: Before: entries summary one run-on string; expanded entry was loose lines ("Payment · date", "Date: …", "Amount: …"). After: stat strip and fact rows; header meta lines were already one fact per line. FIXED.
+8. Entries (Add Entries, also Edit Order, same form): Before: summary string and loose expansion with Customer, Date, Amount. After: stat strip and fact rows (Customer, Item, Date, Amount). FIXED.
+9. Record Payment: form only. No data display.
+10. Statement (in-app): Before: letterhead line "Customer name · 2026-12-04" (ISO date joined to the name). After: "Customer: …" and "Date: 4 Dec 2026" on separate lines; the figures remain the report table. FIXED.
+11. Who Owes Me: Before: "Total owed: …" and "Total in advance: …" were bare lines; each card's sub-line joined "Owing since … · N days". After: totals are stat cells; the card gives "Owing since …" and "N days owing" on separate lines. FIXED.
+12. Reports: period summary and statement picker through report tables and option rows. Before and after: structured. Unchanged.
+13. History: Before: range line and "Credit given: … · Payments received: …" as bare strings. After: Period, Credit given and Payments received are stat cells; the entries remain list rows. FIXED.
+
+ClassRegister
+14. Home: structured panel and rows. Unchanged.
+15. First-run Setup: form and restore link. No data display.
+16. Profile: fields and picture; the identity subline is a caption. No data display.
+17. Settings: Before: "Current session: … · Second Term" as one line. After: fact rows (Current session, Term). The Marks Setup types and Grade Bands lists were already rows with per-row menus; the "automatic, from attendance · not counted" note is a row annotation. FIXED.
+18. Lock screen: PIN pad. No data display.
+19. Students list: Before: "3 students · 2 boys · 1 girl" string; expansion was bare lines including "Scores: 11 · Average: 56.1%". After: stat strip (count, boys, girls); fact rows (Gender, Email, Attendance, Scores, Average). FIXED.
+20. Student detail: Before: gender and admission number joined with " · " on one line; "Date of Birth: … · Age 11" joined; score rows read "Exam · Science"; attendance rows read "date · Present". After: one fact per line (Age on its own line); score rows are assessment and subject on separate lines; attendance rows are two cells (date left, status right). The grades table is Part 13's. FIXED.
+21. Subjects list: Before: count string. After: stat cell. FIXED.
+22. Attendance: Before: "Present: 3 · Absent: 2 · Unmarked: 0" bare line. After: three stat cells. The roster rows keep their marking controls. FIXED.
+23. Scores list: Before: rows titled "Student · Assessment" with the subject below. After: student name, assessment and subject as three separate lines. FIXED.
+24. Add Scores flow: Before: the automatic Attendance preview read "92.5% · 18.5 / 20" and "— · Not recorded" in one string. After: percent and mark on two lines; "Not recorded" alone. Score entry rows are fields. FIXED.
+25. Summary (Class Summary and Attendance Summary): report tables with totals rows. Before and after: structured (Part 13 and earlier). Unchanged; the register table footer text "Present: P · Absent: A · Unmarked: U" sits in the print-document footer cell and is printed only.
+26. Class Report: the Part 13 table. Unchanged.
+27. Whole Session Report: the Part 13 table. Unchanged.
+28. Student report: Before: "Date of Birth: … · Age 11" joined. After: separate lines (and the identity subline marked as a caption). FIXED.
+29. Annual report: same identity block as the student report. Before: joined Date of Birth and Age. After: separate lines. FIXED (checked in code; the rig does not open this view).
+
+- **Rig evidence.** apps/gbesebook/tests/structured-sweep.js (26 assertions) and apps/classregister/tests/structured-sweep.js (27 assertions) are jsdom rigs with seeded data. Run against the pre-change code they fail: GbeseBook reports the Customers, Customer detail, Entries and Statement run-on strings, the missing stat strips and fact rows, and cannot find the Who Owes Me stat totals; ClassRegister reports 16 failures (of 27 assertions) (Settings session line, student summary, expansion, student detail, subject count, attendance counts, score rows). Against the new code both pass.
+- **Suites re-pointed, assertions kept.** mark-all-present.js read the attendance counts from a paragraph; it now reads the same words from the stat strip's text, and the counts asserted are unchanged. list-order.js read score rows as "Name · Assessment" from one title; it now joins the title and the assessment line that follows, and the order asserted is unchanged. build41.js asserted "Age 11" and "Age 12"; it now asserts "Age: 11" and "Age: 12".
+- **Battery.** All 68 test files of both apps (GbeseBook 40, ClassRegister 28) run sequentially with node from the repo root; every file exits 0 after the re-pointing (the two re-pointed ClassRegister suites failed first and passed after the re-pointing above).
+- **Not checked.** The sweep ran in jsdom, which has no layout: no headless browser exists in this environment, so the 360px and wide viewports and the dark theme were not rendered. The new CSS draws only from kit tokens that carry light and dark values (border, surface, text, radius). Annual report and the Edit Order form were checked in code, not in the rig.

@@ -25,6 +25,7 @@ import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.j
 import { createRecordPicture } from '../../kit/record-picture.js';
 import { completeActionRows } from '../../kit/actions.js';
 import { printWithState } from '../../kit/printnow.js';
+import { statStrip, factList } from '../../kit/structured.js';
 import { buildPrintDoc, printTable, printTotals, printFoot } from '../../kit/printdoc.js';
 
 
@@ -366,8 +367,8 @@ async function renderCustomersView() {
     searchFields: ['firstName', 'lastName', 'phone'],
     searchPlaceholder: 'Search customers…',
     onRemove: async (record, refresh) => { const ok = await deleteCustomerWithEntries(record); if (ok) await refresh(); return ok; },
-    summary: (rows, { total, filtered }) => { const t = allCustomerTotals; const count = filtered ? rows.length + ' of ' + total : String(rows.length); return count + ' ' + plural(rows.length, 'customer', 'customers') + ' · ' + formatMoney(t.outstanding) + ' outstanding · ' + formatMoney(t.advanceTotal) + ' advance'; },
-    expandContent: (record) => { const box = document.createElement('div'); if (record.phone) box.appendChild(el('div', null, 'Phone: ' + record.phone)); if (record.email) box.appendChild(el('div', null, 'Email: ' + record.email)); box.appendChild(el('div', null, balanceText(record.balance))); const t = entryTotals.get(record.id); if (t) { box.appendChild(el('div', null, 'Total taken: ' + formatMoney(t.taken))); box.appendChild(el('div', null, 'Total paid: ' + formatMoney(t.paid))); if (t.last) box.appendChild(el('div', null, 'Last activity: ' + formatDateDisplay(t.last))); } if (record.notes) box.appendChild(el('div', null, 'Notes: ' + record.notes)); return box; },
+    summary: (rows, { total, filtered }) => { const t = allCustomerTotals; const count = filtered ? rows.length + ' of ' + total : String(rows.length); return [{ value: count, label: plural(rows.length, 'customer', 'customers'), valueFirst: true }, { value: formatMoney(t.outstanding), label: 'outstanding', valueFirst: true }, { value: formatMoney(t.advanceTotal), label: 'advance', valueFirst: true }]; },
+    expandContent: (record) => { const t = entryTotals.get(record.id); return factList([record.phone && 'Phone: ' + record.phone, record.email && 'Email: ' + record.email, balanceText(record.balance), t && 'Total taken: ' + formatMoney(t.taken), t && 'Total paid: ' + formatMoney(t.paid), t && t.last && 'Last activity: ' + formatDateDisplay(t.last), record.notes && 'Notes: ' + record.notes]); },
     onOpen: (record) => navigate('customer', { customerId: record.id }),
     rowActions: (record, helpers) => { const bal = Number(record.balance) || 0; const actions = [ { label: 'Open', handler: () => navigate('customer', { customerId: record.id }) }, { label: 'Add Entries', handler: () => navigate('customer', { customerId: record.id, openForm: 'entries' }) }, { label: 'Record Payment', handler: () => navigate('customer', { customerId: record.id, openForm: 'payment' }) }, { label: 'Statement', handler: () => navigate('customer', { customerId: record.id, openForm: 'statement' }) } ]; if (bal > 0) { actions.push({ label: 'Remind on WhatsApp', handler: () => window.open(whatsAppUrl(record, bal), '_blank') }); if (record.email) actions.push({ label: 'Remind by Email', handler: () => { window.location.href = emailReminderUrl(record, bal); } }); } actions.push({ label: 'Edit Customer', handler: () => navigate('customer', { customerId: record.id, openForm: 'edit' }) }); actions.push({ label: 'Delete Customer', danger: true, handler: async () => { if (await deleteCustomerWithEntries(record)) await helpers.refresh(); } }); return actions; },
     renderItem: (record) => {
@@ -578,7 +579,7 @@ async function renderCustomerDetailView(customerId, params = {}) {
     summary: entriesSummary,
     groupActions: (records, helpers) => { const credits = records.filter(r => r.kind === 'credit'); const payments = records.filter(r => r.kind === 'payment'); if (credits.length) return [ { label: 'Edit Order', handler: () => editEntry(records[0]) }, { label: 'Delete Order', danger: true, handler: async () => { if (await deleteOrderRecords(credits, payments)) await helpers.refresh(); } } ]; if (payments.length) return [ { label: 'Edit Payment', handler: () => editEntry(payments[0]) }, { label: 'Delete Payment', danger: true, handler: async () => { if (await deletePaymentRecord(payments[0])) await helpers.refresh(); } } ]; return []; },
     rowActions: (record, helpers) => record.kind === 'payment' ? [ { label: 'Edit Payment', handler: () => editEntry(record) }, { label: 'Delete Payment', danger: true, handler: async () => { if (await deletePaymentRecord(record)) await helpers.refresh(); } } ] : [ { label: 'Edit Entry', handler: () => editEntry(record) }, { label: record.orderId ? 'Delete Order' : 'Delete Entry', danger: true, handler: async () => { if (await deleteOrderRecords([record], [])) await helpers.refresh(); } } ],
-    expandContent: (record) => { const box = document.createElement('div'); if (record.kind === 'payment') { box.appendChild(el('div', null, 'Payment · ' + formatDateDisplay(record.date))); } else { box.appendChild(el('div', null, entryItemText(record, 'goods'))); box.appendChild(el('div', null, 'Date: ' + formatDateDisplay(record.date))); } box.appendChild(el('div', null, 'Amount: ' + formatMoney(record.amount))); return box; },
+    expandContent: (record) => factList([record.kind === 'payment' ? 'Payment: ' + formatDateDisplay(record.date) : ['Item', entryItemText(record, 'goods')], record.kind === 'payment' ? null : 'Date: ' + formatDateDisplay(record.date), 'Amount: ' + formatMoney(record.amount)]),
     onEdit: editEntry,
     groupBy: entryGroupBy,
     groupRepresentative: entryGroupRepresentative,
@@ -684,7 +685,8 @@ async function renderStatementDocument(customerId, customerName) {
   if (prof.shopAddress) head.appendChild(el('div', 'statement-head__meta', prof.shopAddress));
   if (prof.businessPhone) head.appendChild(el('div', 'statement-head__meta', prof.businessPhone));
   head.appendChild(el('div', 'statement-head__title', 'Customer Statement'));
-  head.appendChild(el('div', 'statement-head__meta', `${customerName} · ${todayISO()}`));
+  head.appendChild(el('div', 'statement-head__meta', 'Customer: ' + customerName));
+  head.appendChild(el('div', 'statement-head__meta', 'Date: ' + formatDateDisplay(todayISO())));
 
   const wrap = el('div');
   wrap.className = 'statement-wrap';
@@ -814,7 +816,7 @@ async function renderEntriesView(params = {}) {
       filter: currentFilter(),
     groupActions: (records, helpers) => { const credits = records.filter(r => r.kind === 'credit'); const payments = records.filter(r => r.kind === 'payment'); if (credits.length) return [ { label: 'Edit Order', handler: () => editEntry(records[0]) }, { label: 'Delete Order', danger: true, handler: async () => { if (await deleteOrderRecords(credits, payments)) await helpers.refresh(); } } ]; if (payments.length) return [ { label: 'Edit Payment', handler: () => editEntry(payments[0]) }, { label: 'Delete Payment', danger: true, handler: async () => { if (await deletePaymentRecord(payments[0])) await helpers.refresh(); } } ]; return []; },
     rowActions: (record, helpers) => record.kind === 'payment' ? [ { label: 'Edit Payment', handler: () => editEntry(record) }, { label: 'Delete Payment', danger: true, handler: async () => { if (await deletePaymentRecord(record)) await helpers.refresh(); } } ] : [ { label: 'Edit Entry', handler: () => editEntry(record) }, { label: record.orderId ? 'Delete Order' : 'Delete Entry', danger: true, handler: async () => { if (await deleteOrderRecords([record], [])) await helpers.refresh(); } } ],
-    expandContent: (record) => { const box = document.createElement('div'); if (customerNameById.get(record.customer)) box.appendChild(el('div', null, 'Customer: ' + customerNameById.get(record.customer))); if (record.kind === 'payment') { box.appendChild(el('div', null, 'Payment · ' + formatDateDisplay(record.date))); } else { box.appendChild(el('div', null, entryItemText(record, 'goods'))); box.appendChild(el('div', null, 'Date: ' + formatDateDisplay(record.date))); } box.appendChild(el('div', null, 'Amount: ' + formatMoney(record.amount))); return box; },
+    expandContent: (record) => factList([customerNameById.get(record.customer) && 'Customer: ' + customerNameById.get(record.customer), record.kind === 'payment' ? 'Payment: ' + formatDateDisplay(record.date) : ['Item', entryItemText(record, 'goods')], record.kind === 'payment' ? null : 'Date: ' + formatDateDisplay(record.date), 'Amount: ' + formatMoney(record.amount)]),
       onEdit: editEntry,
       groupBy: entryGroupBy,
       groupRepresentative: entryGroupRepresentative,
@@ -991,7 +993,7 @@ function entryGroupRepresentative(records, comparator) {
 async function deletePaymentRecord(payment) { if (!confirm('Delete this payment of ' + formatMoney(payment.amount) + '? This cannot be undone.')) return false; try { await db.Entry.remove(payment.id); } catch (err) { alert('Delete failed: ' + err); return false; } return true; }
 async function deleteOrderRecords(credits, payments) { const n = credits.length; const entriesWord = n === 1 ? 'entry' : 'entries'; const stampedRec = credits.find(r => r.orderId) || payments.find(r => r.orderId); let msg; if (payments.length) { const totalPayments = payments.reduce((sum, r) => sum + (Number(r.amount) || 0), 0); const numPart = stampedRec ? ' #' + stampedRec.orderNo : ''; msg = 'Delete Order' + numPart + ' (' + n + ' ' + entriesWord + ')? Its payment of ' + formatMoney(totalPayments) + ' is not deleted — delete it from the payment itself. This cannot be undone.'; } else if (stampedRec || n > 1) { msg = 'Delete Order #' + (stampedRec ? stampedRec.orderNo : '') + ' (' + n + ' ' + entriesWord + ')? This cannot be undone.'; } else { msg = 'Delete this entry? This cannot be undone.'; } if (!confirm(msg)) return false; try { for (const r of credits) await db.Entry.remove(r.id); } catch (err) { alert('Delete failed: ' + err); return false; } return true; }
 
-function entriesSummary(rows, { total, filtered }) { let credit = 0, payments = 0; for (const r of rows) { if (r.kind === 'credit') credit += Number(r.amount) || 0; else if (r.kind === 'payment') payments += Number(r.amount) || 0; } const count = filtered ? rows.length + ' of ' + total : String(rows.length); return count + ' ' + plural(rows.length, 'entry', 'entries') + ' · ' + formatMoney(credit) + ' credit · ' + formatMoney(payments) + ' payments'; }
+function entriesSummary(rows, { total, filtered }) { let credit = 0, payments = 0; for (const r of rows) { if (r.kind === 'credit') credit += Number(r.amount) || 0; else if (r.kind === 'payment') payments += Number(r.amount) || 0; } const count = filtered ? rows.length + ' of ' + total : String(rows.length); return [{ value: count, label: plural(rows.length, 'entry', 'entries'), valueFirst: true }, { value: formatMoney(credit), label: 'credit', valueFirst: true }, { value: formatMoney(payments), label: 'payments', valueFirst: true }]; }
 
 function makePaymentForm({ customerId = null, customerName = null, onCancel, onSaved = null, editPayment = null, onDeleted = null }) {
   const editing = editPayment != null;
@@ -1671,7 +1673,7 @@ async function renderOwingView() {
     advanceTotal.style.display = '';
     advanceHolder.style.display = '';
     // The total is the sum over every advance, not just the search's matches.
-    advanceTotal.textContent = `Total in advance: ${formatMoney(aheadRows.reduce((s, r) => s - (Number(r.balance) || 0), 0))}`;
+    advanceTotal.textContent = ''; advanceTotal.appendChild(statStrip([{ label: 'Total in advance', value: formatMoney(aheadRows.reduce((s, r) => s - (Number(r.balance) || 0), 0)) }]));
     const list = owingQuery ? aheadRows.filter(r => personName(r).toLowerCase().includes(owingQuery)) : [...aheadRows];
     list.sort((a, b) => (Number(a.balance) || 0) - (Number(b.balance) || 0));
     advanceHolder.innerHTML = '';
@@ -1715,11 +1717,8 @@ async function renderOwingView() {
       const amt = el('div', 'balance-card__amount'); fillMoney(amt, formatMoney(row.balance)); card.appendChild(amt);
 
       // Sub-line: owing since + days
-      const since = [
-        row.owingSince ? `Owing since ${formatDateDisplay(row.owingSince)}` : null,
-        row.daysOwing != null ? `${row.daysOwing} day${row.daysOwing === 1 ? '' : 's'}` : null,
-      ].filter(Boolean).join(' · ');
-      card.appendChild(el('div', 'balance-card__sub', since));
+      if (row.owingSince) card.appendChild(el('div', 'balance-card__sub', `Owing since ${formatDateDisplay(row.owingSince)}`));
+      if (row.daysOwing != null) card.appendChild(el('div', 'balance-card__sub', `${row.daysOwing} day${row.daysOwing === 1 ? '' : 's'} owing`));
 
       // Tap opens the customer detail view
       card.addEventListener('click', () => navigate('customer', { customerId: row.id }));
@@ -1742,7 +1741,7 @@ async function renderOwingView() {
     const hasOwing = allRows.length > 0;
     owingTotal.style.display = hasOwing ? '' : 'none';
     wrap.style.display = hasOwing ? '' : 'none';
-    owingTotal.textContent = `Total owed: ${formatMoney(allRows.reduce((s, r) => s + (Number(r.balance) || 0), 0))}`;
+    owingTotal.textContent = ''; owingTotal.appendChild(statStrip([{ label: 'Total owed', value: formatMoney(allRows.reduce((s, r) => s + (Number(r.balance) || 0), 0)) }]));
     if (hasOwing) {
       const filtered = owingQuery ? allRows.filter(r => personName(r).toLowerCase().includes(owingQuery)) : allRows;
       paintCards(orderOwing(filtered));
@@ -1890,8 +1889,10 @@ async function renderHistoryView() {
     const title = historyRangeLabel(from, to);
     const { rows, credit, paid } = await historyRows(from, to);
     current = { title, rows, credit, paid };
-    rangeLine.textContent = title;
-    totalsLine.textContent = `Credit given: ${formatMoney(credit)} · Payments received: ${formatMoney(paid)}`;
+    rangeLine.textContent = '';
+    rangeLine.appendChild(statStrip([{ label: 'Period', value: title }]));
+    totalsLine.textContent = '';
+    totalsLine.appendChild(statStrip([{ label: 'Credit given', value: formatMoney(credit) }, { label: 'Payments received', value: formatMoney(paid) }]));
     listEl.innerHTML = '';
     printBtn.style.display = rows.length ? '' : 'none';
     if (rows.length === 0) { listEl.appendChild(el('div', 'sk-list-empty', 'Nothing recorded in this period.')); return; }

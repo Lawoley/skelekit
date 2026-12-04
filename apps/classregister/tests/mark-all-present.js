@@ -79,7 +79,8 @@ const view = document.getElementById('view');
 await until(() => document.querySelector('.sk-home'), 'home on boot');
 
 const buttonWith = (t) => [...view.querySelectorAll('button')].find(b => b.textContent.trim() === t);
-const counts = () => [...view.querySelectorAll('p')].map(p => p.textContent).find(t => t.startsWith('Present:'));
+// Part 14: the counts are stat cells (label above value); their plain text still reads as one line.
+const counts = () => [...view.querySelectorAll('.sk-list-summary .sk-stats')].map(p => p.textContent).find(t => t.startsWith('Present:'));
 const stateLine = () => { const el = view.querySelector('.sk-attendance-saved'); return el ? el.textContent : ''; };
 const rowFor = (n) => [...view.querySelectorAll('.sk-list-row')].find(r => r.textContent.includes(n));
 const rowButton = (n, t) => [...rowFor(n).querySelectorAll('button')].find(b => b.textContent.trim() === t);

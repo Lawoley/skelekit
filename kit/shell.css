@@ -2122,3 +2122,23 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 .sk-batch-problems ul { list-style: none; margin: 8px 0; padding: 0; }
 .sk-batch-status { margin: 8px 0; color: var(--color-text-secondary); }
 .sk-batch textarea { width: 100%; min-height: 160px; }
+
+/* ---- Structured figures: stat strip and fact list (kit/structured.js) ---- */
+.sk-sep { display: none; }
+.sk-stats { display: flex; flex-wrap: wrap; border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface); overflow: hidden; margin: 0 0 var(--space-3); }
+.sk-stat { flex: 1 1 110px; min-width: 0; padding: 8px 14px; display: flex; flex-direction: column; gap: 2px; border-left: 1px solid var(--color-border); border-top: 1px solid var(--color-border); margin: -1px 0 0 -1px; box-sizing: border-box; }
+.sk-stat__label { order: -1; font-size: .78rem; font-weight: 600; color: var(--color-text-secondary); text-transform: capitalize; }
+.sk-stat__value { font-size: 1.05rem; font-weight: 700; color: var(--color-text); overflow-wrap: anywhere; }
+.sk-list-summary .sk-stats, .sk-list-summary.sk-stats-holder { margin-bottom: 0; }
+.sk-facts { display: flex; flex-direction: column; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); overflow: hidden; }
+.sk-fact { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 10px 14px; min-height: 40px; box-sizing: border-box; border-top: 1px solid var(--color-border); font-size: .95rem; }
+.sk-fact:first-child { border-top: 0; }
+.sk-fact__label { color: var(--color-text-secondary); font-weight: 600; flex: none; }
+.sk-fact__value { color: var(--color-text); text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.sk-fact--note .sk-fact__label { color: var(--color-text); font-weight: 400; }
+@media print { .sk-stats, .sk-facts { border-color: #000; } }
+
+/* A record's main value on the left and its state on the right, as two cells (never one joined string). */
+.sk-pair-row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+.sk-pair-row__main { min-width: 0; overflow-wrap: anywhere; }
+.sk-pair-row__side { flex: none; text-align: right; font-weight: 600; }

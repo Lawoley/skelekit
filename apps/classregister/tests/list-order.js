@@ -152,7 +152,12 @@ async function tab(view) {
   if (!pivot) throw new Error('tab: no Home pivot for view ' + view);
   pivot.click();
 }
-const rowTitles = () => $$('.sk-list-row .sk-row-title').map(t => t.textContent.trim());
+// Part 14: a score row is name, assessment and subject on separate lines; the order check reads name and assessment together.
+const rowTitles = () => $$('.sk-list-row .sk-row-title').map(t => {
+  const next = t.nextElementSibling;
+  const isScore = next && /^Test \d/.test(next.textContent.trim());
+  return t.textContent.trim() + (isScore ? ' · ' + next.textContent.trim() : '');
+});
 
 // ---------------------------------------------------------------------------
 // Seed — pupils and subjects out of order; one score each, added in order

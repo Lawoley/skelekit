@@ -484,7 +484,7 @@ await openPupil(funmi, 'Funmi Ade');
 {
   const t = view().textContent.replace(/\s+/g, ' ');
   report('the pupil page shows DOB with the computed age (11 on 3 Dec 2026)',
-    t.includes('Date of Birth') && t.includes('Age 11'), t.slice(0, 300));
+    t.includes('Date of Birth') && t.includes('Age: 11'), t.slice(0, 300));
   report('guardian name and phone show, with a WhatsApp door in the GB format',
     t.includes('Mrs Ade') && !!view().querySelector('a[href*="wa.me/2348031112222"]'), t.slice(0, 300));
   report('notes show on the pupil page', t.includes('inhaler in bag'));
@@ -493,10 +493,10 @@ await openPupil(funmi, 'Funmi Ade');
 }
 await openPupil(boundaryYoung, 'Tayo Young');
 report('birthday boundary: born 4 Dec 2014 is still 11 on 3 Dec 2026',
-  view().textContent.includes('Age 11'), view().textContent.replace(/\s+/g, ' ').slice(0, 200));
+  view().textContent.includes('Age: 11'), view().textContent.replace(/\s+/g, ' ').slice(0, 200));
 await openPupil(boundaryOld, 'Sade Elder');
 report('birthday boundary: born 3 Dec 2014 turns 12 on 3 Dec 2026',
-  view().textContent.includes('Age 12'), view().textContent.replace(/\s+/g, ' ').slice(0, 200));
+  view().textContent.includes('Age: 12'), view().textContent.replace(/\s+/g, ' ').slice(0, 200));
 
 await openPupil(funmi, 'Funmi Ade');
 btn('View Report').click();
