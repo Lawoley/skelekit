@@ -4,7 +4,7 @@ inclusion: always
 
 # Steering — Folder Discipline
 
-1. **The kit is app-agnostic.** Code in `kit/` must never mention GbeseBook, ClassRegister, customers, pupils, or any app's domain words. If kit code needs an app-specific value, it reads it from the schema.
+1. **The kit is app-agnostic.** Code in `kit/` must never mention GbeseBook, ClassRegister, customers, or any app's domain words. If kit code needs an app-specific value, it reads it from the schema.
 2. **The two apps never share code directly.** `apps/gbesebook/` must never import from `apps/classregister/` or the reverse. Shared behaviour belongs in `kit/`; both apps import from `../../kit/`.
 3. **Generated code lives only in `apps/<app>/generated/`** and always carries the header `// GENERATED FROM schemas/<app>.schema.md — do not edit by hand.` Hand-written code never goes in `generated/`; generated code never goes anywhere else.
 4. **One app's files stay in that app's folder.** When working on GbeseBook, do not open, edit or "quickly fix" ClassRegister files, and vice versa. If a change seems to need both, it belongs in `kit/` or in both schemas — say so first.

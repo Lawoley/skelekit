@@ -12,7 +12,7 @@ Reanimate is the kit's signature Kiro agent hook. When a schema file in `schemas
 3. Appends a dated entry to that app's `CHANGELOG.md`: what changed in the schema (entities/fields added, removed or altered) and what was regenerated.
 4. Reports back in chat: one short summary of what was regenerated. It never touches hand-written files (`app.js`, `index.html`, PWA files) and never touches the other app.
 
-This is the demo moment: edit the schema, save, and the app is re-raised from its bones — new field in the form, new column in the data layer, changelog entry written — with no manual code edits.
+Editing the schema and saving it raises the app again from its schema: a new field appears in the form, a new column in the data layer and a new changelog entry, with no manual code edits.
 
 ## Trigger and action (the hook definition)
 
@@ -35,7 +35,7 @@ A SkeleKit schema file was just saved. Reanimate the app it belongs to:
 6. Reply with a two-line summary of what changed and what was regenerated.
 ```
 
-## How Joseph creates it in the Kiro IDE (exact steps)
+## How the owner creates it in the Kiro IDE (exact steps)
 
 **Route A — create it from the Kiro panel (use this one):**
 

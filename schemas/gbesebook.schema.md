@@ -80,4 +80,4 @@ reports:
 - **Money correctness is the whole product.** A customer's balance must always equal the sum of their entries. The balance is a computed field — it is never typed in and never stored as an editable value.
 - A **credit** entry means goods taken now, to be paid later (`item` says what was taken). A **payment** entry means money received back. Part-payments are normal and expected.
 - The defaulter view is the trader's most-used screen: who owes, how much, and for how long.
-- Amounts are in naira. The `money` type renders with a ₦ symbol in the app.
+- The currency is the owner's setting, not part of the schema: the Naira (NGN, ₦) is the default, and the app renders every `money` value with the configured currency symbol. A book holds one currency, and amounts are plain numbers with no conversion.

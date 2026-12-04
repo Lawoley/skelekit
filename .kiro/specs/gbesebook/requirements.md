@@ -15,7 +15,7 @@ A market trader who sells goods on credit from a paper "gbese book": names, good
 5. **Defaulter view ("Who owes me").** Every customer with balance > 0, showing the amount and how many days since their oldest unpaid credit entry, longest-owing first.
 6. **Daily summary.** For today: total credit given, total payments received, number of entries — the figures she would read out or show at day's end.
 7. **Customer statement.** One customer's entries in date order with running totals and the closing balance, in a clean printable view.
-8. **Fully offline.** Everything above works in airplane mode on a fresh install with no account. An always-visible indicator says records are saved on this phone.
+8. **Fully offline.** Everything above works in airplane mode on a fresh install with no account. An always-visible indicator says records are saved in this browser.
 9. **Editing safety.** Entries can be edited or deleted (with confirmation) when a mistake is made; the balance follows automatically because it is computed.
 
 ## Acceptance (plain-English)

@@ -4,7 +4,9 @@ A rural primary school teacher's register and score book: class roster, daily at
 
 The YAML block below is the single source of truth. Everything in the app is generated from it.
 
-**Scope (win-plan v2):** roster + attendance + scores + averages/grade bands. A printable per-pupil term report sheet is a **stretch goal only** and is deliberately NOT defined as a report below.
+**Scope:** roster + attendance + scores + averages/grade bands. A printable per-student term report sheet is a **stretch goal only** and is deliberately NOT defined as a report below.
+
+**Note:** the per-student term report was built later as an app feature. It is not defined as a report in this schema.
 
 ```yaml
 app: classregister
@@ -99,6 +101,6 @@ reports:
 ## Notes for the builder
 
 - **Averages and grade bands are computed fields** — calculated at read time from the stored scores, never typed in, never stored. A teacher corrects a score and every average and band is right immediately.
-- Attendance is marked per pupil per day: pick the date, walk the roster, tap present/absent.
+- Attendance is marked per student per day: pick the date, walk the roster, tap present/absent.
 - Grade bands (Nigerian scheme): A = 70–100, B = 60–69, C = 50–59, D = 45–49, E = 40–44, F = 0–39.
 - Scores are 0–100 (`max: 100` in the schema). The data layer must refuse a score outside that range.
