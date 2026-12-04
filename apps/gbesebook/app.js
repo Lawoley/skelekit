@@ -1625,45 +1625,55 @@ async function renderOwingView() {
     return rows; // 'oldest' = engine order untouched
   }
 
-  const owingOrders = [['biggest', 'Biggest'], ['oldest', 'Oldest Debt'], ['name', 'Name']];
-  const wrap = el('div', 'sk-sort-control');
-  wrap.style.cssText = 'margin-bottom:12px;';
-  const sortBtn = el('button', 'sk-sort-button');
-  sortBtn.type = 'button';
-  const sortMenu = el('div', 'sk-sort-menu');
-  sortMenu.style.display = 'none';
-  let menuOpen = false;
-  const closeOnOutside = () => setMenu(false);
-  function setMenu(open) {
-    menuOpen = open;
-    sortMenu.style.display = open ? 'block' : 'none';
-    document.removeEventListener('click', closeOnOutside);
-    if (open) document.addEventListener('click', closeOnOutside);
-  }
-  function renderSort() {
-    const active = owingOrders.find(o => o[0] === owingSort) || owingOrders[0];
-    sortBtn.textContent = `Sort by: ${active[1]} ▾`;
-    sortMenu.innerHTML = '';
-    for (const [key, label] of owingOrders) {
-      const isActive = key === active[0];
-      const opt = el('button', isActive ? 'sk-sort-option sk-sort-option--active' : 'sk-sort-option');
-      opt.type = 'button';
-      opt.textContent = isActive ? `✓ ${label}` : label;
-      opt.addEventListener('click', () => {
-        owingSort = key;
-        owingShown = 50;
-        setMenu(false);
-        renderSort();
-        paintOwing();
-      });
-      sortMenu.appendChild(opt);
+  // One sort control, built twice: each section owns its own choice and its own
+  // menu state, so changing one never disturbs the other.
+  const sortOrders = [['biggest', 'Biggest'], ['oldest', 'Oldest Debt'], ['name', 'Name']];
+  const sortClosers = [];
+  function makeSortControl(getKey, setKey, onChange) {
+    const box = el('div', 'sk-sort-control');
+    box.style.cssText = 'margin-bottom:12px;';
+    const btn = el('button', 'sk-sort-button');
+    btn.type = 'button';
+    const menu = el('div', 'sk-sort-menu');
+    menu.style.display = 'none';
+    let open = false;
+    const closeOnOutside = () => setMenu(false);
+    function setMenu(on) {
+      if (on) sortClosers.forEach(c => c());
+      open = on;
+      menu.style.display = on ? 'block' : 'none';
+      document.removeEventListener('click', closeOnOutside);
+      if (on) document.addEventListener('click', closeOnOutside);
     }
+    sortClosers.push(() => { if (open) setMenu(false); });
+    function render() {
+      const active = sortOrders.find(o => o[0] === getKey()) || sortOrders[0];
+      btn.textContent = `Sort by: ${active[1]} ▾`;
+      menu.innerHTML = '';
+      for (const [key, label] of sortOrders) {
+        const isActive = key === active[0];
+        const opt = el('button', isActive ? 'sk-sort-option sk-sort-option--active' : 'sk-sort-option');
+        opt.type = 'button';
+        opt.textContent = isActive ? `✓ ${label}` : label;
+        opt.addEventListener('click', () => {
+          setKey(key);
+          setMenu(false);
+          render();
+          onChange();
+        });
+        menu.appendChild(opt);
+      }
+    }
+    btn.addEventListener('click', () => setMenu(!open));
+    box.addEventListener('click', (e) => e.stopPropagation());
+    box.appendChild(btn);
+    box.appendChild(menu);
+    render();
+    return box;
   }
-  sortBtn.addEventListener('click', () => setMenu(!menuOpen));
-  wrap.addEventListener('click', (e) => e.stopPropagation());
-  wrap.appendChild(sortBtn);
-  wrap.appendChild(sortMenu);
-  renderSort();
+  const wrap = makeSortControl(() => owingSort, (k) => { owingSort = k; owingShown = 50; }, () => paintOwing());
+  let advanceSort = 'biggest';
+  const advanceWrap = makeSortControl(() => advanceSort, (k) => { advanceSort = k; }, () => paintAdvance());
 
   viewEl.appendChild(searchInput);
 
@@ -1682,22 +1692,30 @@ async function renderOwingView() {
   const advanceHolder = el('div', 'sk-advance-cards sk-list-rows');
   viewEl.appendChild(advanceHeading);
   viewEl.appendChild(advanceTotal);
+  viewEl.appendChild(advanceWrap);
   viewEl.appendChild(advanceHolder);
 
   function paintAdvance() {
     if (aheadRows.length === 0) {
       advanceHeading.style.display = 'none';
       advanceTotal.style.display = 'none';
+      advanceWrap.style.display = 'none';
       advanceHolder.style.display = 'none';
       return;
     }
     advanceHeading.style.display = '';
     advanceTotal.style.display = '';
+    advanceWrap.style.display = '';
     advanceHolder.style.display = '';
     // The total is the sum over every advance, not just the search's matches.
     advanceTotal.textContent = ''; advanceTotal.appendChild(statStrip([{ label: 'Total in advance', value: formatMoney(aheadRows.reduce((s, r) => s - (Number(r.balance) || 0), 0)) }]));
     const list = owingQuery ? aheadRows.filter(r => personName(r).toLowerCase().includes(owingQuery)) : [...aheadRows];
-    list.sort((a, b) => (Number(a.balance) || 0) - (Number(b.balance) || 0));
+    // Biggest = largest advance; Oldest Debt = longest-standing advance
+    // (earliest "advance since" first, ties by larger advance); Name = by name.
+    const biggestAdvance = (a, b) => (Number(a.balance) || 0) - (Number(b.balance) || 0);
+    if (advanceSort === 'name') list.sort(byPersonName);
+    else if (advanceSort === 'oldest') list.sort((a, b) => (String(a.aheadSince || '9999') < String(b.aheadSince || '9999') ? -1 : String(a.aheadSince || '9999') > String(b.aheadSince || '9999') ? 1 : biggestAdvance(a, b)));
+    else list.sort(biggestAdvance);
     advanceHolder.innerHTML = '';
     if (list.length === 0) {
       advanceHolder.appendChild(el('div', 'sk-list-empty', 'No matches for your search.'));

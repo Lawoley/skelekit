@@ -298,7 +298,9 @@ check('Oldest Debt keeps the defaulter order (oldest unpaid first)',
 
 check('owing sort button reads "Sort by: Oldest Debt ▾" after choosing', sortButtonText() === 'Sort by: Oldest Debt ▾');
 {
-  const opts = openSortMenu();
+  // Part 15: the Advance Payments section now carries its own control, so the
+  // tick is read from the owing control alone (the first .sk-sort-control).
+  const opts = openSortMenu($$('.sk-sort-control')[0]);
   const ticked = opts.filter(o => o.textContent.startsWith('✓'));
   check('owing menu ticks exactly the current order', ticked.length === 1 && ticked[0].textContent === '✓ Oldest Debt');
   click(document.body);
@@ -410,6 +412,75 @@ check('the row is Scale Person 82', $$('.sk-list-row')[0].textContent.includes('
 type(scaleSearch, '');
 await until(() => $$('.sk-list-row').length === 50, 'clearing search returns to 50 rows');
 check('clearing search renders 50 rows again', $$('.sk-list-row').length === 50);
+
+// ---------------------------------------------------------------------------
+// G — Who Owes Me: the Advance Payments section has its own Sort by
+// ---------------------------------------------------------------------------
+
+{
+  const chidi = await db.Customer.add({ firstName: 'Chidi', lastName: 'Eze', phone: '0701 000 0001' });
+  const ngozi = await db.Customer.add({ firstName: 'Ngozi', lastName: 'Dike', phone: '0701 000 0002' });
+  const femi = await db.Customer.add({ firstName: 'Femi', lastName: 'Ade', phone: '0701 000 0003' });
+  await db.Entry.add({ customer: chidi, kind: 'payment', amount: 4000, date: daysAgo(5) });
+  await db.Entry.add({ customer: ngozi, kind: 'payment', amount: 7000, date: daysAgo(40) });
+  await db.Entry.add({ customer: femi, kind: 'payment', amount: 2000, date: daysAgo(90) });
+
+  await tab('home');
+  await tab('owing');
+  const advNames = () => $$('.sk-advance-card .balance-card__name').map(t => t.textContent.trim());
+  const owingNames = () => $$('.balance-card:not(.sk-advance-card) .balance-card__name').map(t => t.textContent.trim());
+  const buttons = () => $$('.sk-sort-button');
+  const optionsOf = (i) => $$('.sk-sort-menu', buttons()[i].parentElement)[0];
+  const choose = async (i, label) => {
+    click(buttons()[i]);
+    const opt = $$('.sk-sort-option', optionsOf(i)).find(o => o.textContent.replace(/^✓ /, '').trim() === label);
+    if (!opt) throw new Error('no option ' + label);
+    click(opt);
+  };
+  const J = JSON.stringify;
+  await until(() => advNames().length === 3, 'advance cards render');
+  const owingBefore = owingNames();
+  check('two Sort by controls on the screen: owing first, advance second', buttons().length === 2);
+  check('advance sort rests as "Sort by: Biggest ▾"', buttons()[1].textContent === 'Sort by: Biggest ▾');
+  check('advance default is the largest advance first', J(advNames()) === J(['Ngozi Dike', 'Chidi Eze', 'Femi Ade']));
+  check('advance menu offers the same three options as the owing menu',
+    J($$('.sk-sort-option', optionsOf(1)).map(o => o.textContent.replace(/^✓ /, ''))) === J($$('.sk-sort-option', optionsOf(0)).map(o => o.textContent.replace(/^✓ /, ''))) &&
+    $$('.sk-sort-option', optionsOf(1)).length === 3);
+
+  await choose(1, 'Oldest Debt');
+  await until(() => advNames()[0] === 'Femi Ade', 'advance re-orders to oldest');
+  check('advance Oldest Debt is the longest-standing advance first', J(advNames()) === J(['Femi Ade', 'Ngozi Dike', 'Chidi Eze']));
+  check('advance button reads "Sort by: Oldest Debt ▾"', buttons()[1].textContent === 'Sort by: Oldest Debt ▾');
+  check('owing order and choice untouched by the advance sort',
+    J(owingNames()) === J(owingBefore) && buttons()[0].textContent === 'Sort by: Biggest ▾');
+  {
+    click(buttons()[1]);
+    const ticked = $$('.sk-sort-option', optionsOf(1)).filter(o => o.textContent.startsWith('✓'));
+    check('advance menu ticks exactly the current order', ticked.length === 1 && ticked[0].textContent === '✓ Oldest Debt');
+    click(document.body);
+  }
+
+  await choose(1, 'Name');
+  await until(() => advNames()[0] === 'Chidi Eze', 'advance re-orders by name');
+  check('advance Name orders by customer name', J(advNames()) === J(['Chidi Eze', 'Femi Ade', 'Ngozi Dike']));
+
+  // Earlier sections seed further debtors, so the expected owing Name order is
+  // the rendered debtor set sorted by name (same comparator rule as the app).
+  const owingByName = [...owingBefore].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  check('owing Name order differs from its Biggest order in this seed', J(owingByName) !== J(owingBefore));
+  await choose(0, 'Name');
+  await until(() => J(owingNames()) === J(owingByName), 'owing re-orders by name');
+  check('owing sort changed on its own', J(owingNames()) === J(owingByName) && buttons()[0].textContent === 'Sort by: Name ▾');
+  check('advance order and choice untouched by the owing sort',
+    J(advNames()) === J(['Chidi Eze', 'Femi Ade', 'Ngozi Dike']) && buttons()[1].textContent === 'Sort by: Name ▾');
+
+  await choose(1, 'Biggest');
+  await until(() => advNames()[0] === 'Ngozi Dike' && buttons()[1].textContent === 'Sort by: Biggest ▾', 'advance back to biggest');
+  check('advance Biggest restored, owing still by Name',
+    J(advNames()) === J(['Ngozi Dike', 'Chidi Eze', 'Femi Ade']) && J(owingNames()) === J(owingByName));
+  check('advance total is the sum over every advance',
+    (document.querySelector('.sk-advance-cards')?.previousElementSibling?.previousElementSibling?.textContent || '').replace(/[^0-9]/g, '').includes('13000'));
+}
 
 // ---------------------------------------------------------------------------
 // Verdict
