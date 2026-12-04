@@ -1999,6 +1999,7 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 
 /* The slim bar: identity line, headline figure, online dot, profile disc. */
 .app-slimbar {
+  --slim-gap: 8px; /* Part 19: the one gap between every pair of neighbouring sections */
   position: sticky;
   top: 0;
   z-index: 100;
@@ -2007,7 +2008,8 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
   margin-top: -56px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: flex-end;
+  gap: var(--slim-gap);
   padding: 0 16px;
   background: var(--hero-grad);
   color: #fff;
@@ -2015,42 +2017,39 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
   box-shadow: 0 12px 28px -12px rgba(8,18,38,.45);
 }
 .app-slimbar__name {
-  font-size: .9rem; font-weight: 700; line-height: 1.15; color: #fff; min-width: 0; flex: 1 1 0;
+  font-size: .9rem; font-weight: 700; line-height: 1.15; color: #fff; min-width: 0; flex: 0 1 auto; text-align: left;
   overflow-wrap: normal; word-break: normal;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
 }
 /* The figures keep their whole width (they are short: a glance figure is a handful of
    characters) and the identity takes what is left, wrapping at word breaks rather than
    being cut for a figure's sake. */
-.app-slimbar__figures { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; }
-.app-slimbar__figures:empty { display: none; }
+.app-slimbar__figures { display: contents; } /* the blocks are direct sections of the bar, so the one gap applies between them too */
 /* Each figure is one block: the figure on the top line, its name small beneath it.
    A money figure is shortened at glance level (kit/money.js formatMoneyGlance), so it
    keeps this size at every width: no step-down, no size floor. */
 .app-slimbar__figure {
   flex: 0 0 auto;
-  display: flex; flex-direction: column; align-items: flex-end; gap: 1px;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 1px; align-self: center;
   font-size: 1rem; font-weight: 700; line-height: 1.2; white-space: nowrap; text-align: right; color: #fff;
 }
 .app-slimbar__value { font-variant-numeric: tabular-nums; }
 .app-slimbar__label { font-size: .68rem; font-weight: 600; line-height: 1.1; color: var(--hero-muted); }
 .app-slimbar .offline-indicator.app-slimbar__dot, .app-slimbar .app-header__disc { flex: none; }
 /* The online indicator shows its dot only; its words stay in the hero. */
-.app-slimbar .offline-indicator.app-slimbar__dot { margin: 0 0 0 auto; font-size: 0; gap: 0; }
+.app-slimbar .offline-indicator.app-slimbar__dot { margin: 0; font-size: 0; gap: 0; }
 .app-slimbar .sk-disc-menu { right: 16px; }
 /* On a narrow phone the bar spends less on padding and gaps so the name gets its
    share; the figures keep their size. kit/slimbar.js steps the name's type down
    only if its longest word still does not fit. */
 @media (max-width: 400px) {
-  .app-slimbar { padding: 0 12px; gap: 6px; }
-  .app-slimbar__figures { gap: 8px; }
+  .app-slimbar { padding: 0 12px; }
   .app-slimbar .sk-disc-menu { right: 12px; }
 }
 /* Very narrow phones (320px class): two figure blocks plus the disc leave the name too little,
    so the glance type steps down one notch (the hero and every record surface keep full size). */
 @media (max-width: 340px) {
-  .app-slimbar { padding: 0 10px; gap: 5px; }
-  .app-slimbar__figures { gap: 6px; }
+  .app-slimbar { padding: 0 10px; }
   .app-slimbar__figure { font-size: .88rem; }
   .app-slimbar__label { font-size: .62rem; }
   .app-slimbar .app-header__disc { width: 40px; height: 40px; }

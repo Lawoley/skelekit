@@ -272,8 +272,9 @@ report('the statement total renders the ₦ in its own span too',
   report('a stepped scroll leaves every inline style and class on the hero and slim bar unchanged', snap() === before);
   const css = fs.readFileSync(new URL('../../../kit/shell.css', import.meta.url), 'utf8');
   // Part 17: the bar's content row is a flex row in which the name takes the remaining width and the figure keeps its natural width (capped), so a long status never squeezes the name to a stub.
-  report('the slim bar is a flex row: the name takes the remaining width, the figure blocks keep their own whole width (Part 16)',
-    /\.app-slimbar \{[^}]*display: flex;/.test(css) && /\.app-slimbar__name \{[^}]*flex: 1 1 0;/.test(css) && /\.app-slimbar__figures \{[^}]*flex: 0 0 auto;/.test(css) && /\.app-slimbar__figure \{[^}]*flex: 0 0 auto;/.test(css) && !/\.app-slimbar__figure \{[^}]*max-width/.test(css));
+  // Part 19: the bar's sections are direct flex items (the figures wrapper is display: contents) separated by the one --slim-gap; the name sizes to its text and shrinks, the figure blocks keep their whole width.
+  report('the slim bar is a flex row of sections joined by one gap: the name shrinks to its text, the figure blocks keep their own whole width (Parts 16, 19)',
+    /\.app-slimbar \{[^}]*display: flex;/.test(css) && /\.app-slimbar \{[^}]*gap: var\(--slim-gap\);/.test(css) && /\.app-slimbar \{[^}]*--slim-gap: 8px;/.test(css) && /\.app-slimbar__name \{[^}]*flex: 0 1 auto;/.test(css) && /\.app-slimbar__figures \{ display: contents;/.test(css) && /\.app-slimbar__figure \{[^}]*flex: 0 0 auto;/.test(css) && !/\.app-slimbar__figure \{[^}]*max-width/.test(css));
   report('setHeroHeadline accepts a glance wording for the slim bar only, and the hero keeps the exact value',
     /glance/.test(fs.readFileSync(new URL('../../../kit/home.js', import.meta.url), 'utf8')));
   report('the slim bar is sticky at the top of the viewport and the hero is not sticky',
@@ -290,8 +291,8 @@ report('the statement total renders the ₦ in its own span too',
   report('no kit module listens to scroll, and kit/hero.js is gone', scrollListeners.length === 0 && !kitFiles.includes('hero.js'), scrollListeners.join(','));
   const slimSrc = fs.readFileSync(new URL('slimbar.js', kitDir), 'utf8');
   report('kit/slimbar.js writes no height, margin or transform', !/style\.(height|marginBottom|marginTop|transform)\s*=/.test(slimSrc));
-  report('the slim bar gives the name its share on a narrow phone: tighter padding and gaps at 400px and under, figures untouched',
-    /@media \(max-width: 400px\) \{[^}]*\.app-slimbar \{ padding: 0 12px; gap: 6px; \}/.test(css) && !/@media \(max-width: 400px\) \{[^@]*\.app-slimbar__figure \{[^}]*font-size/.test(css));
+  report('the slim bar gives the name its share on a narrow phone: tighter padding at 400px and under, the one gap unchanged at every width, figures untouched',
+    /@media \(max-width: 400px\) \{[^}]*\.app-slimbar \{ padding: 0 12px; \}/.test(css) && !/@media \(max-width: (400|340)px\) \{[^}]*\.app-slimbar \{[^}]*(?<!-)gap:/.test(css) && !/@media \(max-width: 400px\) \{[^@]*\.app-slimbar__figure \{[^}]*font-size/.test(css));
   report('the slim bar name steps its type down (never below 0.8) and breaks a too-long word rather than clipping it',
     /NAME_STEPS = \[1, 0\.95, 0\.9, 0\.85, 0\.8\]/.test(slimSrc) && /overflowWrap = 'anywhere'/.test(slimSrc) && !/addEventListener\(\s*['"]scroll/.test(slimSrc));
   report('the stylesheet gives hero units tight spacing and a divider between them',
