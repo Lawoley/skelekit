@@ -79,6 +79,22 @@ const byRecent = (a, b) => b.id - a.id;
 const byAvgDesc = (a, b) => (((b.averageScore ?? -1)) - ((a.averageScore ?? -1))) || byPersonName(a, b);
 const byOldest = (a, b) => a.id - b.id;
 
+// Subjects order: one remembered choice per app, used by the Subjects list and
+// by the subject chooser in class scores entry.
+const SUBJECT_SORT_KEY = 'skelekit-classregister-subject-sort';
+const SUBJECT_SORTS = [
+  { key: 'name-asc', label: 'Name A to Z', compare: byName },
+  { key: 'name-desc', label: 'Name Z to A', compare: (a, b) => byName(b, a) },
+  { key: 'added', label: 'Order added', compare: byOldest },
+];
+function subjectSortKey() {
+  let k = null;
+  try { k = localStorage.getItem(SUBJECT_SORT_KEY); } catch (_) { /* storage blocked */ }
+  return SUBJECT_SORTS.some(x => x.key === k) ? k : 'name-asc';
+}
+function setSubjectSortKey(k) { try { localStorage.setItem(SUBJECT_SORT_KEY, k); } catch (_) { /* storage blocked */ } }
+function subjectComparator() { return SUBJECT_SORTS.find(x => x.key === subjectSortKey()).compare; }
+
 const CR_SETTINGS_KEY = 'skelekit-classregister-settings';
 const DEFAULT_TYPES = [
   { id: 'ca1', name: 'CA 1', max: 20, counts: true },
@@ -2010,7 +2026,9 @@ async function renderSubjectsView() {
   }
 
   const list = listFor('Subject', {
-    sort: byName,
+    sorts: SUBJECT_SORTS,
+    defaultSort: subjectSortKey(),
+    onSortChange: setSubjectSortKey,
     summary: (rows, { total, filtered }) => (filtered ? rows.length + ' of ' + total : String(rows.length)) + ' ' + plural(rows.length, 'subject', 'subjects'),
     expandContent: (record) => record.description ? record.description : 'No description.',
     rowActions: (record, helpers) => [
@@ -2331,8 +2349,7 @@ async function renderScoresView(params = {}) {
   function buildPanel() {
     const box = el('div', 'sk-form');
     const types = crSettings.types.map(t => ({ ...t }));
-    const subjectList = [...subjects.values()].sort((a, b) =>
-      String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }));
+    const subjectList = [...subjects.values()].sort(subjectComparator());
     if (subjectList.length === 0 || pupils.length === 0 || types.length === 0) {
       const missing = [];
       if (pupils.length === 0) missing.push('a student');

@@ -806,7 +806,10 @@ export function createFormEngine(db) {
    *                                            enriched with computed fields.
    * @param {string} [options.defaultSort]    — key of the initially active order (defaults to
    *                                            the first entry of sorts). The choice is in-page
-   *                                            state only; it is not stored.
+   *                                            state only unless the caller stores it
+   *                                            through options.onSortChange.
+   * @param {function} [options.onSortChange] — (key) called when the user picks an order, so
+   *                                            a caller can remember the choice.
    * @param {function} [options.groupBy]     — (record) => group key, or null/undefined for an
    *                                            ungrouped record. Records sharing a non-null key
    *                                            render as ONE card via renderGroup.
@@ -819,7 +822,7 @@ export function createFormEngine(db) {
    *                                            helpers.edit(record) invokes options.onEdit.
    */
   function renderList(schema, entityName, options = {}) {
-    const { onEdit = null, onRemove = null, renderItem = null, filter = null, sort = null, searchFields = null, searchPlaceholder = null, sorts = null, defaultSort = null, groupBy = null, groupRepresentative = null, renderGroup = null, summary = null, rowActions = null, groupActions = null, expandContent = null, onOpen = null } = options;
+    const { onEdit = null, onRemove = null, renderItem = null, filter = null, sort = null, searchFields = null, searchPlaceholder = null, sorts = null, defaultSort = null, groupBy = null, groupRepresentative = null, renderGroup = null, summary = null, rowActions = null, groupActions = null, expandContent = null, onOpen = null, onSortChange = null } = options;
 
     const entityMap = {};
     for (const e of (schema.entities || [])) entityMap[e.name] = e;
@@ -891,6 +894,7 @@ export function createFormEngine(db) {
           if (isActive) opt.classList.add('sk-sort-option--active');
           opt.addEventListener('click', () => {
             activeSortKey = key;
+            if (onSortChange) { try { onSortChange(key); } catch (_) { /* hook must not break sorting */ } }
             shownCount = 50;
             setMenu(false);
             renderSort();
