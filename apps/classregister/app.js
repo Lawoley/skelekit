@@ -21,7 +21,7 @@ import { createDrive } from '../../kit/drive.js';
 import { createLock, renderLockScreen } from '../../kit/lock.js';
 import { DRIVE_CLIENT_ID } from './config.js';
 import { renderHome, setHeroHeadline, clearHeroHeadline } from '../../kit/home.js';
-import { createNav, registerDirtyCheck } from '../../kit/nav.js';
+import { createNav, registerDirtyCheck, DISCARD_MESSAGE } from '../../kit/nav.js';
 import { composePersonName, migratePersonNames } from '../../kit/person.js';
 import { createRecordPicture } from '../../kit/record-picture.js';
 import { completeActionRows } from '../../kit/actions.js';
@@ -937,29 +937,236 @@ function renderCRSettingsSections() {
   wrap.style.marginTop = '24px';
   viewEl.appendChild(wrap);
   const counted = (types) => types.reduce((n, t) => n + (t.counts !== false && Number.isFinite(Number(t.max)) ? Number(t.max) : 0), 0);
-  const styleTotal = (line, total, limit) => {
-    const over = total > limit;
-    line.textContent = over ? 'Total ' + total + ' of ' + limit + ' — over the limit' : 'Total ' + total + ' of ' + limit;
-    line.style.color = over ? 'var(--color-danger)' : '';
-    line.style.fontWeight = over ? '600' : '';
-  };
+  const rowStyle = 'display:flex;gap:10px;margin-bottom:8px;align-items:center;flex-wrap:wrap;';
 
-  function renderView() {
+  // One row, band or limit is open for editing at a time. `editing` is
+  // { kind: 'type'|'band'|'limit', key, draft }; it is a draft until its own Save.
+  let editing = null;
+  let message = '';
+  let editDirty = () => false;
+  registerDirtyCheck(() => wrap.isConnected && !!editing && editDirty());
+
+  const persist = () => {
+    saveCRSettings();
+    window.dispatchEvent(new CustomEvent('skelekit:marks-config-saved'));
+  };
+  const close = () => { editing = null; message = ''; editDirty = () => false; draw(); };
+  const note = (text) => { message = text; draw(); };
+
+  function field(labelText, input) {
+    const l = el('label', 'sk-setup-field');
+    l.style.cssText = 'display:flex;flex-direction:column;gap:4px;flex:1 1 120px;min-width:0;';
+    l.append(el('span', 'sk-muted-text', labelText), input);
+    return l;
+  }
+  function textInput(value, label) {
+    const i = el('input', 'sk-input'); i.type = 'text'; i.value = value; i.setAttribute('aria-label', label);
+    return i;
+  }
+  function numInput(value, label) {
+    const i = el('input', 'sk-input'); i.type = 'number'; i.value = Number.isFinite(value) ? value : ''; i.setAttribute('aria-label', label);
+    return i;
+  }
+  const numVal = (i) => (i.value === '' ? NaN : Number(i.value));
+
+  // The in-place editor card: fields, an error line, Save and Cancel for this row alone.
+  function editorCard(className, fields, onSave, snapshot) {
+    const card = el('div', 'sk-setup-row sk-setup-edit ' + className);
+    card.style.cssText = 'flex-direction:column;align-items:stretch;';
+    const fl = el('div'); fl.style.cssText = rowStyle; fl.append(...fields);
+    const cue = el('span', 'sk-muted-text', ''); cue.style.display = 'none';
+    cue.textContent = 'Not saved yet';
+    const err = el('p', null, ''); err.setAttribute('role', 'alert');
+    err.style.cssText = 'color:var(--color-danger);font-weight:600;display:none;margin:0 0 8px;';
+    const fail = (m) => { err.textContent = m; err.style.display = ''; };
+    const save = el('button', 'btn btn-primary', 'Save'); save.type = 'button';
+    const cancel = el('button', 'btn', 'Cancel'); cancel.type = 'button';
+    cancel.addEventListener('click', close);
+    const btns = el('div'); btns.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;align-items:center;';
+    btns.append(save, cancel);
+    const clean = snapshot();
+    editDirty = () => snapshot() !== clean;
+    card.addEventListener('input', () => { cue.style.display = editDirty() ? '' : 'none'; err.style.display = 'none'; });
+    save.addEventListener('click', async () => { err.style.display = 'none'; await onSave(fail); });
+    btns.appendChild(cue);
+    card.append(fl, err, btns);
+    return card;
+  }
+
+  // ---- Assessment types ----
+  function typeEditor(t, isNew) {
+    const nm = textInput(t.name, 'Name'); nm.placeholder = 'Name';
+    const mx = numInput(t.max, 'Maximum');
+    const cb = el('input'); cb.type = 'checkbox'; cb.checked = t.counts !== false;
+    const cl = el('label'); cl.style.cssText = 'display:flex;gap:8px;align-items:center;min-height:44px;';
+    cl.append(cb, document.createTextNode('Counts towards the total'));
+    const snap = () => JSON.stringify([nm.value, mx.value, cb.checked]);
+    const card = editorCard('sk-type-row', [field('Name', nm), field('Maximum', mx), cl], async (fail) => {
+      const name = nm.value.trim();
+      const max = numVal(mx);
+      if (!name) return fail('Every assessment needs a name.');
+      if (/[,;]/.test(name)) return fail('Assessment names cannot contain commas or semicolons (' + name + ').');
+      if (crSettings.types.some(o => o.id !== t.id && String(o.name).trim().toLowerCase() === name.toLowerCase())) return fail('Two assessments are named "' + name + '". Names must be different.');
+      if (!Number.isFinite(max) || !(max > 0)) return fail('The maximum for ' + name + ' must be a number above 0.');
+      const next = { id: t.id, name, max, counts: cb.checked };
+      if (t.auto) next.auto = t.auto;
+      crSettings.types = isNew ? [...crSettings.types, next] : crSettings.types.map(o => (o.id === t.id ? next : o));
+      persist();
+      close();
+    }, snap);
+    return card;
+  }
+
+  async function removeType(t) {
+    const scores = await db.Score.list();
+    const used = scores.filter(s => (s.typeId ? s.typeId === t.id : String(s.assessment || '').toLowerCase() === String(t.name).toLowerCase()));
+    if (used.length) {
+      return note(t.name + ' cannot be removed: ' + used.length + ' recorded ' + plural(used.length, 'score', 'scores') + ' already ' + plural(used.length, 'uses', 'use') + ' it. Delete those scores first, or untick "Counts towards the total" to keep them out of the total.');
+    }
+    if (crSettings.types.length <= 1) return note('At least one assessment type must remain.');
+    if (!window.confirm('Remove ' + t.name + ' from the assessment types?')) return;
+    crSettings.types = crSettings.types.filter(o => o.id !== t.id);
+    persist();
+    close();
+  }
+
+  function typeRow(t) {
+    const row = el('div', 'sk-setup-row sk-type-row');
+    const left = el('div', 'sk-setup-main');
+    left.appendChild(el('span', 'sk-setup-name', t.name));
+    const notes = [];
+    if (t.auto === 'attendance') notes.push('automatic, from attendance');
+    if (t.counts === false) notes.push('not counted');
+    if (notes.length) left.appendChild(el('span', 'sk-setup-note', notes.join(' · ')));
+    row.append(left, el('span', 'sk-setup-value', String(t.max)));
+    row.appendChild(forms.createMenuButton(() => [
+      { label: 'Edit', handler: () => openTypeEditor(t, false) },
+      { label: t.counts === false ? 'Count towards total' : 'Stop counting', handler: () => {
+        crSettings.types = crSettings.types.map(o => (o.id === t.id ? { ...o, counts: o.counts === false } : o));
+        persist(); draw();
+      } },
+      { label: 'Remove', danger: true, handler: () => removeType(t) },
+    ]));
+    return row;
+  }
+
+  function openTypeEditor(t, isNew) {
+    // The editor builds first so its snapshot is the open row's clean state.
+    if (editing && editDirty() && !window.confirm(DISCARD_MESSAGE)) return;
+    editing = null; editDirty = () => false; message = '';
+    const card = typeEditor(t, isNew);
+    editing = { kind: 'type', key: t.id, card };
+    draw();
+  }
+
+  // ---- Grade bands ----
+  function bandEditor(idx, isNew) {
+    const b = isNew ? { grade: '', min: 0, remark: '' } : crSettings.bands[idx];
+    const g = textInput(b.grade, 'Grade'); g.placeholder = 'Grade';
+    const m = numInput(b.min, 'Threshold');
+    const r = textInput(b.remark || '', 'Remark'); r.placeholder = 'Remark';
+    const snap = () => JSON.stringify([g.value, m.value, r.value]);
+    return editorCard('sk-band-row', [field('Letter', g), field('Threshold', m), field('Remark', r)], async (fail) => {
+      const grade = g.value.trim();
+      const min = numVal(m);
+      if (!grade) return fail('Every grade band needs a grade.');
+      const others = crSettings.bands.filter((_, i) => isNew || i !== idx);
+      if (others.some(o => String(o.grade).trim().toLowerCase() === grade.toLowerCase())) return fail('Two grade bands use the grade "' + grade + '". Grades must be different.');
+      if (!Number.isFinite(min) || min < 0) return fail('The minimum for grade ' + grade + ' must be 0 or more.');
+      if (others.some(o => o.min === min)) return fail('Two grade bands start at ' + min + '. Each minimum must be different.');
+      if (!isNew) {
+        const above = crSettings.bands[idx - 1];
+        const below = crSettings.bands[idx + 1];
+        if (above && !(min < above.min)) return fail('Thresholds must run strictly downward: grade ' + grade + ' must start below ' + above.min + ' (grade ' + above.grade + ').');
+        if (below && !(min > below.min)) return fail('Thresholds must run strictly downward: grade ' + grade + ' must start above ' + below.min + ' (grade ' + below.grade + ').');
+      }
+      const next = { grade, min, remark: r.value.trim() };
+      const list = isNew ? [...crSettings.bands, next] : crSettings.bands.map((o, i) => (i === idx ? next : o));
+      crSettings.bands = list.sort((x, y) => y.min - x.min);
+      persist();
+      close();
+    }, snap);
+  }
+
+  function openBandEditor(idx, isNew) {
+    if (editing && editDirty() && !window.confirm(DISCARD_MESSAGE)) return;
+    editing = null; editDirty = () => false; message = '';
+    const card = bandEditor(idx, isNew);
+    editing = { kind: 'band', key: isNew ? 'new' : idx, card };
+    draw();
+  }
+
+  function removeBand(idx) {
+    const b = crSettings.bands[idx];
+    if (crSettings.bands.length <= 1) return note('At least one grade band must remain, so grade ' + b.grade + ' cannot be removed.');
+    if (!window.confirm('Remove grade ' + b.grade + ' (' + b.min + ' and above)?')) return;
+    crSettings.bands = crSettings.bands.filter((_, i) => i !== idx);
+    persist();
+    close();
+  }
+
+  function bandRow(b, idx) {
+    const row = el('div', 'sk-setup-row sk-band-row');
+    row.appendChild(el('span', 'sk-setup-grade', b.grade));
+    row.appendChild(el('span', 'sk-setup-threshold', b.min + ' and above'));
+    if (b.remark) row.appendChild(el('span', 'sk-setup-remark', b.remark));
+    row.appendChild(forms.createMenuButton(() => [
+      { label: 'Edit', handler: () => openBandEditor(idx, false) },
+      { label: 'Remove', danger: true, handler: () => removeBand(idx) },
+    ]));
+    return row;
+  }
+
+  // ---- Total limit ----
+  function limitEditor() {
+    const li = numInput(crSettings.limit, 'Total limit');
+    const snap = () => li.value;
+    return editorCard('sk-limit-row', [field('Total limit', li)], async (fail) => {
+      const lim = numVal(li);
+      if (!Number.isFinite(lim) || !(lim > 0)) return fail('The total limit must be a number above 0.');
+      crSettings.limit = lim;
+      persist();
+      close();
+    }, snap);
+  }
+  function openLimitEditor() {
+    if (editing && editDirty() && !window.confirm(DISCARD_MESSAGE)) return;
+    editing = null; editDirty = () => false; message = '';
+    const card = limitEditor();
+    editing = { kind: 'limit', key: 'limit', card };
+    draw();
+  }
+
+  function actionBar(buttons) {
+    const bar = el('div', 'sk-setup-actions');
+    bar.style.cssText = rowStyle;
+    for (const [label, handler] of buttons) {
+      const b = el('button', 'btn', label); b.type = 'button';
+      b.addEventListener('click', handler);
+      bar.appendChild(b);
+    }
+    return bar;
+  }
+
+  function draw() {
     wrap.innerHTML = '';
     wrap.appendChild(el('h2', null, 'Marks Setup'));
+    if (message) { const m = el('p', null, message); m.setAttribute('role', 'alert'); m.style.cssText = 'color:var(--color-danger);font-weight:600;'; wrap.appendChild(m); }
+
     wrap.appendChild(el('h3', null, 'Assessment Types'));
+    const typeButtons = [
+      ['Add Assessment', () => openTypeEditor({ id: freshTypeId('', new Set(crSettings.types.map(x => x.id))), name: '', max: 10, counts: true }, true)],
+      ['Set Limit', openLimitEditor],
+    ];
+    if (!crSettings.types.some(x => x.auto === 'attendance')) {
+      typeButtons.push(['Add Attendance (automatic)', () => openTypeEditor({ id: freshTypeId('Attendance', new Set(crSettings.types.map(x => x.id))), name: 'Attendance', max: 10, counts: true, auto: 'attendance' }, true)]);
+    }
+    wrap.appendChild(actionBar(typeButtons));
+    if (editing && editing.kind === 'limit') wrap.appendChild(editing.card);
     const typeList = el('div', 'sk-setup-list');
+    if (editing && editing.kind === 'type' && !crSettings.types.some(x => x.id === editing.key)) typeList.appendChild(editing.card);
     for (const t of crSettings.types) {
-      const row = el('div', 'sk-setup-row sk-type-row');
-      const left = el('div', 'sk-setup-main');
-      left.appendChild(el('span', 'sk-setup-name', t.name));
-      const notes = [];
-      if (t.auto === 'attendance') notes.push('automatic, from attendance');
-      if (t.counts === false) notes.push('not counted');
-      if (notes.length) left.appendChild(el('span', 'sk-setup-note', notes.join(' · ')));
-      row.appendChild(left);
-      row.appendChild(el('span', 'sk-setup-value', String(t.max)));
-      typeList.appendChild(row);
+      typeList.appendChild(editing && editing.kind === 'type' && editing.key === t.id ? editing.card : typeRow(t));
     }
     wrap.appendChild(typeList);
     const totalNum = counted(crSettings.types);
@@ -968,209 +1175,18 @@ function renderCRSettingsSections() {
     total.setAttribute('role', over ? 'alert' : 'status');
     total.textContent = over ? 'Total ' + totalNum + ' of ' + crSettings.limit + ' — over the limit' : 'Total ' + totalNum + ' of ' + crSettings.limit;
     wrap.appendChild(total);
+
     wrap.appendChild(el('h3', null, 'Grade Bands'));
+    wrap.appendChild(actionBar([['Add Grade Band', () => openBandEditor(-1, true)]]));
     const bandList = el('div', 'sk-setup-list');
-    for (const b of crSettings.bands) {
-      const row = el('div', 'sk-setup-row sk-band-row');
-      row.appendChild(el('span', 'sk-setup-grade', b.grade));
-      row.appendChild(el('span', 'sk-setup-threshold', b.min + ' and above'));
-      if (b.remark) row.appendChild(el('span', 'sk-setup-remark', b.remark));
-      bandList.appendChild(row);
-    }
+    if (editing && editing.kind === 'band' && editing.key === 'new') bandList.appendChild(editing.card);
+    crSettings.bands.forEach((b, i) => {
+      bandList.appendChild(editing && editing.kind === 'band' && editing.key === i ? editing.card : bandRow(b, i));
+    });
     wrap.appendChild(bandList);
-    const edit = el('button', 'btn', 'Edit');
-    edit.type = 'button';
-    edit.style.marginTop = '12px';
-    edit.addEventListener('click', renderEdit);
-    wrap.appendChild(edit);
   }
 
-  function renderEdit() {
-    wrap.innerHTML = '';
-    const types = crSettings.types.map(t => ({ ...t, counts: t.counts !== false }));
-    const bands = crSettings.bands.map(b => ({ ...b }));
-    const taken = new Set(types.map(t => t.id));
-    const rowStyle = 'display:flex;gap:10px;margin-bottom:8px;align-items:center;flex-wrap:wrap;';
-
-    wrap.appendChild(el('h2', null, 'Marks Setup'));
-    wrap.appendChild(el('h3', null, 'Assessment Types'));
-    const typesBox = el('div');
-    const total = el('p', 'sk-muted-line');
-    const limitRow = el('div');
-    limitRow.style.cssText = rowStyle;
-    const limitLbl = el('label', null, 'Total limit');
-    const limitInp = el('input', 'sk-input');
-    limitInp.type = 'number';
-    limitInp.style.width = '90px';
-    limitInp.value = crSettings.limit;
-    limitRow.append(limitLbl, limitInp);
-
-    const refreshTotal = () => {
-      const lim = limitInp.value === '' ? NaN : Number(limitInp.value);
-      styleTotal(total, counted(types), Number.isFinite(lim) ? lim : 0);
-    };
-
-    function drawTypes() {
-      typesBox.innerHTML = '';
-      types.forEach((t, i) => {
-        const row = el('div');
-        row.style.cssText = rowStyle;
-        const nm = el('input', 'sk-input');
-        nm.type = 'text';
-        nm.value = t.name;
-        nm.placeholder = 'Name';
-        nm.style.flex = '1';
-        nm.style.minWidth = '120px';
-        nm.addEventListener('input', () => { t.name = nm.value; });
-        const mx = el('input', 'sk-input');
-        mx.type = 'number';
-        mx.style.width = '90px';
-        mx.value = t.max;
-        mx.addEventListener('input', () => { t.max = mx.value === '' ? NaN : Number(mx.value); });
-        const cl = el('label');
-        cl.style.cssText = 'display:flex;gap:6px;align-items:center;';
-        const cb = el('input');
-        cb.type = 'checkbox';
-        cb.checked = t.counts;
-        cb.addEventListener('change', () => { t.counts = cb.checked; });
-        cl.append(cb, document.createTextNode('Counts towards the total'));
-        const rm = el('button', 'btn-text', 'Remove');
-        rm.type = 'button';
-        rm.addEventListener('click', () => { types.splice(i, 1); drawTypes(); refreshTotal(); });
-        row.append(nm, mx, cl, rm);
-        if (t.auto === 'attendance') row.appendChild(el('span', 'sk-muted-text', 'Automatic — from attendance'));
-        typesBox.appendChild(row);
-      });
-      addAtt.style.display = types.some(t => t.auto === 'attendance') ? 'none' : '';
-    }
-    typesBox.addEventListener('input', refreshTotal);
-    typesBox.addEventListener('change', refreshTotal);
-    limitInp.addEventListener('input', refreshTotal);
-
-    const addType = el('button', 'btn', 'Add Assessment');
-    addType.type = 'button';
-    addType.addEventListener('click', () => {
-      types.push({ id: freshTypeId('', taken), name: '', max: 10, counts: true });
-      drawTypes(); refreshTotal();
-    });
-    const addAtt = el('button', 'btn', 'Add Attendance (automatic)');
-    addAtt.type = 'button';
-    addAtt.addEventListener('click', () => {
-      types.push({ id: freshTypeId('Attendance', taken), name: 'Attendance', max: 10, counts: true, auto: 'attendance' });
-      drawTypes(); refreshTotal();
-    });
-    const typeBtns = el('div');
-    typeBtns.style.cssText = rowStyle;
-    typeBtns.append(addType, addAtt);
-
-    const bandsBox = el('div');
-    function drawBands() {
-      bandsBox.innerHTML = '';
-      bands.forEach((b, i) => {
-        const row = el('div');
-        row.style.cssText = rowStyle;
-        const g = el('input', 'sk-input');
-        g.type = 'text'; g.style.width = '70px'; g.placeholder = 'Grade'; g.value = b.grade;
-        g.addEventListener('input', () => { b.grade = g.value; });
-        const m = el('input', 'sk-input');
-        m.type = 'number'; m.style.width = '90px'; m.value = b.min;
-        m.addEventListener('input', () => { b.min = m.value === '' ? NaN : Number(m.value); });
-        const r = el('input', 'sk-input');
-        r.type = 'text'; r.style.flex = '1'; r.style.minWidth = '120px'; r.placeholder = 'Remark'; r.value = b.remark || '';
-        r.addEventListener('input', () => { b.remark = r.value; });
-        const rm = el('button', 'btn-text', 'Remove');
-        rm.type = 'button';
-        rm.addEventListener('click', () => { bands.splice(i, 1); drawBands(); });
-        row.append(g, m, r, rm);
-        bandsBox.appendChild(row);
-      });
-    }
-    const addBand = el('button', 'btn', 'Add Grade Band');
-    addBand.type = 'button';
-    addBand.addEventListener('click', () => { bands.push({ grade: '', min: 0, remark: '' }); drawBands(); });
-
-    drawTypes(); drawBands(); refreshTotal();
-
-    const err = el('p', null, '');
-    err.style.cssText = 'color:var(--color-danger);font-weight:600;display:none;';
-    const fail = (msg) => { err.textContent = msg; err.style.display = ''; };
-
-    const snap = () => JSON.stringify([types, bands, limitInp.value]);
-    const clean = snap();
-    registerDirtyCheck(() => wrap.isConnected && snap() !== clean);
-
-    const saveBtn = el('button', 'btn btn-primary', 'Save Marks Setup');
-    saveBtn.type = 'button';
-    const cancelBtn = el('button', 'btn', 'Cancel');
-    cancelBtn.type = 'button';
-    cancelBtn.addEventListener('click', renderView);
-    const btnRow = el('div');
-    btnRow.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;';
-    btnRow.append(saveBtn, cancelBtn);
-
-    saveBtn.addEventListener('click', async () => {
-      err.style.display = 'none';
-      // Validate types
-      if (!types.length) return fail('Add at least one assessment type.');
-      const seen = new Set();
-      for (const t of types) {
-        const name = String(t.name || '').trim();
-        if (!name) return fail('Every assessment needs a name.');
-        if (/[,;]/.test(name)) return fail('Assessment names cannot contain commas or semicolons (' + name + ').');
-        if (seen.has(name.toLowerCase())) return fail('Two assessments are named "' + name + '". Names must be different.');
-        seen.add(name.toLowerCase());
-        if (!Number.isFinite(t.max) || !(t.max > 0)) return fail('The maximum for ' + name + ' must be a number above 0.');
-      }
-      const lim = limitInp.value === '' ? NaN : Number(limitInp.value);
-      if (!Number.isFinite(lim) || !(lim > 0)) return fail('The total limit must be a number above 0.');
-      // Validate bands
-      if (!bands.length) return fail('Add at least one grade band.');
-      const grades = new Set(); const mins = new Set();
-      for (const b of bands) {
-        const grade = String(b.grade || '').trim();
-        if (!grade) return fail('Every grade band needs a grade.');
-        if (grades.has(grade.toLowerCase())) return fail('Two grade bands use the grade "' + grade + '". Grades must be different.');
-        grades.add(grade.toLowerCase());
-        if (!Number.isFinite(b.min) || b.min < 0) return fail('The minimum for grade ' + grade + ' must be 0 or more.');
-        if (mins.has(b.min)) return fail('Two grade bands start at ' + b.min + '. Each minimum must be different.');
-        mins.add(b.min);
-      }
-      // Removal guard
-      const keep = new Set(types.map(t => t.id));
-      const removed = crSettings.types.filter(t => !keep.has(t.id));
-      let doomed = [];
-      if (removed.length) {
-        const scores = await db.Score.list();
-        doomed = scores.filter(s => removed.some(t => s.typeId ? s.typeId === t.id
-          : String(s.assessment || '').toLowerCase() === String(t.name).toLowerCase()));
-        if (doomed.length) {
-          const names = removed.map(t => t.name).join(', ');
-          if (!window.confirm('Removing ' + names + ' will also delete ' + doomed.length + ' recorded ' + plural(doomed.length, 'score', 'scores') + '. Continue?')) return;
-        }
-      }
-      try {
-        for (const s of doomed) await db.Score.remove(s.id);
-      } catch (e) {
-        return fail(Array.isArray(e) ? e.map(String).join(' ') : String((e && e.message) || e));
-      }
-      crSettings.types = types.map(t => {
-        const out = { id: t.id, name: String(t.name).trim(), max: t.max, counts: !!t.counts };
-        if (t.auto) out.auto = t.auto;
-        return out;
-      });
-      crSettings.bands = bands
-        .map(b => ({ grade: String(b.grade).trim(), min: b.min, remark: String(b.remark || '').trim() }))
-        .sort((a, b) => b.min - a.min);
-      crSettings.limit = lim;
-      saveCRSettings();
-      window.dispatchEvent(new CustomEvent('skelekit:marks-config-saved'));
-      navigate('settings');
-    });
-
-    wrap.append(typesBox, typeBtns, total, limitRow, el('h3', null, 'Grade Bands'), bandsBox, addBand, err, btnRow);
-  }
-
-  renderView();
+  draw();
 }
 
 function renderSetupView() {

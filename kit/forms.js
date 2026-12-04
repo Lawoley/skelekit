@@ -177,6 +177,18 @@ export function createFormEngine(db) {
     if (r.bottom + 4 + menu.offsetHeight > window.innerHeight && r.top - 4 - menu.offsetHeight >= 0) {
       menu.style.top = (r.top - 4 - menu.offsetHeight) + 'px';
     }
+    // Clamp inside the viewport, as the picture menus do.
+    {
+      const m = menu.getBoundingClientRect();
+      const M = 8;
+      let left = m.left, top = m.top;
+      if (m.right > window.innerWidth - M) left = window.innerWidth - M - m.width;
+      if (left < M) left = M;
+      if (m.bottom > window.innerHeight - M) top = window.innerHeight - M - m.height;
+      if (top < M) top = M;
+      menu.style.left = left + 'px';
+      menu.style.top = top + 'px';
+    }
     const onDoc = (e) => { if (!menu.contains(e.target) && !anchor.contains(e.target)) closeActionMenu(); };
     const onKey = (e) => { if (e.key === 'Escape') closeActionMenu(); };
     document.addEventListener('pointerdown', onDoc);

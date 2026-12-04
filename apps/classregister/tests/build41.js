@@ -71,16 +71,31 @@ function type(elm, value) {
   elm.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
 }
 async function gotoSettings() {
-  if (view().textContent.includes('Marks Setup') && btn('Edit')) return; // already there
+  if (view().textContent.includes('Marks Setup') && view().querySelector('.sk-type-row')) return; // already there
   document.querySelector('.app-header__disc').click();
   await until(() => document.querySelector('.sk-disc-menu') && !document.querySelector('.sk-disc-menu').hidden, 'disc menu');
   [...document.querySelectorAll('.sk-disc-menu__row')].find(b => b.textContent.trim() === 'Settings').click();
   await until(() => view().textContent.includes('Marks Setup'), 'settings');
 }
-async function openMarksEdit() {
+// Part 8: Marks Setup edits per row. There is no page-level Edit; each row's
+// own ⋮ menu opens that row's editor, and the editor has its own Save/Cancel.
+const typeRowOf = (name) => [...view().querySelectorAll('.sk-type-row')].find(r => r.querySelector('.sk-setup-name')?.textContent === name);
+const editorEl = () => view().querySelector('.sk-setup-edit');
+async function menuPick(rowEl, label) {
+  rowEl.querySelector('.sk-row-actions').click();
+  await until(() => document.querySelector('.sk-row-menu'), 'row menu');
+  [...document.querySelectorAll('.sk-row-menu__row')].find(b => b.textContent.trim() === label).click();
+  await sleep(60);
+}
+async function editType(name) {
   await gotoSettings();
-  btn('Edit').click();
-  await until(() => btn('Save Marks Setup'), 'marks edit mode');
+  await menuPick(typeRowOf(name), 'Edit');
+  await until(editorEl, 'row editor');
+  return editorEl();
+}
+async function saveRow() {
+  [...editorEl().querySelectorAll('button')].find(b => b.textContent.trim() === 'Save').click();
+  await sleep(250);
 }
 const pickByText = (sel, text) => {
   const opt = [...sel.querySelectorAll('.sk-option')].find(o => o.textContent.trim() === text || o.textContent.trim().startsWith(text));
@@ -175,25 +190,20 @@ report('view mode states the counted total against the limit, over in plain word
     view().querySelectorAll('.sk-type-row input, .sk-band-row input, .sk-setup-strip input').length === 0);
 }
 
-await openMarksEdit();
 {
-  // Untick Assignment's "Counts towards the total".
-  const row = rowOf('Assignment');
-  const cb = [...row.querySelectorAll('input')].find(i => i.type === 'checkbox');
-  cb.click();
-  await sleep(120);
+  // Untick Assignment's "Counts towards the total" in its own row editor.
+  const ed = await editType('Assignment');
+  [...ed.querySelectorAll('input')].find(i => i.type === 'checkbox').click();
+  await saveRow();
   report('excluding Assignment drops the counted total to 120, still over a 100 limit',
     view().textContent.includes('Total 120 of 100') && view().textContent.includes('over the limit'));
-  // The limit field is the lone number input on the row that mentions the limit.
-  const limitField = [...view().querySelectorAll('label, div')]
-    .filter(d => /Total limit/i.test(d.textContent) && d.querySelectorAll('input').length === 1)
-    .sort((a, b) => a.querySelectorAll('input').length - b.querySelectorAll('input').length)[0];
-  type(limitField.querySelector('input'), '130');
-  await sleep(120);
+  // The limit is set from the section header's Set Limit.
+  btn('Set Limit').click();
+  await until(() => editorEl(), 'limit editor');
+  type(editorEl().querySelector('input'), '130');
+  await saveRow();
   report('raising the limit to 130 makes the same total read quietly',
     view().textContent.includes('Total 120 of 130') && !view().textContent.includes('over the limit'));
-  btn('Save Marks Setup').click();
-  await until(() => view().textContent.includes('Total 120 of 130'), 'saved view mode');
   report('the saved configuration persists into view mode', true);
   {
     const strip = view().querySelector('.sk-setup-strip');
@@ -207,15 +217,12 @@ await openMarksEdit();
 }
 
 // The acceptance chain: rename + change max in Settings -> the entry flow follows.
-await openMarksEdit();
 {
-  const nameInput = [...view().querySelectorAll('input')].find(i => i.value === 'CA 1');
-  type(nameInput, 'Quiz 1');
-  const row = nameInput.closest('div');
-  const maxInput = [...row.querySelectorAll('input')].find(i => i.type === 'number');
-  type(maxInput, '25');
-  btn('Save Marks Setup').click();
-  await until(() => btn('Edit'), 'back to view mode');
+  const ed = await editType('CA 1');
+  type([...ed.querySelectorAll('input')].find(i => i.type === 'text'), 'Quiz 1');
+  type([...ed.querySelectorAll('input')].find(i => i.type === 'number'), '25');
+  await saveRow();
+  await until(() => typeRowOf('Quiz 1'), 'renamed row');
 }
 {
   const homeBtn = btn('← Home');
@@ -240,67 +247,56 @@ await openMarksEdit();
   await until(() => view().querySelector('.sk-home'), 'home');
 }
 
-// Removal guard: a type with recorded scores asks, states the count, honours No.
+// Removal guard (Part 8, per row): a type with recorded scores is refused with a
+// plain message; one without scores asks first, honours No, and Yes removes it.
 {
-  const hw = await db.Score.add({ pupil: ada, subject: maths, assessment: 'Homework', typeId: 't-homework', score: 5, maxScore: 10 });
-  await openMarksEdit();
+  await gotoSettings();
   btn('Add Assessment').click();
-  await sleep(200);
-  // The added row is the fresh type row with an empty name input, inside the
-  // Marks Setup section only (the PIN fields above are empty too).
-  const marksWrap = [...view().querySelectorAll('h2')].find(h => h.textContent === 'Marks Setup').parentElement;
-  const emptyName = [...marksWrap.querySelectorAll('input')].find(i => i.type === 'text' && i.value === '');
-  type(emptyName, 'Homework');
-  const rowEl = emptyName.closest('div');
-  const mx = [...rowEl.querySelectorAll('input')].find(i => i.type === 'number');
-  type(mx, '10');
-  btn('Save Marks Setup').click();
-  await until(() => btn('Edit'), 'homework type saved');
-  // Now remove it: the seeded score carries the app-generated id for this type.
+  await until(() => editorEl(), 'new type editor');
+  const [nm] = [...editorEl().querySelectorAll('input')].filter(i => i.type === 'text');
+  type(nm, 'Homework');
+  type([...editorEl().querySelectorAll('input')].find(i => i.type === 'number'), '10');
+  await saveRow();
+  await until(() => typeRowOf('Homework'), 'homework type saved');
   const settings = JSON.parse(localStorage.getItem('skelekit-classregister-settings'));
   const hwType = settings.types.find(t => t.name === 'Homework');
-  await db.Score.update(hw, { typeId: hwType.id });
-  await openMarksEdit();
-  const hwRow = rowOf('Homework');
-  [...hwRow.querySelectorAll('button')].find(b => b.textContent.trim() === 'Remove').click();
+  const hw = await db.Score.add({ pupil: ada, subject: maths, assessment: 'Homework', typeId: hwType.id, score: 5, maxScore: 10 });
+  confirmAnswer = true;
+  confirmTexts.length = 0;
+  await menuPick(typeRowOf('Homework'), 'Remove');
+  await sleep(250);
+  report('removing a type with recorded scores is refused in plain words, stating how many',
+    /Homework cannot be removed: 1 recorded score already uses it/.test(view().textContent) && confirmTexts.length === 0, view().textContent.slice(0, 200));
+  report('the refused removal keeps the type and the score',
+    !!typeRowOf('Homework') && !!(await db.Score.get(hw)));
+  await db.Score.remove(hw);
+  await gotoSettings();
   confirmAnswer = false;
   confirmTexts.length = 0;
-  btn('Save Marks Setup').click();
-  await sleep(250);
-  report('removing a type with scores asks first and states how many go with it',
-    confirmTexts.some(t => t.includes('Homework') && t.includes('1 recorded score')), confirmTexts.join(' | '));
-  report('answering No keeps the type and the score',
-    !!(await db.Score.get(hw)) && view().textContent.includes('Save Marks Setup'));
-  // The removal stays staged in this editor; Cancel discards it, and a fresh
-  // edit session reads the saved configuration (Homework still there).
-  btn('Cancel').click();
-  await until(() => btn('Edit'), 'view mode after cancel');
-  btn('Edit').click();
-  await until(() => btn('Save Marks Setup'), 'edit mode again');
-  await until(() => rowOf('Homework'), 'homework row present again');
-  const hwRow2 = rowOf('Homework');
-  [...hwRow2.querySelectorAll('button')].find(b => b.textContent.trim() === 'Remove').click();
+  await menuPick(typeRowOf('Homework'), 'Remove');
+  await sleep(150);
+  report('removal asks first, and answering No keeps the type',
+    confirmTexts.some(t => t.includes('Homework')) && !!typeRowOf('Homework'), confirmTexts.join(' | '));
   confirmAnswer = true;
-  btn('Save Marks Setup').click();
-  await until(() => btn('Edit'), 'removal saved');
-  report('answering Yes removes the type and its scores together',
-    !(await db.Score.get(hw)));
+  await menuPick(typeRowOf('Homework'), 'Remove');
+  await sleep(150);
+  report('answering Yes removes the type', !typeRowOf('Homework'));
 }
 
-// Band validation: duplicate letters are refused.
-await openMarksEdit();
+// Band validation: duplicate letters are refused, in the band's own row editor.
 {
-  const bandsH3 = [...view().querySelectorAll('h3')].find(h => h.textContent.trim() === 'Grade Bands');
-  const bandInputs = [...view().querySelectorAll('input')].filter(i =>
-    (bandsH3.compareDocumentPosition(i) & window.Node.DOCUMENT_POSITION_FOLLOWING) && i.type === 'text');
-  type(bandInputs[2], 'A'); // third band's letter duplicates the first
-  btn('Save Marks Setup').click();
-  await sleep(250);
+  await gotoSettings();
+  const third = [...view().querySelectorAll('.sk-band-row')][2];
+  await menuPick(third, 'Edit');
+  await until(editorEl, 'band editor');
+  type([...editorEl().querySelectorAll('input')].find(i => i.type === 'text'), 'A'); // duplicates the first band's letter
+  await saveRow();
   report('duplicate band letters are refused with a plain error',
-    view().textContent.includes('Save Marks Setup') && /Two grade bands use the grade/.test(view().textContent),
+    /Two grade bands use the grade/.test(view().textContent) && !!editorEl(),
     view().textContent.replace(/\s+/g, ' ').slice(0, 200));
-  btn('Cancel').click();
-  await until(() => btn('Edit'), 'edit cancelled');
+  [...editorEl().querySelectorAll('button')].find(b => b.textContent.trim() === 'Cancel').click();
+  await sleep(100);
+  report('Cancel closes the row editor and leaves the saved band as it was', !editorEl() && [...view().querySelectorAll('.sk-setup-grade')][2].textContent !== 'A');
 }
 
 // ---------------------------------------------------------------------------
@@ -352,14 +348,14 @@ await openPupil(ada, 'Adaeze Obi');
 // ---------------------------------------------------------------------------
 // C — Item 13: attendance as an automatic assessment.
 // ---------------------------------------------------------------------------
-await openMarksEdit();
+await gotoSettings();
 {
   const addAtt = btn('Add Attendance (automatic)');
-  report('edit mode offers Attendance (automatic) while it is absent', !!addAtt);
+  report('the Types header offers Attendance (automatic) while it is absent', !!addAtt);
   addAtt.click();
-  await sleep(120);
-  btn('Save Marks Setup').click();
-  await until(() => btn('Edit'), 'attendance type saved');
+  await until(editorEl, 'attendance editor');
+  await saveRow();
+  await until(() => typeRowOf('Attendance'), 'attendance type saved');
 }
 const D = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03'];
 for (const d of D) await db.Attendance.add({ pupil: ada, date: d, status: 'present' });
@@ -370,9 +366,9 @@ await db.Attendance.add({ pupil: chidi, date: D[1], status: 'present' });
 await db.Attendance.add({ pupil: chidi, date: D[2], status: 'absent' });
 // Dara and Ebele: no saved register days.
 // A marks-config save re-runs the attendance sync against the saved register.
-await openMarksEdit();
-btn('Save Marks Setup').click();
-await until(() => btn('Edit'), 'sync trigger save');
+await editType('Exam');
+await saveRow();
+await until(() => !editorEl(), 'sync trigger save');
 const autoOf = async (pid) => (await db.Score.list({ pupil: pid })).filter(s => s.auto === true);
 await until(async () => (await autoOf(ada)).length === 2, 'auto rows landed');
 {
@@ -397,9 +393,9 @@ await until(async () => (await autoOf(ada)).length === 2, 'auto rows landed');
   const daraRow = [...view().querySelectorAll('.sk-list-row')].find(r => r.textContent.includes('Dara Bello'));
   [...daraRow.querySelectorAll('button')].find(b => b.textContent.trim() === 'Present').click();
   await until(() => view().textContent.includes('Not saved yet'), 'draft staged');
-  await openMarksEdit();
-  btn('Save Marks Setup').click();
-  await until(() => btn('Edit'), 'sync with draft pending');
+  await editType('Exam');
+  await saveRow();
+  await until(() => !editorEl(), 'sync with draft pending');
   report('a staged draft does not move the attendance mark',
     (await db.Score.list({ pupil: dara })).filter(s => s.auto === true).length === 0);
   // Now save the register for real: the mark appears.
@@ -415,12 +411,11 @@ await until(async () => (await autoOf(ada)).length === 2, 'auto rows landed');
     daraAuto.length === 2 && daraAuto.every(s => s.score === 10), JSON.stringify(daraAuto.map(s => s.score)));
 }
 // Exclusion: Attendance not counted -> out of the pupil percentage.
-await openMarksEdit();
 {
-  const row = rowOf('Attendance');
-  [...row.querySelectorAll('input')].find(i => i.type === 'checkbox').click();
-  btn('Save Marks Setup').click();
-  await until(() => btn('Edit'), 'attendance excluded');
+  const ed = await editType('Attendance');
+  [...ed.querySelectorAll('input')].find(i => i.type === 'checkbox').click();
+  await saveRow();
+  await until(() => !editorEl(), 'attendance excluded');
   const adaComputed = await db.Pupil.withComputed(await db.Pupil.get(ada));
   report('with Attendance excluded, Ada\u2019s percentage is back to the typed scores only (75.9)',
     adaComputed.averageScore === 75.9, String(adaComputed.averageScore));

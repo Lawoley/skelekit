@@ -94,7 +94,9 @@ const view = document.getElementById('view');
 // Phase 32: the app boots to Home now — settle there, then open the list.
 await until(() => document.querySelector('.sk-home'), 'home on boot');
 document.querySelector('.sk-home-pivot[data-view-target="pupils"]').click();
-await until(() => view.textContent.includes('Ngozi'), 'pupils list render');
+// Wait for the list rows themselves: the prepared print document (Part 7) carries the
+// names too and can render before the rows, so a page-text wait raced the list.
+await until(() => [...view.querySelectorAll('.sk-list-row')].some(r => r.textContent.includes('Ngozi')), 'pupils list render');
 
 function rowFor(name) {
   return [...view.querySelectorAll('.sk-list-row')].find(r => r.textContent.includes(name));

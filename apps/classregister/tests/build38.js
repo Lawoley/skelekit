@@ -139,7 +139,9 @@ async function gotoView(target, what) {
   await until(() => view.textContent.includes(what), target + ' view');
 }
 await gotoView('pupils', 'Students');
-await until(() => view.querySelector('.sk-list-summary'), 'pupils strip');
+// Wait for the strip's populated text, not the element: the summary node is
+// appended when the list shell renders, before the records are painted.
+await until(() => view.querySelector('.sk-list-summary')?.textContent.trim() === '6 students · 4 boys · 2 girls', 'pupils strip');
 report('pupils strip: count with the boy/girl split from the records',
   view.querySelector('.sk-list-summary').textContent.trim() === '6 students · 4 boys · 2 girls',
   view.querySelector('.sk-list-summary').textContent.trim());
@@ -158,6 +160,9 @@ const rowFor = (name) => [...view.querySelectorAll('.sk-list-row')].find(r => r.
 report('no pupil row carries an inline Delete',
   ![...view.querySelectorAll('.sk-list-row button')].some(b => b.textContent.trim() === 'Delete'));
 {
+  // Wait for the row itself: after the search is cleared the list re-paints,
+  // and the strip text can settle before the rows are appended.
+  await until(() => rowFor('Adaeze Obi'), 'Adaeze row');
   const row = rowFor('Adaeze Obi');
   row.querySelector('div').click();
   await until(() => row.querySelector('.sk-row-open'), 'pupil expansion');
@@ -171,6 +176,7 @@ report('no pupil row carries an inline Delete',
   await until(() => view.querySelector('h1')?.textContent === 'Students', 'back at pupils');
 }
 {
+  await until(() => rowFor('Bola Ahmed'), 'Bola row');
   const row = rowFor('Bola Ahmed');
   row.querySelector('.sk-row-actions').click();
   await until(() => document.querySelector('.sk-row-menu'), 'pupil menu');
@@ -306,13 +312,15 @@ report('no pupil row carries an inline Delete',
   await until(() => view.textContent.includes('Marks Setup') && view.textContent.includes('Grade Bands'), 'settings with bands');
   report('view mode shows the bands plainly, with remarks, and no inputs',
     view.textContent.includes('Excellent') && !view.querySelector('input[data-band-min]'));
-  [...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Edit').click();
-  await until(() => [...view.querySelectorAll('button')].some(b => b.textContent.trim() === 'Save Marks Setup'), 'marks edit mode');
-  const bandsH3 = [...view.querySelectorAll('h3')].find(h => h.textContent.trim() === 'Grade Bands');
-  const minInputs = [...view.querySelectorAll('input')].filter(i => i.type === 'number'
-    && (bandsH3.compareDocumentPosition(i) & window.Node.DOCUMENT_POSITION_FOLLOWING));
-  type(minInputs[0], '80');
-  [...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Save Marks Setup').click();
+  // Part 8: each band edits in its own row, through its ⋮ menu.
+  const bandRowA = view.querySelector('.sk-band-row');
+  bandRowA.querySelector('.sk-row-actions').click();
+  await until(() => document.querySelector('.sk-row-menu'), 'band row menu');
+  [...document.querySelectorAll('.sk-row-menu__row')].find(b => b.textContent.trim() === 'Edit').click();
+  await until(() => view.querySelector('.sk-setup-edit'), 'band row editor');
+  const minInput = [...view.querySelectorAll('.sk-setup-edit input')].find(i => i.type === 'number');
+  type(minInput, '80');
+  [...view.querySelectorAll('.sk-setup-edit button')].find(b => b.textContent.trim() === 'Save').click();
   await sleep(200);
   const adaC2 = await db.Pupil.withComputed(await db.Pupil.get(ada));
   report('editing band A to 80 moves 78.8% from A to B', adaC2.gradeBand === 'B', String(adaC2.gradeBand));

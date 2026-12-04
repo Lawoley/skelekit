@@ -81,7 +81,10 @@ report('boots to Home', true);
 
 // Home → Customers → detail, via the app's own controls.
 document.querySelector('.sk-home-pivot[data-view-target="customers"]').click();
-await until(() => view.querySelector('.sk-list-summary'), 'customers list');
+// Wait for the list rows themselves: the summary element is appended when
+// the list shell renders, before the rows are painted, so a summary wait
+// raced the row lookup.
+await until(() => [...view.querySelectorAll('.sk-list-row')].some(r => r.textContent.includes('Adaeze Obi')), 'customers list render');
 const row = [...view.querySelectorAll('.sk-list-row')].find(r => r.textContent.includes('Adaeze Obi'));
 row.querySelector('div').click();
 await until(() => row.querySelector('.sk-row-open'), 'row expansion');
