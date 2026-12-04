@@ -1,5 +1,10 @@
 // proof/part19-slimbar-gaps.mjs
 //
+// SUPERSEDED IN PART (Part 23): the single-row equal-gap assertions below describe the bar's old layout (every section packed
+// to the right in one row). The bar now spreads across its full width and takes two rows at 480px and below; those checks are
+// carried by proof/part23-slimbar-layout.mjs, which also folds in the still-valid ones (figure and name sharing one edge, centring
+// within a row, no overflow). This file is kept as the record of Part 19 and is not expected to pass against the current layout.
+//
 // Part 19 — real-browser proof that the pinned slim bar's sections are separated by ONE gap,
 // in both apps, light and dark, at 360px (and 320px). The bar is pinned by scrolling, then the
 // horizontal distance between every pair of neighbouring sections (name, each figure block,

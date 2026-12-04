@@ -9,6 +9,8 @@
  * bar and copies content into it when the content changes (identity edited,
  * headline set, online state changed), never on a scroll event.
  *
+ * Layout (kit/shell.css): wide, the identity cluster (badge, name) sits at one end and the
+ * figures at the other; at 480px and below the bar takes two rows (name row, then figures).
  * The bar mirrors four things from the hero: the identity line, the headline
  * figure(s), the online dot and the profile disc. Every figure is a block of its
  * own: the figure on the top line and its name set small directly beneath it. It is a visual duplicate, so
@@ -70,7 +72,10 @@ export function ensureSlimBar() {
   const name = mk('span', 'app-slimbar__name');
   const figures = mk('span', 'app-slimbar__figures');
   const dot = mk('span', 'offline-indicator app-slimbar__dot is-online');
-  bar.append(name, figures, dot);
+  // The badge keeps the status dot and the profile picture together at every width.
+  const badge = mk('span', 'app-slimbar__badge');
+  badge.append(dot);
+  bar.append(name, figures, badge);
   header.after(bar);
   // The collapse point: a zero-height snap target right after the bar. Together with the
   // snap rules in kit/shell.css it makes the page come to rest either at the top or fully
@@ -95,7 +100,7 @@ export function ensureSlimBar() {
     new MutationObserver(sync).observe(src, { attributes: true, attributeFilter: ['class'] });
   }
 
-  const parts = { header, bar, name, figures, dot };
+  const parts = { header, bar, name, figures, badge, dot };
   BOUND.set(header, parts);
   return parts;
 }

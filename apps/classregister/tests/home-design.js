@@ -238,16 +238,28 @@ report('and the setup prompt is gone', !view.querySelector('.sk-home-setup'));
   report('kit/slimbar.js writes no height, margin or transform', !/style\.(height|marginBottom|marginTop|transform)\s*=/.test(slimSrc));
   // Part 17: the bar's content row is a flex row in which the name takes the remaining width and the figure keeps its natural width (capped), so a long status never squeezes the name to a stub.
   // Part 19: the bar's sections are direct flex items (the figures wrapper is display: contents) separated by the one --slim-gap; the name sizes to its text and shrinks, the figure blocks keep their whole width.
-  report('the slim bar is a flex row of sections joined by one gap: the name shrinks to its text, the figure blocks keep their own whole width (Parts 16, 19)',
-    /\.app-slimbar \{[^}]*display: flex;/.test(css) && /\.app-slimbar \{[^}]*gap: var\(--slim-gap\);/.test(css) && /\.app-slimbar \{[^}]*--slim-gap: 8px;/.test(css) && /\.app-slimbar__name \{[^}]*flex: 0 1 auto;/.test(css) && /\.app-slimbar__figures \{ display: contents;/.test(css) && /\.app-slimbar__figure \{[^}]*flex: 0 0 auto;/.test(css) && !/\.app-slimbar__figure \{[^}]*max-width/.test(css));
+  // Part 23: the bar is a grid spread across its full width: identity cluster (badge, name) at one end, the figure blocks at the other, one --slim-gap inside each cluster; at 480px and below two rows (name row, figures row).
+  report('the slim bar is a grid spread across its full width, joined by the one gap: badge and name at the leading end, figure blocks at the trailing end, each block keeping its whole width (Parts 16, 19, 23)',
+    /\.app-slimbar \{[^}]*display: grid;/.test(css) && /\.app-slimbar \{[^}]*column-gap: var\(--slim-gap\);/.test(css) && /\.app-slimbar \{[^}]*--slim-gap: 8px;/.test(css) && !/\.app-slimbar \{[^}]*justify-content: flex-end/.test(css)
+    && /\.app-slimbar__badge \{[^}]*grid-column: 1;/.test(css) && /\.app-slimbar__name \{[^}]*grid-column: 2;/.test(css) && /\.app-slimbar__figures \{[^}]*grid-column: 4;[^}]*justify-self: end;[^}]*gap: var\(--slim-gap\);/.test(css)
+    && !/\.app-slimbar__figures \{ display: contents/.test(css) && /\.app-slimbar__figure \{[^}]*flex: 0 0 auto;/.test(css) && !/\.app-slimbar__figure \{[^}]*max-width/.test(css));
+  report('at 480px and below the slim bar takes two rows: the name centred on its own row with the badge at the row end, the figure blocks spread in equal tracks across the full width below (Part 23)',
+    /@media \(max-width: 480px\) \{\s*\.app-slimbar \{[^}]*grid-template-columns: var\(--slim-side\) minmax\(0, 1fr\) var\(--slim-side\);[^}]*grid-template-rows: 46px/.test(css)
+    && /@media \(max-width: 480px\)[\s\S]*?\.app-slimbar__name \{[^}]*grid-column: 2;[^}]*text-align: center;/.test(css) && /@media \(max-width: 480px\)[\s\S]*?\.app-slimbar__badge \{[^}]*grid-column: 3;[^}]*justify-self: end;/.test(css)
+    && /@media \(max-width: 480px\)[\s\S]*?\.app-slimbar__figures \{[^}]*grid-column: 1 \/ -1;[^}]*grid-row: 2;[^}]*grid-auto-columns: minmax\(0, 1fr\);/.test(css));
+  report('the bar height is one token, --slim-h (56px; 100px at 480px and below), and the pull-up margin, the snap target and the view minimum height all follow it (Parts 20, 23)',
+    /:root \{ --slim-h: 56px; \}/.test(css) && /@media \(max-width: 480px\) \{ :root \{ --slim-h: 100px; \} \}/.test(css) && /\.app-slimbar \{[^}]*height: var\(--slim-h\);[^}]*margin-top: calc\(-1 \* var\(--slim-h\)\);/.test(css)
+    && /\.app-slimbar-snap \{[^}]*scroll-margin-top: calc\(-1 \* var\(--slim-h\)\);/.test(css) && /\.view \{ min-height: calc\(100vh \+ var\(--slim-h\)\); min-height: calc\(100dvh \+ var\(--slim-h\)\); \}/.test(css)
+    && !/margin-top: -56px|scroll-margin-top: -56px|100dvh \+ 56px/.test(css));
+  report('the status dot and the profile picture share one badge element in the bar, and the picture is mounted into it', /badge\.append\(dot\)/.test(fs.readFileSync(new URL('slimbar.js', new URL('../../../kit/', import.meta.url)), 'utf8')) && /mountDisc\(slimParts\.bar, slimParts\.badge, true/.test(fs.readFileSync(new URL('profile.js', new URL('../../../kit/', import.meta.url)), 'utf8')));
   report('setHeroHeadline accepts a glance wording for the slim bar only, and the hero keeps the exact value',
     /glance/.test(fs.readFileSync(new URL('home.js', kitDir), 'utf8')));
   // KPI units: each figure is one defined block (label, figure, own sub-line), units divided, no empty cell.
   const units = [...document.querySelectorAll('.app-hero__headline .app-hero__unit')];
   report('every hero figure is one unit holding its label and figure', units.length >= 1 && units.every(u => u.querySelector('[class$="-label"]') && u.querySelector('[class$="-value"]')));
   report('a hero sub-line sits inside the unit of its own figure', [...document.querySelectorAll('.app-hero__headline-sub')].every(s => s.closest('.app-hero__unit') && s.closest('.app-hero__unit').querySelector('.app-hero__headline-value')));
-  report('the slim bar gives the name its share on a narrow phone: tighter padding at 400px and under, the one gap unchanged at every width, figures untouched',
-    /@media \(max-width: 400px\) \{[^}]*\.app-slimbar \{ padding: 0 12px; \}/.test(css) && !/@media \(max-width: (400|340)px\) \{[^}]*\.app-slimbar \{[^}]*(?<!-)gap:/.test(css) && !/@media \(max-width: 400px\) \{[^@]*\.app-slimbar__figure \{[^}]*font-size/.test(css));
+  report('the slim bar gives the name its share on a narrow phone: tighter side padding at 400px and under (only the sides, so the rows keep their height), the one gap unchanged at every width, figures untouched at 400px',
+    /@media \(max-width: 400px\) \{[^}]*\.app-slimbar \{ padding-left: 12px; padding-right: 12px; \}/.test(css) && !/@media \(max-width: (400|340)px\) \{[^}]*\.app-slimbar \{[^}]*(?<!-)(?<!column-)(?<!row-)gap:/.test(css) && !/@media \(max-width: 400px\) \{[^@]*\.app-slimbar__figure \{[^}]*font-size/.test(css) && !/@media \(max-width: (400|340)px\) \{[^}]*\.app-slimbar \{[^}]*padding: 0/.test(css));
   report('the slim bar name steps its type down (never below 0.8) and breaks a too-long word rather than clipping it',
     /NAME_STEPS = \[1, 0\.95, 0\.9, 0\.85, 0\.8\]/.test(slimSrc) && /overflowWrap = 'anywhere'/.test(slimSrc) && !/addEventListener\(\s*['"]scroll/.test(slimSrc));
   report('the stylesheet gives hero units tight spacing and a divider between them',

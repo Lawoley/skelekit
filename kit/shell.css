@@ -2001,34 +2001,46 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
   .app-header .sk-disc-menu { right: 24px; }
 }
 
-/* The slim bar: identity line, headline figure, online dot, profile disc. */
+/* The slim bar: identity line, headline figures, online dot, profile disc.
+   Part 23: the bar is a grid that spreads its contents across its full width.
+   Wide: the identity cluster (badge = dot + picture, then the name) at the leading end,
+   the figure blocks at the trailing end, one gap (--slim-gap) inside each cluster.
+   Phone (480px and below): two rows. Row 1 is the name's own row (name centred, the
+   badge at the row's end); row 2 spreads the figure blocks evenly across the full width.
+   --slim-h is the bar's real height at each width; the pull-up margin, the snap target
+   and the view's minimum height below all follow it (Part 20 resting states). */
+:root { --slim-h: 56px; }
+@media (max-width: 480px) { :root { --slim-h: 100px; } }
 .app-slimbar {
   --slim-gap: 8px; /* Part 19: the one gap between every pair of neighbouring sections */
+  --slim-side: 64px; /* phone: the width held free on each side of the name so it centres on the bar */
   position: sticky;
   top: 0;
   z-index: 100;
   box-sizing: border-box;
-  height: 56px;
-  margin-top: -56px;
-  display: flex;
+  height: var(--slim-h);
+  margin-top: calc(-1 * var(--slim-h));
+  display: grid;
+  grid-template-columns: auto minmax(0, auto) minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
+  column-gap: var(--slim-gap);
   align-items: center;
-  justify-content: flex-end;
-  gap: var(--slim-gap);
   padding: 0 16px;
   background: var(--hero-grad);
   color: #fff;
   border-radius: 0 0 24px 24px;
   box-shadow: 0 12px 28px -12px rgba(8,18,38,.45);
 }
+.app-slimbar__badge { grid-column: 1; grid-row: 1; display: flex; align-items: center; gap: var(--slim-gap); }
 .app-slimbar__name {
-  font-size: .9rem; font-weight: 700; line-height: 1.15; color: #fff; min-width: 0; flex: 0 1 auto; text-align: left;
+  grid-column: 2; grid-row: 1;
+  font-size: .9rem; font-weight: 700; line-height: 1.15; color: #fff; min-width: 0; text-align: left;
   overflow-wrap: normal; word-break: normal;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
 }
-/* The figures keep their whole width (they are short: a glance figure is a handful of
-   characters) and the identity takes what is left, wrapping at word breaks rather than
-   being cut for a figure's sake. */
-.app-slimbar__figures { display: contents; } /* the blocks are direct sections of the bar, so the one gap applies between them too */
+/* The figure blocks sit together at the trailing end; a glance figure is a handful of
+   characters, so each keeps its whole width. */
+.app-slimbar__figures { grid-column: 4; grid-row: 1; justify-self: end; display: flex; align-items: center; gap: var(--slim-gap); }
 /* Each figure is one block: the figure on the top line, its name small beneath it.
    A money figure is shortened at glance level (kit/money.js formatMoneyGlance), so it
    keeps this size at every width: no step-down, no size floor. */
@@ -2042,25 +2054,43 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 .app-slimbar .offline-indicator.app-slimbar__dot, .app-slimbar .app-header__disc { flex: none; }
 /* The online indicator shows its dot only; its words stay in the hero. */
 .app-slimbar .offline-indicator.app-slimbar__dot { margin: 0; font-size: 0; gap: 0; }
-.app-slimbar .sk-disc-menu { right: 16px; }
-/* On a narrow phone the bar spends less on padding and gaps so the name gets its
-   share; the figures keep their size. kit/slimbar.js steps the name's type down
-   only if its longest word still does not fit. */
+/* The picture is at the leading end on wide screens, so its menu opens from there. */
+.app-slimbar .sk-disc-menu { left: 16px; right: auto; }
+@media (min-width: 601px) {
+  .app-slimbar { padding: 0 24px; }
+  .app-slimbar .sk-disc-menu { left: 24px; }
+}
+/* Phone: two rows. */
+@media (max-width: 480px) {
+  .app-slimbar {
+    grid-template-columns: var(--slim-side) minmax(0, 1fr) var(--slim-side);
+    grid-template-rows: 46px minmax(0, 1fr);
+    row-gap: var(--slim-gap);
+    padding: 6px 16px;
+  }
+  .app-slimbar__badge { grid-column: 3; grid-row: 1; justify-self: end; }
+  .app-slimbar__name { grid-column: 2; grid-row: 1; text-align: center; }
+  .app-slimbar__figures {
+    grid-column: 1 / -1; grid-row: 2; justify-self: stretch;
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: center;
+  }
+  .app-slimbar__figure { align-items: center; text-align: center; min-width: 0; }
+  .app-slimbar__figure:first-child { align-items: flex-start; text-align: left; }
+  .app-slimbar__figure:last-child { align-items: flex-end; text-align: right; }
+  .app-slimbar__figure:only-child { align-items: center; text-align: center; }
+  .app-slimbar .sk-disc-menu { left: auto; right: 16px; }
+}
 @media (max-width: 400px) {
-  .app-slimbar { padding: 0 12px; }
+  .app-slimbar { padding-left: 12px; padding-right: 12px; }
   .app-slimbar .sk-disc-menu { right: 12px; }
 }
-/* Very narrow phones (320px class): two figure blocks plus the disc leave the name too little,
-   so the glance type steps down one notch (the hero and every record surface keep full size). */
+/* Very narrow phones (320px class): the glance type steps down one notch and the disc
+   to 40px (the hero and every record surface keep full size). */
 @media (max-width: 340px) {
-  .app-slimbar { padding: 0 10px; }
+  .app-slimbar { padding-left: 10px; padding-right: 10px; }
   .app-slimbar__figure { font-size: .88rem; }
   .app-slimbar__label { font-size: .62rem; }
   .app-slimbar .app-header__disc { width: 40px; height: 40px; }
-}
-@media (min-width: 601px) {
-  .app-slimbar { padding: 0 24px; }
-  .app-slimbar .sk-disc-menu { right: 24px; }
 }
 
 /* Resting states (Part 20). The hero is taller than a short page's scroll range, so a
@@ -2068,15 +2098,15 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
    phone the bar then formed only while the page was held past its end and sprang back
    on release. Two native rules fix that with no script in the scroll path:
    1. the view is always tall enough that the page can scroll past the hero and the bar
-      (the scroll range is at least the hero's height plus the bar's 56px);
+      (the scroll range is at least the hero's height plus the bar's height, --slim-h);
    2. scroll snapping (proximity) draws a page released near the hero into one of two
       resting states: the top (hero shown) or the collapse point (hero fully gone, the
       bar pinned, the view's first line just below the bar). Mid-page scrolling is
       untouched; snapping only acts near these two points. */
 html { scroll-snap-type: y proximity; }
 .app-header { scroll-snap-align: start; }
-.app-slimbar-snap { height: 0; scroll-snap-align: start; scroll-margin-top: -56px; }
-.view { min-height: calc(100vh + 56px); min-height: calc(100dvh + 56px); }
+.app-slimbar-snap { height: 0; scroll-snap-align: start; scroll-margin-top: calc(-1 * var(--slim-h)); }
+.view { min-height: calc(100vh + var(--slim-h)); min-height: calc(100dvh + var(--slim-h)); }
 @media print { html { scroll-snap-type: none; } .view { min-height: 0; } }
 
 /* Reduced motion: nothing in the header animates. The sticky bar is native

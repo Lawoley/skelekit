@@ -469,7 +469,7 @@ export function createProfile(schema) {
     if (slimParts) {
       const anonTitle = header.querySelector('.app-header__title');
       setSlimName(strong || (anonTitle ? anonTitle.textContent : ''));
-      mountDisc(slimParts.bar, slimParts.bar, true, { onProfile, onSettings });
+      mountDisc(slimParts.bar, slimParts.badge, true, { onProfile, onSettings });
     }
   }
 
