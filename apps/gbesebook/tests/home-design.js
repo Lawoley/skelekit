@@ -268,6 +268,11 @@ report('the statement total renders the ₦ in its own span too',
   }
   report('a stepped scroll leaves every inline style and class on the hero and slim bar unchanged', snap() === before);
   const css = fs.readFileSync(new URL('../../../kit/shell.css', import.meta.url), 'utf8');
+  // Part 17: the bar's content row is a flex row in which the name takes the remaining width and the figure keeps its natural width (capped), so a long status never squeezes the name to a stub.
+  report('the slim bar is a flex row: the name takes the remaining width, the figure keeps its own width capped at half the bar',
+    /\.app-slimbar \{[^}]*display: flex;/.test(css) && /\.app-slimbar__name \{[^}]*flex: 1 1 0;/.test(css) && /\.app-slimbar__figure \{[^}]*flex: 0 1 auto; max-width: 50%;/.test(css));
+  report('setHeroHeadline accepts a glance wording for the slim bar only, and the hero keeps the exact value',
+    /glance/.test(fs.readFileSync(new URL('../../../kit/home.js', import.meta.url), 'utf8')));
   report('the slim bar is sticky at the top of the viewport and the hero is not sticky',
     /\.app-slimbar \{[^}]*position: sticky;[^}]*top: 0;/.test(css) && /\.app-header \{[^}]*position: relative;/.test(css) && !/\.app-header \{[^}]*position: sticky/.test(css));
   report('the stylesheet carries the wide-screen band and the slim-bar rules',

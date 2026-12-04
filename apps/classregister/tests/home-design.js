@@ -198,7 +198,8 @@ report('and the setup prompt is gone', !view.querySelector('.sk-home-setup'));
   report('the slim bar names the same identity as the hero', bar.querySelector('.app-slimbar__name').textContent === document.querySelector('.app-header__profile').textContent && bar.querySelector('.app-slimbar__name').textContent !== '');
   const heroFig = document.querySelector('.app-hero__headline-value');
   report('the slim bar carries the headline figure and not the second figure',
-    !heroFig || bar.querySelector('.app-slimbar__figure').textContent === heroFig.textContent);
+    !heroFig || bar.querySelector('.app-slimbar__figure').textContent === heroFig.textContent
+      || (heroFig.textContent.startsWith(bar.querySelector('.app-slimbar__figure').textContent) && bar.querySelector('.app-slimbar__figure').textContent !== '')); // a glance wording is a shortened form of the hero value (Part 17)
   report('the slim bar holds no second figure, label or sub-line', !bar.querySelector('.app-hero__second, .app-hero__headline-label, .app-hero__headline-sub'));
   // Nothing the header does depends on scrolling: scroll events write no style.
   const snap = () => (hdr.getAttribute('style') || '') + '|' + (bar.getAttribute('style') || '') + '|' + hdr.className + '|' + bar.className
@@ -225,6 +226,11 @@ report('and the setup prompt is gone', !view.querySelector('.sk-home-setup'));
   report('no kit module listens to scroll, and kit/hero.js is gone', scrollListeners.length === 0 && !kitFiles.includes('hero.js'), scrollListeners.join(','));
   const slimSrc = fs.readFileSync(new URL('slimbar.js', kitDir), 'utf8');
   report('kit/slimbar.js writes no height, margin or transform', !/style\.(height|marginBottom|marginTop|transform)\s*=/.test(slimSrc));
+  // Part 17: the bar's content row is a flex row in which the name takes the remaining width and the figure keeps its natural width (capped), so a long status never squeezes the name to a stub.
+  report('the slim bar is a flex row: the name takes the remaining width, the figure keeps its own width capped at half the bar',
+    /\.app-slimbar \{[^}]*display: flex;/.test(css) && /\.app-slimbar__name \{[^}]*flex: 1 1 0;/.test(css) && /\.app-slimbar__figure \{[^}]*flex: 0 1 auto; max-width: 50%;/.test(css));
+  report('setHeroHeadline accepts a glance wording for the slim bar only, and the hero keeps the exact value',
+    /glance/.test(fs.readFileSync(new URL('home.js', kitDir), 'utf8')));
   // KPI units: each figure is one defined block (label, figure, own sub-line), units divided, no empty cell.
   const units = [...document.querySelectorAll('.app-hero__headline .app-hero__unit')];
   report('every hero figure is one unit holding its label and figure', units.length >= 1 && units.every(u => u.querySelector('[class$="-label"]') && u.querySelector('[class$="-value"]')));

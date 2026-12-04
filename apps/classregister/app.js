@@ -900,6 +900,7 @@ async function renderHomeView() {
     label: "Today's Attendance",
     value: marks.length === 0 ? 'Not marked yet' : `${present} of ${marks.length} present`,
     sub: attendanceSub || undefined,
+    glance: marks.length === 0 ? 'Not marked' : undefined,
   });
   const pivots = [
     { label: 'Students', view: 'pupils', icon: 'people' },

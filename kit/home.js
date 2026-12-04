@@ -21,8 +21,8 @@
  * Every figure is one defined unit (label, figure, own sub-line, tight spacing);
  * units are separated by a divider, in the hero and in the summary panel alike.
  *
- * export: setHeroHeadline({ label, value, sub, secondary: { label, value } }) — fills the header's
- *   .app-hero__headline slot (value: string or DOM node) and shows it.
+ * export: setHeroHeadline({ label, value, sub, glance, secondary: { label, value } }) — fills the header's
+ *   .app-hero__headline slot (value: string or DOM node) and shows it; glance (optional string) is a shorter wording for the slim bar only.
  * export: clearHeroHeadline() — empties and hides that slot.
  */
 
@@ -47,7 +47,7 @@ function heroSlot() {
   return document.querySelector('.app-hero__headline');
 }
 
-export function setHeroHeadline({ label, value, sub, secondary } = {}) {
+export function setHeroHeadline({ label, value, sub, secondary, glance } = {}) {
   const slot = heroSlot();
   if (!slot) return;
   slot.textContent = '';
@@ -89,7 +89,8 @@ export function setHeroHeadline({ label, value, sub, secondary } = {}) {
   }
   slot.removeAttribute('hidden');
   // The slim bar carries the headline figure alone (not the second figure).
-  setSlimFigure(value);
+  // `glance` is an optional shorter wording for the slim bar only.
+  setSlimFigure(glance !== undefined && glance !== null && glance !== '' ? glance : value);
 }
 
 export function clearHeroHeadline() {

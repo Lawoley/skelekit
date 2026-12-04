@@ -2005,10 +2005,9 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
   box-sizing: border-box;
   height: 56px;
   margin-top: -56px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
-  column-gap: 12px;
+  display: flex;
   align-items: center;
+  gap: 12px;
   padding: 0 16px;
   background: var(--hero-grad);
   color: #fff;
@@ -2018,11 +2017,18 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 .app-slimbar__name {
   font-size: .95rem; font-weight: 700; color: #fff;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+  flex: 1 1 0;
 }
-.app-slimbar__figure { font-size: 1.15rem; font-weight: 700; line-height: 1.2; white-space: nowrap; text-align: right; color: #fff; }
+/* The figure keeps its natural width (capped at half the bar) and the name
+   takes what is left, truncating with an ellipsis. A text status steps down in type. */
+.app-slimbar__figure {
+  flex: 0 1 auto; max-width: 50%; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  font-size: 1rem; font-weight: 700; line-height: 1.2; white-space: nowrap; text-align: right; color: #fff;
+}
+.app-slimbar .offline-indicator.app-slimbar__dot, .app-slimbar .app-header__disc { flex: none; }
 .app-slimbar__figure:empty { display: none; }
 /* The online indicator shows its dot only; its words stay in the hero. */
-.app-slimbar .offline-indicator.app-slimbar__dot { margin: 0; font-size: 0; gap: 0; }
+.app-slimbar .offline-indicator.app-slimbar__dot { margin: 0 0 0 auto; font-size: 0; gap: 0; }
 .app-slimbar .sk-disc-menu { right: 16px; }
 @media (min-width: 601px) {
   .app-slimbar { padding: 0 24px; }
