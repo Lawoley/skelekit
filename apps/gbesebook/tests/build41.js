@@ -21,6 +21,18 @@ import { dirname, join } from 'node:path';
 
 const appDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const html = readFileSync(join(appDir, 'index.html'), 'utf8');
+// The ledger below is seeded around a fixed "today" (2026-12-03). The test's
+// clock is pinned to that day (Part 1), so the Day/Week/Month assertions do
+// not depend on the date the suite happens to run.
+{
+  const RealDate = Date;
+  const FIXED = RealDate.parse('2026-12-03T12:00:00Z');
+  class PinnedDate extends RealDate {
+    constructor(...a) { if (a.length === 0) super(FIXED); else super(...a); }
+    static now() { return FIXED; }
+  }
+  globalThis.Date = PinnedDate;
+}
 const dom = new JSDOM(html, { url: 'http://localhost/apps/gbesebook/', pretendToBeVisual: true });
 
 globalThis.window = dom.window;

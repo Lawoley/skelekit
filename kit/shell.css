@@ -274,9 +274,8 @@ p + p { margin-top: var(--space-3); }
    ========================================================================= */
 
 .app-header {
-  position: sticky;
-  top: 0;
-  z-index: 100;
+  position: relative;
+  z-index: 101;
   background: var(--hero-grad);
   color: #fff;
   padding: 14px 16px 18px;
@@ -1255,6 +1254,7 @@ p + p { margin-top: var(--space-3); }
   }
 
   .app-header,
+  .app-slimbar,
   .btn,
   .sk-form,
   .sk-list,
@@ -1931,32 +1931,21 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 @media print { .sk-backup-prompt-slot, .sk-auto-backup { display: none !important; } }
 
 /* =========================================================================
-   HERO BAND AND COLLAPSING HEADER (Stage G)
-   Wide screens: the hero is a compact band, identity on one side and the
-   headline figure on the other. All widths: scrolling shrinks the hero into
-   a slim bar. kit/hero.js drives the collapse with transforms and opacity
-   only (the hero keeps its layout height, so nothing below it reflows); the
-   .is-collapsed rules below are the slim-bar layout, applied for the instant
-   of measurement and never while the page is painted.
+   HERO BAND AND STICKY SLIM BAR
+   The hero sits in normal flow and scrolls away with the page. Above 600px
+   wide it is a compact band: identity on one side, headline figure on the
+   other. The slim bar (identity line, headline figure, online dot, profile
+   disc) follows it in flow and is position: sticky; top: 0, so the browser
+   pins it once the hero has scrolled off. Its margin-top pulls it up under
+   the hero's bottom edge, so the two together take exactly the hero's height
+   and the bar is covered by the hero until the hero leaves. No script runs
+   while the page scrolls (kit/slimbar.js only builds the bar).
    ========================================================================= */
 
 .app-header { overflow: visible; }
-/* Compositor-only collapse: transforms and opacity, never layout, never a transition. */
-.app-header.is-collapsing,
-.app-header.is-collapsing .app-hero__greeting,
-.app-header.is-collapsing .app-hero__headline-value,
-.app-header.is-collapsing .app-header__title,
-.app-header.is-collapsing .offline-indicator,
-.app-header.is-collapsing .app-header__disc { will-change: transform; }
-/* The slim bar keeps the online dot only: the indicator's words fade with the
-   progress (gone by 40%), the dot (::before) keeps its own colour. */
-.app-header.is-collapsing .offline-indicator {
-  color: rgba(255,255,255, max(0, calc(.74 * (1 - var(--hero-p, 0) * 2.5))));
-  transition: none;
-}
 
 @media (min-width: 601px) {
-  .app-header:not(.is-collapsed) {
+  .app-header {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
     column-gap: 16px;
@@ -1964,53 +1953,57 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
     align-items: center;
     padding: 12px 24px 14px;
   }
-  .app-header:not(.is-collapsed) .app-hero__top { display: contents; }
-  .app-header:not(.is-collapsed) .app-header__title { grid-column: 1; grid-row: 1; }
-  .app-header:not(.is-collapsed) .offline-indicator { grid-column: 2; grid-row: 1; justify-self: end; margin-left: 0; }
-  .app-header:not(.is-collapsed) .app-header__disc { grid-column: 3; grid-row: 1; }
-  .app-header:not(.is-collapsed) .app-hero__greeting { grid-column: 1; grid-row: 2; margin-top: 0; }
-  .app-header:not(.is-collapsed) .app-hero__headline { grid-column: 2 / 4; grid-row: 2; margin-top: 0; text-align: right; }
-  .app-header:not(.is-collapsed) .app-hero__headline-value { font-size: 1.75rem; }
-  .app-header:not(.is-collapsed) .app-hero__headline { display: flex; flex-direction: row; justify-content: flex-end; align-items: stretch; gap: 28px; }
-  .app-header:not(.is-collapsed) .app-hero__headline[hidden] { display: none; }
-  .app-header:not(.is-collapsed) .app-hero__second { margin-top: 0; padding-top: 0; border-top: 0; padding-left: 28px; border-left: 1px solid rgba(255,255,255,.28); }
-  .app-header:not(.is-collapsed) .app-hero__second-value { font-size: 1.3rem; }
-  .app-header:not(.is-collapsed) .sk-disc-menu { right: 24px; }
+  .app-header .app-hero__top { display: contents; }
+  .app-header .app-header__title { grid-column: 1; grid-row: 1; }
+  .app-header .offline-indicator { grid-column: 2; grid-row: 1; justify-self: end; margin-left: 0; }
+  .app-header .app-header__disc { grid-column: 3; grid-row: 1; }
+  .app-header .app-hero__greeting { grid-column: 1; grid-row: 2; margin-top: 0; }
+  .app-header .app-hero__headline { grid-column: 2 / 4; grid-row: 2; margin-top: 0; text-align: right; }
+  .app-header .app-hero__headline-value { font-size: 1.75rem; }
+  .app-header .app-hero__headline { display: flex; flex-direction: row; justify-content: flex-end; align-items: stretch; gap: 28px; }
+  .app-header .app-hero__headline[hidden] { display: none; }
+  .app-header .app-hero__second { margin-top: 0; padding-top: 0; border-top: 0; padding-left: 28px; border-left: 1px solid rgba(255,255,255,.28); }
+  .app-header .app-hero__second-value { font-size: 1.3rem; }
+  .app-header .sk-disc-menu { right: 24px; }
 }
 
 /* The slim bar: identity line, headline figure, online dot, profile disc. */
-.app-header.is-collapsed {
+.app-slimbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  box-sizing: border-box;
+  height: 56px;
+  margin-top: -56px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto auto;
   column-gap: 12px;
   align-items: center;
-  padding: 6px 16px;
-  border-radius: 0 0 18px 18px;
+  padding: 0 16px;
+  background: var(--hero-grad);
+  color: #fff;
+  border-radius: 0 0 24px 24px;
+  box-shadow: 0 12px 28px -12px rgba(8,18,38,.45);
 }
-.app-header.is-collapsed .app-hero__top { display: contents; }
-.app-header.is-collapsed .app-header__title { display: none; grid-column: 1; }
-.app-header.is-collapsed.app-header--anon .app-header__title { display: block; }
-.app-header.is-collapsed .app-hero__greeting { grid-column: 1; grid-row: 1; margin: 0; min-width: 0; }
-.app-header.is-collapsed .app-hero__person,
-.app-header.is-collapsed .app-hero__subline,
-.app-header.is-collapsed .app-hero__headline-label,
-.app-header.is-collapsed .app-hero__headline-sub,
-.app-header.is-collapsed .app-hero__second { display: none; }
-.app-header.is-collapsed .app-hero__headline { grid-column: 2; grid-row: 1; margin: 0; text-align: right; }
-.app-header.is-collapsed .app-hero__headline { display: block; }
-.app-header.is-collapsed .app-hero__headline-value { font-size: 1.15rem; margin: 0; line-height: 1.2; white-space: nowrap; }
-.app-header.is-collapsed .offline-indicator { grid-column: 3; grid-row: 1; margin: 0; font-size: 0; gap: 0; }
-.app-header.is-collapsed .app-header__disc { grid-column: 4; grid-row: 1; }
-.app-header.is-collapsed .sk-disc-menu { right: 16px; }
+.app-slimbar__name {
+  font-size: .95rem; font-weight: 700; color: #fff;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+}
+.app-slimbar__figure { font-size: 1.15rem; font-weight: 700; line-height: 1.2; white-space: nowrap; text-align: right; color: #fff; }
+.app-slimbar__figure:empty { display: none; }
+/* The online indicator shows its dot only; its words stay in the hero. */
+.app-slimbar .offline-indicator.app-slimbar__dot { margin: 0; font-size: 0; gap: 0; }
+.app-slimbar .sk-disc-menu { right: 16px; }
+@media (min-width: 601px) {
+  .app-slimbar { padding: 0 24px; }
+  .app-slimbar .sk-disc-menu { right: 24px; }
+}
 
-/* Reduced motion: kit/hero.js snaps between expanded and slim (with
-   hysteresis) instead of following the scroll; nothing in the hero animates. */
+/* Reduced motion: nothing in the header animates. The sticky bar is native
+   browser behaviour and has no motion of its own to switch off. */
 @media (prefers-reduced-motion: reduce) {
-  .app-header, .app-header * { transition: none !important; animation: none !important; }
+  .app-header, .app-header *, .app-slimbar, .app-slimbar * { transition: none !important; animation: none !important; }
 }
-
-body { min-height: calc(100dvh + var(--hero-range, 0px)); }
-@media print { body { min-height: 0; } }
 
 /* Marks Setup, view mode (Stage H): rows in the standard card treatment, a summary strip for the total. */
 .sk-setup-list { display: flex; flex-direction: column; gap: var(--space-3); margin: var(--space-3) 0; }

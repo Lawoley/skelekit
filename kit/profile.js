@@ -13,7 +13,7 @@
  */
 
 import { renderRestoreEntry } from './restore-entry.js';
-import { initHeroCollapse } from './hero.js';
+import { ensureSlimBar, setSlimName } from './slimbar.js';
 
 const MAX_LOGO_LENGTH = 150000;
 
@@ -269,28 +269,19 @@ export function createProfile(schema) {
       .map(w => w.charAt(0).toUpperCase()).join('');
   }
 
-  // Mount the hero header: the profile disc in the top row, and the
-  // greeting row (decorative disc, display name, person name).
-  function mountHeader({ onProfile = null, onSettings = null } = {}) {
-    lastHeaderArgs = { onProfile, onSettings };
-    if (!logoListenerAdded && typeof window !== 'undefined') {
-      logoListenerAdded = true;
-      window.addEventListener('skelekit:logo', () => { if (lastHeaderArgs) mountHeader(lastHeaderArgs); });
-    }
-    const header = document.querySelector('.app-header');
-    if (!header) return;
-    const top = header.querySelector('.app-hero__top') || header;
+  // One disc and its menu in `root`, placed in `top`. The hero and the slim bar
+  // each carry one; they share this code and the same callbacks.
+  function mountDisc(root, top, slim, { onProfile, onSettings }) {
     const name = displayName();
     const person = personName();
-
-    let menu = header.querySelector('.sk-disc-menu');
+    let menu = root.querySelector('.sk-disc-menu');
     if (!menu) {
       menu = el('div', 'sk-disc-menu');
       menu.hidden = true;
-      header.appendChild(menu);
+      root.appendChild(menu);
     }
 
-    let btn = header.querySelector('.app-header__disc');
+    let btn = root.querySelector('.app-header__disc');
     if (!btn) {
       btn = el('button', 'app-header__disc');
       btn.type = 'button';
@@ -359,6 +350,7 @@ export function createProfile(schema) {
       btn.addEventListener('click', () => { if (menu.hidden) openMenu(); else closeMenu(); });
     }
     if (btn.parentNode !== top) top.appendChild(btn);
+    if (slim) btn.tabIndex = -1;
     if (onProfile) btn._skOnProfile = onProfile;
     if (onSettings) btn._skOnSettings = onSettings;
     const ownerName = person || name;
@@ -383,6 +375,24 @@ export function createProfile(schema) {
       btn.classList.remove('app-header__disc--set');
       btn.setAttribute('aria-label', 'Profile');
     }
+
+  }
+
+  // Mount the hero header: the profile disc in the top row, and the
+  // greeting row (decorative disc, display name, person name).
+  function mountHeader({ onProfile = null, onSettings = null } = {}) {
+    lastHeaderArgs = { onProfile, onSettings };
+    if (!logoListenerAdded && typeof window !== 'undefined') {
+      logoListenerAdded = true;
+      window.addEventListener('skelekit:logo', () => { if (lastHeaderArgs) mountHeader(lastHeaderArgs); });
+    }
+    const header = document.querySelector('.app-header');
+    if (!header) return;
+    const top = header.querySelector('.app-hero__top') || header;
+    const name = displayName();
+    const person = personName();
+
+    mountDisc(header, top, false, { onProfile, onSettings });
 
     let greeting = header.querySelector('.app-hero__greeting');
     if (!greeting) {
@@ -427,7 +437,15 @@ export function createProfile(schema) {
     greeting.style.display = (name || person || second) ? '' : 'none';
     // No identity set: the slim bar names the app instead.
     header.classList.toggle('app-header--anon', !(name || person || second));
-    initHeroCollapse(header);
+    // The slim bar that pins under the hero: identity line (the app's own name
+    // when no identity is set), the headline figure (kept current by
+    // setHeroHeadline), the online dot, and its own profile disc.
+    const slimParts = ensureSlimBar();
+    if (slimParts) {
+      const anonTitle = header.querySelector('.app-header__title');
+      setSlimName(strong || (anonTitle ? anonTitle.textContent : ''));
+      mountDisc(slimParts.bar, slimParts.bar, true, { onProfile, onSettings });
+    }
   }
 
   // The designed header unit for the Profile view; null when nothing is set.

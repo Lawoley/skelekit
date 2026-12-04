@@ -78,6 +78,16 @@ report('the header carries a Customer Advances figure', !!second && txt('.app-he
 report('it totals every advance balance (3,000 + 2,500 = 5,500)', txt('.app-hero__second-value').replace(/\D/g, '') === '5500', txt('.app-hero__second-value'));
 report('Total Outstanding stays the first figure, ₦5,000', txt('.app-hero__headline-label') === 'Total Outstanding' && txt('.app-hero__headline-value').replace(/\D/g, '') === '5000');
 report('the second figure is inside the same header', !!document.querySelector('.app-header .app-hero__second'));
+// Part 1 re-point: the slim bar is now its own sticky element, so the check
+// reads the DOM instead of the retired .is-collapsed CSS rules. It asserts the
+// same behaviour (outstanding figure kept, advances absent) from the rendered bar.
+const slimFigure = document.querySelector('.app-slimbar__figure');
+const heroOutstanding = document.querySelector('.app-hero__headline-main .app-hero__headline-value');
+report('the slim bar (read on Home, while the header is populated) hides the second figure and keeps the outstanding value',
+  !!slimFigure && !!heroOutstanding && slimFigure.textContent === heroOutstanding.textContent && slimFigure.textContent !== ''
+  && !document.querySelector('.app-slimbar .app-hero__second') && !slimFigure.textContent.includes(String(5500).replace(/(\d)(?=(\d{3})$)/, '$1,')),
+  slimFigure && slimFigure.textContent);
+
 report('it equals the Home Total in Advance stat',
   [...document.querySelectorAll('.sk-home-stat')].some(s => s.textContent.includes('Total in Advance') && s.textContent.replace(/\D/g, '').startsWith('5500')));
 
@@ -96,11 +106,6 @@ const secondRules = [rule(/\.app-hero__second-value \{[^}]*\}/), rule(/\.app-her
 report('the second figure colours are white-family or the hero muted token',
   /color: rgba\(255,255,255,\.82\)/.test(secondRules) && /var\(--hero-muted\)/.test(secondRules)
   && !/(red|green|--color-(debt|owe|pay|danger|success)|#[0-9a-f]{3,6})/i.test(secondRules), secondRules);
-report('the slim bar hides the second figure and keeps the outstanding value',
-  /\.app-header\.is-collapsed \.app-hero__second \{ display: none; \}/.test(css)
-  && /\.app-header\.is-collapsed \.app-hero__headline-value \{[^}]*font-size: 1\.15rem/.test(css)
-  && !/\.app-header\.is-collapsed \.app-hero__headline-value[^{]*\{[^}]*display: none/.test(css));
-
 // Kit stays generic: no secondary, none drawn.
 const { setHeroHeadline } = await import('../../../kit/home.js');
 setHeroHeadline({ label: 'X', value: '1' });

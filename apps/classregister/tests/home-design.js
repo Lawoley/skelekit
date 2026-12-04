@@ -178,83 +178,59 @@ report('the hero greeting now carries the school name',
   document.querySelector('.app-header__profile').textContent === 'Sunrise Academy');
 report('and the setup prompt is gone', !view.querySelector('.sk-home-setup'));
 
-// --- Stage G, reworked in Stage K: the hero band and the collapsing header -----
-// Stage K re-pointed these assertions from the height-and-margin mechanism to
-// the transform mechanism: the collapse is a translation of the sticky hero,
-// progress is a pure function of scrollY, and no layout property is written.
+// --- Hero band and the native sticky slim bar (Part 1) --------------------------
+// Part 1 replaced the Stage K scripted collapse (kit/hero.js, a transform
+// written from a scroll handler) with a native pattern: the hero scrolls away
+// in normal flow and a slim bar placed right after it is position: sticky;
+// top: 0. The assertions below pin the new mechanism: the bar's structure and
+// content, that scrolling writes nothing to the header, and that the
+// stylesheet carries the sticky rule and no scroll-linked transform.
 {
-  const { initHeroCollapse, computeHeroState, reducedMotionProgress, easeOut, indicatorOpacity, COLLAPSE_AT, EXPAND_AT } = await import('../../../kit/hero.js');
+  const fs = await import('node:fs');
   const hdr = document.querySelector('.app-header');
-  report('the hero is bound to the scroll-collapse behaviour on boot', !!initHeroCollapse(hdr) && initHeroCollapse(hdr) === initHeroCollapse(hdr));
-  const s0 = computeHeroState(0, 262, 56);
-  report('at scroll 0 the hero is expanded: no offset, no progress', s0.p === 0 && s0.offset === 0 && !s0.slim && !s0.collapsing);
-  const s1 = computeHeroState(100, 262, 56);
-  report('partway the collapse is a 100px translation at progress 100/206, and the state carries no height or margin',
-    s1.offset === 100 && s1.p === 100 / 206 && s1.collapsing && !s1.slim && !('height' in s1) && !('gap' in s1));
-  const s2 = computeHeroState(900, 262, 56);
-  report('past the range the hero rests fully slim, translated by the whole range',
-    s2.offset === 206 && s2.slim && s2.p === 1);
-  report('a hero with no range to collapse never moves', computeHeroState(500, 56, 56).offset === 0 && computeHeroState(500, 56, 56).p === 0);
-  let mono = true; let prev = -1;
-  for (let y = 0; y <= 300; y += 0.5) { const p = computeHeroState(y, 262, 56).p; if (p < prev) mono = false; prev = p; }
-  for (let y = 300; y >= 0; y -= 0.5) { const p = computeHeroState(y, 262, 56).p; if (p > prev) mono = false; prev = p; }
-  report('progress is monotonic in scrollY both ways, in half-pixel steps (no oscillation)', mono);
-  report('reduced motion snaps with hysteresis: collapses only past the upper threshold, expands only below the lower one',
-    COLLAPSE_AT > EXPAND_AT
-    && reducedMotionProgress(COLLAPSE_AT, 0) === 0 && reducedMotionProgress(COLLAPSE_AT + 1, 0) === 1
-    && reducedMotionProgress(EXPAND_AT + 1, 1) === 1 && reducedMotionProgress(EXPAND_AT, 1) === 1
-    && reducedMotionProgress(EXPAND_AT - 1, 1) === 0 && reducedMotionProgress((COLLAPSE_AT + EXPAND_AT) / 2, 0) === 0
-    && reducedMotionProgress((COLLAPSE_AT + EXPAND_AT) / 2, 1) === 1);
-  report('the easing and the indicator fade are bounded and start and end where they should',
-    easeOut(0) === 0 && easeOut(1) === 1 && easeOut(0.5) === 0.75 && indicatorOpacity(0) === 1 && indicatorOpacity(0.6) === 0 && indicatorOpacity(1) === 1);
-  const ctl = initHeroCollapse(hdr);
-  // jsdom has no layout: a hero reports 262px expanded and 56px in the slim
-  // layout (the measuring clone carries .is-collapsed).
-  Object.defineProperty(dom.window.HTMLElement.prototype, 'offsetHeight', { configurable: true, get() {
-    return this.classList.contains('app-header') ? (this.classList.contains('is-collapsed') ? 56 : 262) : 0; } });
-  ctl.measure();
-  const setY = (y) => { Object.defineProperty(dom.window, 'scrollY', { configurable: true, value: y }); return ctl.apply(); };
-  // The translation the hero carries, read back from its inline transform.
-  const ty = () => { const m = /translate3d\(0(?:px)?,\s*(-?[\d.]+)px/.exec(hdr.style.transform); return m ? Number(m[1]) : null; };
-  const noLayoutWrites = () => hdr.style.height === '' && hdr.style.marginBottom === '' && !hdr.classList.contains('is-collapsed') && document.querySelectorAll('.app-header').length === 1;
-  setY(0);
-  report('in the DOM, scroll 0 leaves the hero expanded and untransformed', !hdr.classList.contains('is-collapsing') && hdr.style.transform === '' && noLayoutWrites());
-  setY(100);
-  report('partway the hero is translated up by 100px with no height or margin written', hdr.classList.contains('is-collapsing') && ty() === -100 && noLayoutWrites());
-  setY(400);
-  report('scrolled far the hero is the slim bar, translated by the whole 206px range, layout untouched', hdr.classList.contains('is-slim') && ty() === -206 && noLayoutWrites());
-  setY(0);
-  report('scrolling back to the top expands it again', !hdr.classList.contains('is-slim') && !hdr.classList.contains('is-collapsing') && hdr.style.transform === '' && noLayoutWrites());
-  // Scroll events are coalesced into one write per animation frame.
-  await new Promise((r) => setTimeout(r, 60)); // let any pending real frame run first
-  const realRaf = dom.window.requestAnimationFrame;
-  let rafCalls = 0; let queued = null;
-  dom.window.requestAnimationFrame = (f) => { rafCalls += 1; queued = f; return 1; };
-  for (let i = 0; i < 20; i++) dom.window.dispatchEvent(new dom.window.Event('scroll'));
-  const oneFrame = rafCalls === 1;
-  Object.defineProperty(dom.window, 'scrollY', { configurable: true, value: 50 });
-  if (queued) queued(0);
-  const appliedInFrame = ty() === -50;
-  dom.window.dispatchEvent(new dom.window.Event('scroll'));
-  report('twenty scroll events in one frame schedule one animation frame, which applies the latest scrollY', oneFrame && appliedInFrame && rafCalls === 2, `raf calls ${rafCalls}`);
-  if (queued) { Object.defineProperty(dom.window, 'scrollY', { configurable: true, value: 0 }); queued(0); }
-  dom.window.requestAnimationFrame = realRaf;
-  const css = (await import('node:fs')).readFileSync(new URL('../../../kit/shell.css', import.meta.url), 'utf8');
+  const bar = document.querySelector('.app-slimbar');
+  report('the slim bar is built once, directly after the hero in document flow', !!bar && hdr.nextElementSibling === bar && document.querySelectorAll('.app-slimbar').length === 1);
+  report('the slim bar carries identity line, headline figure, online dot and its own profile disc',
+    !!bar.querySelector('.app-slimbar__name') && !!bar.querySelector('.app-slimbar__figure') && !!bar.querySelector('.app-slimbar__dot') && !!bar.querySelector('.app-header__disc'));
+  report('the slim bar is a visual duplicate: hidden from assistive technology, its disc out of the tab order',
+    bar.getAttribute('aria-hidden') === 'true' && bar.querySelector('.app-header__disc').tabIndex === -1);
+  report('the slim bar names the same identity as the hero', bar.querySelector('.app-slimbar__name').textContent === document.querySelector('.app-header__profile').textContent && bar.querySelector('.app-slimbar__name').textContent !== '');
+  const heroFig = document.querySelector('.app-hero__headline-value');
+  report('the slim bar carries the headline figure and not the second figure',
+    !heroFig || bar.querySelector('.app-slimbar__figure').textContent === heroFig.textContent);
+  report('the slim bar holds no second figure, label or sub-line', !bar.querySelector('.app-hero__second, .app-hero__headline-label, .app-hero__headline-sub'));
+  // Nothing the header does depends on scrolling: scroll events write no style.
+  const snap = () => (hdr.getAttribute('style') || '') + '|' + (bar.getAttribute('style') || '') + '|' + hdr.className + '|' + bar.className
+    + '|' + [...hdr.querySelectorAll('*')].map((n) => n.getAttribute('style') || '').join(',') + '|' + [...bar.querySelectorAll('*')].map((n) => n.getAttribute('style') || '').join(',');
+  const before = snap();
+  for (const y of [0, 40, 120, 260, 600, 120, 0]) {
+    Object.defineProperty(dom.window, 'scrollY', { configurable: true, value: y });
+    dom.window.dispatchEvent(new dom.window.Event('scroll'));
+    await new Promise((r) => setTimeout(r, 30));
+  }
+  report('a stepped scroll leaves every inline style and class on the hero and slim bar unchanged', snap() === before);
+  const css = fs.readFileSync(new URL('../../../kit/shell.css', import.meta.url), 'utf8');
+  report('the slim bar is sticky at the top of the viewport and the hero is not sticky',
+    /\.app-slimbar \{[^}]*position: sticky;[^}]*top: 0;/.test(css) && /\.app-header \{[^}]*position: relative;/.test(css) && !/\.app-header \{[^}]*position: sticky/.test(css));
   report('the stylesheet carries the wide-screen band and the slim-bar rules',
-    /@media \(min-width: 601px\)[\s\S]*\.app-header:not\(\.is-collapsed\)[\s\S]*grid-template-columns/.test(css)
-    && /\.app-header\.is-collapsed \.app-hero__headline-value/.test(css));
-  report('the stylesheet animates nothing in the collapse and turns all hero motion off under reduced motion',
-    !/sk-hero-settle/.test(css)
-    && /@media \(prefers-reduced-motion: reduce\) \{\s*\.app-header, \.app-header \* \{ transition: none !important; animation: none !important; \}/.test(css));
-  const heroSrc = (await import('node:fs')).readFileSync(new URL('../../../kit/hero.js', import.meta.url), 'utf8');
-  report('kit/hero.js writes no height or margin to the hero', !/style\.(height|marginBottom|marginTop)\s*=/.test(heroSrc));
+    /@media \(min-width: 601px\)[\s\S]*\.app-header \{[\s\S]*grid-template-columns/.test(css) && /\.app-slimbar__figure \{/.test(css));
+  report('the stylesheet has no scroll-linked header transform, will-change or collapse state',
+    !/is-collapsing|is-collapsed|is-slim|--hero-p|--hero-range/.test(css));
+  report('the stylesheet turns header transitions and animations off under reduced motion',
+    /@media \(prefers-reduced-motion: reduce\) \{\s*\.app-header, \.app-header \*, \.app-slimbar, \.app-slimbar \* \{ transition: none !important; animation: none !important; \}/.test(css));
+  const kitDir = new URL('../../../kit/', import.meta.url);
+  const kitFiles = fs.readdirSync(kitDir).filter((f) => f.endsWith('.js'));
+  const scrollListeners = kitFiles.filter((f) => /addEventListener\(\s*['"]scroll['"]|onscroll|IntersectionObserver/.test(fs.readFileSync(new URL(f, kitDir), 'utf8')));
+  report('no kit module listens to scroll, and kit/hero.js is gone', scrollListeners.length === 0 && !kitFiles.includes('hero.js'), scrollListeners.join(','));
+  const slimSrc = fs.readFileSync(new URL('slimbar.js', kitDir), 'utf8');
+  report('kit/slimbar.js writes no height, margin or transform', !/style\.(height|marginBottom|marginTop|transform)\s*=/.test(slimSrc));
   // KPI units: each figure is one defined block (label, figure, own sub-line), units divided, no empty cell.
   const units = [...document.querySelectorAll('.app-hero__headline .app-hero__unit')];
   report('every hero figure is one unit holding its label and figure', units.length >= 1 && units.every(u => u.querySelector('[class$="-label"]') && u.querySelector('[class$="-value"]')));
   report('a hero sub-line sits inside the unit of its own figure', [...document.querySelectorAll('.app-hero__headline-sub')].every(s => s.closest('.app-hero__unit') && s.closest('.app-hero__unit').querySelector('.app-hero__headline-value')));
   report('the stylesheet gives hero units tight spacing and a divider between them',
     /\.app-hero__unit \{[^}]*gap:2px/.test(css) && /\.app-hero__second \{[^}]*border-top:1px/.test(css)
-    && /\.app-header:not\(\.is-collapsed\) \.app-hero__second \{[^}]*border-left: 1px/.test(css));
+    && /\.app-header \.app-hero__second \{[^}]*border-left: 1px/.test(css));
   const kpiPanel = document.querySelector('.sk-home-panel');
   const kpiTiles = kpiPanel ? [...kpiPanel.querySelectorAll('.sk-home-stat')] : [];
   report('each summary figure is a tile with label, figure and its own sub-line together', kpiTiles.length > 0 && kpiTiles.every(t => t.querySelector('.sk-home-stat__label') && t.querySelector('.sk-home-stat__value')));

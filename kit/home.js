@@ -41,6 +41,8 @@ const ICONS = {
   person: SVG_OPEN + '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>',
 };
 
+import { setSlimFigure } from './slimbar.js';
+
 function heroSlot() {
   return document.querySelector('.app-hero__headline');
 }
@@ -86,6 +88,8 @@ export function setHeroHeadline({ label, value, sub, secondary } = {}) {
     slot.appendChild(box);
   }
   slot.removeAttribute('hidden');
+  // The slim bar carries the headline figure alone (not the second figure).
+  setSlimFigure(value);
 }
 
 export function clearHeroHeadline() {
@@ -93,6 +97,7 @@ export function clearHeroHeadline() {
   if (!slot) return;
   slot.textContent = '';
   slot.setAttribute('hidden', '');
+  setSlimFigure('');
 }
 
 function pivotMark(iconKey) {
