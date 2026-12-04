@@ -145,6 +145,8 @@ report('the Home view contains no Settings element (placement rule)', !view.text
 report('the hero headline renders ₦70,000 by default', headline().includes('₦70,000'), headline());
 await openCustomer();
 report('the customer figure renders ₦', figure() === 'Outstanding: ₦70,000', figure());
+// The order cards paint after the detail figure; wait for them before asserting.
+await until(() => view.textContent.includes('Total for goods:'), 'order card paints').catch(() => {});
 report('the order card renders ₦', view.textContent.includes('Total for goods: ₦20,000'));
 const waHref = () => decodeURIComponent((view.querySelector('.sk-whatsapp-remind') || {}).getAttribute?.('href') || '');
 report('the WhatsApp reminder renders ₦', waHref().includes('₦70,000'));

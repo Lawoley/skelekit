@@ -206,6 +206,8 @@ report('the balance followed: 2150', (await balanceOf(custId)) === 2150);
 
 // --- Delete lives in the payment form too --------------------------------------
 const ownCard = () => groups().find(g => g.textContent.includes('Order #2'));
+// The customer page re-renders after the save; wait for the card before tapping it.
+await until(() => ownCard() && ownCard().querySelector('.sk-order-paid'), 'order #2 card paints');
 click(ownCard().querySelector('.sk-order-paid'));
 await until(() => document.querySelector('#view h1').textContent === 'Edit Payment', 'own payment form');
 const ownForm = document.querySelector('#view form.sk-form');
