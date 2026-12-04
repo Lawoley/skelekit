@@ -353,6 +353,8 @@ const soloId = await db.Customer.add({ firstName: 'Solo', lastName: 'Order', pho
 await db.Entry.add({ customer: soloId, kind: 'credit', item: 'Rice', amount: 7000, date: today, orderId: 'ord-solo', orderNo: 1 });
 await openRow(await findCustomerRow('Solo Order'));
 await until(() => document.querySelector('h1.detail-name'), 'solo detail');
+// The name heading renders before the order list; wait for the list, then assert (Part 21: race fix, assertion unchanged).
+try { await until(() => viewText().includes('Order #1'), 'solo order card', 30000); } catch (_) { /* the check below reports it */ }
 check('solo order: the card is on the page', viewText().includes('Order #1'));
 const soloLine = $$('.sk-order-line-text')[0] || $$('.sk-list-row')[0];
 click(soloLine);

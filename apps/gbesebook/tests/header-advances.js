@@ -3,7 +3,7 @@
  *
  * Stage I — the GbeseBook header carries a second figure beside Total
  * Outstanding: Customer Advances, the total of every balance past zero.
- *   - it equals the Home "Total in Advance" stat and the Who Owes Me
+ *   - it is the all-time figure, not repeated on the Home card, and equals the Who Owes Me
  *     view's "Total in advance" line (one source of truth);
  *   - it sits in the header's own palette (no red or green on the blue);
  *   - the slim bar keeps the outstanding figure only (the stylesheet hides
@@ -90,8 +90,9 @@ report('the slim bar (read on Home, while the header is populated) names both fi
   && !document.querySelector('.app-slimbar .app-hero__second') && document.querySelector('.app-hero__headline-value').textContent.replace(/\D/g, '') === '5000',
   JSON.stringify(slimBlocks));
 
-report('it equals the Home Total in Advance stat',
-  [...document.querySelectorAll('.sk-home-stat')].some(s => s.textContent.includes('Total in Advance') && s.textContent.replace(/\D/g, '').startsWith('5500')));
+report('the Home card no longer repeats the all-time advance total (its cell is Advances Today)',
+  ![...document.querySelectorAll('.sk-home-stat')].some(s => s.textContent.includes('Total in Advance'))
+  && [...document.querySelectorAll('.sk-home-stat')].some(s => s.textContent.includes('Advances Today')));
 
 // Who Owes Me: the Advance Payments total is the same figure.
 const owingBtn = [...document.querySelectorAll('.sk-home-pivot')].find(p => p.textContent.includes('Who Owes Me'));

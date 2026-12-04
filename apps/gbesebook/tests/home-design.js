@@ -130,9 +130,9 @@ report('the KPIs live in exactly ONE panel', panels.length === 1);
 const stats = $$('.sk-home-stat', panels[0]);
 report('the panel holds the three remaining stats (the headline figure lives in the hero)', stats.length === 3, `${stats.length}`);
 const statByLabel = (label) => stats.find(t => t.querySelector('.sk-home-stat__label').textContent === label);
-report('each summary figure is a tile with label, figure and its own sub-line together', stats.every(t => t.querySelector('.sk-home-stat__label') && t.querySelector('.sk-home-stat__value'))
-  && /^(\d+ customers? in advance|No advances)$/.test(statByLabel('Total in Advance').querySelector('.sk-home-stat__sub').textContent));
-report('three tiles: the first spans the row, so the grid has no empty cell', panels[0].classList.contains('sk-home-panel--lead'));
+report('each summary figure is a tile with label and figure together; the card is the today card in importance order', stats.every(t => t.querySelector('.sk-home-stat__label') && t.querySelector('.sk-home-stat__value'))
+  && stats.map(t => t.querySelector('.sk-home-stat__label').textContent).join('|') === 'Goods Out Today|Paid Today|Advances Today');
+report('three tiles share one row of equal tracks, so the grid has no empty cell and no tile in a bigger slot', panels[0].classList.contains('sk-home-panel--trio') && !panels[0].classList.contains('sk-home-panel--lead'));
 const heroUnits = [...document.querySelectorAll('.app-hero__headline .app-hero__unit')];
 report('both hero figures are units holding their label and figure', heroUnits.length === 2 && heroUnits.every(u => u.querySelector('[class$="-label"]') && u.querySelector('[class$="-value"]')));
 report('the hero sub-line sits inside the unit of its own figure', document.querySelector('.app-hero__headline-sub').closest('.app-hero__unit').querySelector('.app-hero__headline-value') !== null);
@@ -148,7 +148,7 @@ const out = moneyParts(document.querySelector('.app-hero__headline-value'));
 report('₦550,000 renders with the ₦ in its own span, apart from the digits',
   out.ok && out.dig.textContent === '550,000',
   `sym=${out.sym && out.sym.textContent} digits=${out.dig && out.dig.textContent}`);
-const adv = moneyParts(statByLabel('Total in Advance').querySelector('.sk-home-stat__value'));
+const adv = moneyParts(statByLabel('Advances Today').querySelector('.sk-home-stat__value'));
 report('₦0 renders the same way', adv.ok && adv.dig.textContent === '0');
 const goods = moneyParts(statByLabel('Goods Out Today').querySelector('.sk-home-stat__value'));
 report('₦650,000 renders the same way', goods.ok && goods.dig.textContent === '650,000');

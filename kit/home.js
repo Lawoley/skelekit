@@ -158,8 +158,10 @@ export function renderHome({ identity = '', stats = [], pivots = [], setupPrompt
   if (Array.isArray(stats) && stats.length > 0) {
     const panel = document.createElement('div');
     panel.className = 'sk-home-panel';
-    // An odd count leaves no empty cell: the first tile spans the full row.
-    if (stats.length % 2 === 1) panel.classList.add('sk-home-panel--lead');
+    // No empty cell, no tile in a bigger slot than another: three tiles share one row of
+    // equal tracks; any other odd count lets the first tile span the full row.
+    if (stats.length === 3) panel.classList.add('sk-home-panel--trio');
+    else if (stats.length % 2 === 1) panel.classList.add('sk-home-panel--lead');
     for (const s of stats) {
       const cell = document.createElement('div');
       cell.className = 'sk-home-stat';

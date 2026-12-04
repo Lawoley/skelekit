@@ -73,8 +73,26 @@ export function fitFigure(el, inline = false) {
   return i;
 }
 
+/** Figures that share one panel step down together, so equal tiles carry equal type. */
+function evenOutPanels(root) {
+  for (const panel of root.querySelectorAll('.sk-home-panel')) {
+    const figs = [...panel.querySelectorAll('.sk-home-stat__value')];
+    let max = 0;
+    for (const f of figs) max = Math.max(max, Number(f.getAttribute('data-fit-step')) || 0);
+    if (max === 0) continue;
+    for (const f of figs) {
+      if ((Number(f.getAttribute('data-fit-step')) || 0) === max) continue;
+      f.style.removeProperty('font-size');
+      const base = parseFloat(getComputedStyle(f).fontSize);
+      f.style.fontSize = (base * FIT_STEPS[max]).toFixed(2) + 'px';
+      f.setAttribute('data-fit-step', String(max));
+    }
+  }
+}
+
 export function fitAll(root = document) {
   for (const el of root.querySelectorAll(BLOCK_FIGURES)) fitFigure(el, false);
+  evenOutPanels(root);
   for (const el of root.querySelectorAll(INLINE_FIGURES)) {
     if (el.closest(SKIP_INSIDE) || el.closest(BLOCK_FIGURES)) continue;
     fitFigure(el, true);

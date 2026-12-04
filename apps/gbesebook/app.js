@@ -231,12 +231,33 @@ function emailReminderUrl(customer, balance) { return 'mailto:' + customer.email
 
 async function deleteCustomerWithEntries(customer) { try { const entries = await db.Entry.list({ customer: customer.id }); const name = composePersonName(customer); if (entries.length === 0) { if (!confirm('Delete "' + name + '"? This cannot be undone.')) return false; } else { const n = entries.length; if (!confirm(name + ' has ' + n + ' ' + (n === 1 ? 'entry' : 'entries') + '. Deleting this customer will also delete all ' + n + ' ' + (n === 1 ? 'entry' : 'entries') + '. This cannot be undone.')) return false; for (const entry of entries) await db.Entry.remove(entry.id); } await db.Customer.remove(customer.id); return true; } catch (err) { alert('Delete failed: ' + err); return false; } }
 
+/**
+ * Advance money taken on one day: the net increase in the book's total advances
+ * caused by that day's entries and payments, never below zero. Uses the same
+ * entry data and the same totals function as Home's hero (totalsFromEnriched),
+ * over every customer's balance at the day before and at the end of the day.
+ */
+async function advancesToday(day) {
+  const entries = await db.Entry.list();
+  const before = new Map(), after = new Map();
+  for (const e of entries) {
+    const d = e.date ? String(e.date) : (e.createdAt ? String(e.createdAt).slice(0, 10) : '');
+    if (!d || d > day) continue;
+    const amt = Number(e.amount) || 0, signed = e.kind === 'payment' ? -amt : amt;
+    after.set(e.customer, (after.get(e.customer) || 0) + signed);
+    if (d < day) before.set(e.customer, (before.get(e.customer) || 0) + signed);
+  }
+  const asList = (m) => [...m.values()].map((balance) => ({ balance }));
+  return Math.max(0, totalsFromEnriched(asList(after)).advanceTotal - totalsFromEnriched(asList(before)).advanceTotal);
+}
+
 async function renderHomeView() {
   const customers = await db.Customer.list();
   const enrichedAll = [];
   for (const c of customers) enrichedAll.push(await db.Customer.withComputed(c));
-  const { outstanding, owingCount, advanceTotal, advanceCount } = totalsFromEnriched(enrichedAll);
+  const { outstanding, owingCount, advanceTotal } = totalsFromEnriched(enrichedAll);
   const todays = await db.Entry.list({ date: todayISO() });
+  const advanceToday = await advancesToday(todayISO());
   let goodsOut = 0, paidToday = 0;
   for (const e of todays) {
     if (e.kind === 'credit') goodsOut += Number(e.amount) || 0;
@@ -252,10 +273,9 @@ async function renderHomeView() {
     secondary: { label: 'Customer Advances', value: moneyNode(advanceTotal), amount: advanceTotal, glanceLabel: 'Advances' },
   });
   const stats = [
-    { label: 'Total in Advance', value: moneyNode(advanceTotal),
-      sub: advanceCount ? `${advanceCount} customer${advanceCount === 1 ? '' : 's'} in advance` : 'No advances' },
     { label: 'Goods Out Today', value: moneyNode(goodsOut) },
     { label: 'Paid Today', value: moneyNode(paidToday) },
+    { label: 'Advances Today', value: moneyNode(advanceToday) },
   ];
   const pivots = [
     { label: 'Customers', view: 'customers', icon: 'people', detail: `${customers.length} customer${customers.length === 1 ? '' : 's'} on your book` },

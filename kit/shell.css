@@ -1601,6 +1601,9 @@ p + p { margin-top: var(--space-3); }
 .sk-home-panel { background: var(--color-border-strong); border: 1px solid var(--color-border-strong); border-radius: var(--radius-card); box-shadow: var(--shadow-card); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; overflow: hidden; margin-bottom: 20px; }
 .sk-home-stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 16px 14px; background: var(--color-surface); }
 .sk-home-panel--lead > .sk-home-stat:first-child { grid-column: 1 / -1; }
+.sk-home-panel--trio { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sk-home-panel--trio > .sk-home-stat { padding: 14px 10px; justify-content: space-between; }
+.sk-home-panel--trio .sk-home-stat__label { white-space: normal; font-size: 0.85rem; line-height: 1.25; }
 .sk-home-stat__value { font-size: 1.3rem; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 .sk-home-stat__label { color: var(--color-text-secondary); font-weight: 600; font-size: 0.92rem; white-space: nowrap; }
 .sk-home-stat__sub { color: var(--color-text-secondary); font-size: 0.88rem; }

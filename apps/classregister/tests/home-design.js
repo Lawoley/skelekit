@@ -256,8 +256,10 @@ report('and the setup prompt is gone', !view.querySelector('.sk-home-setup'));
   const kpiPanel = document.querySelector('.sk-home-panel');
   const kpiTiles = kpiPanel ? [...kpiPanel.querySelectorAll('.sk-home-stat')] : [];
   report('each summary figure is a tile with label, figure and its own sub-line together', kpiTiles.length > 0 && kpiTiles.every(t => t.querySelector('.sk-home-stat__label') && t.querySelector('.sk-home-stat__value')));
-  report('an odd tile count makes the first tile span the row (no empty cell); an even count does not',
-    (kpiTiles.length % 2 === 1) === kpiPanel.classList.contains('sk-home-panel--lead')
+  report('three tiles share one row of equal tracks, any other odd count makes the first tile span the row (no empty cell); an even count does neither',
+    (kpiTiles.length % 2 === 1 && kpiTiles.length !== 3) === kpiPanel.classList.contains('sk-home-panel--lead')
+    && (kpiTiles.length === 3) === kpiPanel.classList.contains('sk-home-panel--trio')
+    && /\.sk-home-panel--trio \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); \}/.test(css)
     && /\.sk-home-panel--lead > \.sk-home-stat:first-child \{ grid-column: 1 \/ -1; \}/.test(css) && !/\.sk-home-panel:has\(/.test(css));
 }
 
