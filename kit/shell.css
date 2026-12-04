@@ -1608,7 +1608,7 @@ p + p { margin-top: var(--space-3); }
   box-shadow: 0 0 0 4px rgba(0,166,81,.16); outline:none; }
 select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2300A651' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat:no-repeat; background-position: right 12px center; padding-right:36px; }
-.sk-btn-row { display:flex; gap:10px; margin-top:4px; align-items:center; }
+.sk-btn-row { display:flex; flex-wrap:wrap; gap:10px; margin-top:4px; align-items:center; }
 .sk-label-suffix { color: var(--color-text-secondary); font-weight:400; }
 .sk-check-wrap { display:flex; align-items:center; gap:8px; }
 .sk-input { width:100%; min-height:50px; padding:12px 14px; font-family:inherit;
@@ -1641,17 +1641,22 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 .sk-batch-remove { width:44px; min-width:44px; height:44px; flex:none; background:none; border:none;
   color: var(--color-danger); font-size:1rem; cursor:pointer; padding:0;
   display:inline-flex; align-items:center; justify-content:center; }
-/* Narrow phones (<=380px): the line wraps into two rows. Row 1 is the item field
-   at full width; row 2 is Qty, Price, Amount and the remove button, each with its
-   own label above it. The head strip keeps only "Item" (above the first item field).
-   Inline widths on the cells are overridden with !important. */
-@media screen and (max-width: 380px) {
+/* Phones (<=600px): the line is two tiers so content is never squeezed. Tier 1 is the
+   item field on its own, taking the whole row width beside the 44px remove button.
+   Tier 2 is Qty, Price and Amount on one line under their own labels: Qty and Price
+   take flexible shares (min-width 0), and Amount is computed text, right-aligned,
+   sized to its figure (auto track, no wrapping) so a long total is always whole and
+   inside the card. The head strip keeps only "Item". Inline widths on the cells are
+   overridden with !important. */
+@media screen and (max-width: 600px) {
   .sk-batch-head > :nth-child(n+2) { display:none; }
   .sk-batch-row { display:grid; align-items:center; column-gap:6px; row-gap:2px;
-    grid-template-columns: 56px 84px minmax(0,1fr) 44px;
-    grid-template-rows: auto 16px 44px; }
-  .sk-batch-row > :nth-child(1) { grid-column:1 / -1; grid-row:1; width:auto !important;
-    margin-bottom:4px; }
+    grid-template-columns: minmax(0,1fr) minmax(0,1.6fr) auto 44px;
+    grid-template-rows: 44px 16px 44px; }
+  .sk-batch-row > * { min-width:0; }
+  .sk-batch-row > .sk-compact-input { padding-left:8px; padding-right:8px; }
+  .sk-batch-row > :nth-child(1) { grid-column:1 / 4; grid-row:1; width:auto !important;
+    flex:none !important; }
   .sk-batch-row::before, .sk-batch-row::after, .sk-batch-row > :nth-child(4)::before {
     font-size:.78rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase;
     color: var(--color-text-secondary); line-height:16px; height:16px; display:block; }
@@ -1659,10 +1664,11 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
   .sk-batch-row::after { content:"Price"; grid-column:2; grid-row:2; }
   .sk-batch-row > :nth-child(2) { grid-column:1; grid-row:3; width:auto !important; }
   .sk-batch-row > :nth-child(3) { grid-column:2; grid-row:3; width:auto !important; }
-  .sk-batch-row > :nth-child(4) { grid-column:3; grid-row:2 / 4; width:auto !important;
-    display:flex; flex-direction:column; align-items:flex-end; line-height:44px; }
+  .sk-batch-row > :nth-child(4) { grid-column:3 / 5; grid-row:2 / 4; width:auto !important;
+    min-width:max-content; display:flex; flex-direction:column; align-items:flex-end;
+    line-height:44px; white-space:nowrap; text-align:right; font-size:.9rem; }
   .sk-batch-row > :nth-child(4)::before { content:"Amount"; line-height:16px; }
-  .sk-batch-row > :nth-child(5) { grid-column:4; grid-row:3; }
+  .sk-batch-row > :nth-child(5) { grid-column:4; grid-row:1; }
 }
 .sk-kind { font-weight:700; }
 .sk-kind--credit { color: var(--color-danger); }
@@ -1899,7 +1905,7 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 .sk-btn-stack > * { width: 100%; }
 .sk-backup-group { margin-top: var(--space-4); }
 .sk-backup-subhead { margin: 0 0 var(--space-2); font-size: 0.95rem; font-weight: 600; color: var(--color-text-secondary); }
-.sk-btn-row > .btn { flex: 1 1 0; }
+.sk-btn-row > .btn { flex: 1 1 auto; }
 
 .sk-toggle-draft { outline: 2px dashed var(--color-accent); outline-offset: 2px; }
 

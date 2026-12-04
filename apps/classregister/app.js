@@ -2391,7 +2391,7 @@ async function renderScoresView(params = {}) {
         const row = el('div', 'sk-list-row');
         row.style.cssText = 'flex-wrap:wrap;align-items:center;gap:8px;';
         const name = el('div', null, personName(p));
-        name.style.flex = '1';
+        name.style.cssText = 'flex:1 1 160px;min-width:0;';
         const inp = el('input', 'sk-input');
         inp.type = 'text';
         inp.setAttribute('inputmode', 'decimal');

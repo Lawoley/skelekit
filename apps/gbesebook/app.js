@@ -1171,9 +1171,9 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   const headCell = (text, css) => { const s = el('span', null, text); s.style.cssText = css; return s; };
   head.append(
     headCell('Item', 'flex:1 1 auto;'),
-    headCell('Qty', 'width:52px;flex:0 0 52px;'),
-    headCell('Price', 'width:76px;flex:0 0 76px;'),
-    headCell('Amount', 'width:76px;flex:0 0 76px;text-align:right;'),
+    headCell('Qty', 'width:60px;flex:0 0 60px;'),
+    headCell('Price', 'width:96px;flex:0 0 96px;'),
+    headCell('Amount', 'width:120px;flex:0 0 120px;text-align:right;'),
     headCell('', 'width:28px;flex:0 0 28px;')
   );
   form.appendChild(head);
@@ -1204,16 +1204,16 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     qtyInput.type = 'text';
     qtyInput.setAttribute('inputmode', 'numeric');
     qtyInput.className = 'sk-compact-input';
-    qtyInput.style.cssText = 'width:52px;flex:0 0 52px;';
+    qtyInput.style.cssText = 'width:60px;flex:0 0 60px;min-width:0;';
 
     const priceInput = document.createElement('input');
     priceInput.type = 'text';
     priceInput.setAttribute('inputmode', 'decimal');
     priceInput.className = 'sk-compact-input';
-    priceInput.style.cssText = 'width:76px;flex:0 0 76px;';
+    priceInput.style.cssText = 'width:96px;flex:0 0 96px;min-width:0;';
 
     const totalEl = el('span', 'money', formatMoney(0));
-    totalEl.style.cssText = 'width:76px;flex:0 0 76px;text-align:right;';
+    totalEl.style.cssText = 'width:120px;flex:0 0 120px;text-align:right;white-space:nowrap;';
 
     const removeBtn = el('button', null, '✕');
     removeBtn.type = 'button';
