@@ -111,6 +111,12 @@ report('the identity second line composes Class+Arm, Term, Session',
   document.querySelector('.app-hero__subline')?.textContent || 'no subline');
 
 // --- Partial set: no dangling separators ---
+// Part 10: a saved session is chosen, never retyped, so it cannot be blanked from the form.
+// The no-dangling-separator check keeps its strictness by starting from a profile with no session.
+{
+  const stored = JSON.parse(localStorage.getItem('skelekit-classregister-profile'));
+  localStorage.setItem('skelekit-classregister-profile', JSON.stringify({ ...stored, session: '' }));
+}
 const form2 = await openProfile();
 type(form2.querySelector('[data-field="classArm"] input'), '');
 type(form2.querySelector('[data-field="session"] input'), '');

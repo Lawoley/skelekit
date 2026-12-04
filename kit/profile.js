@@ -33,6 +33,12 @@ export function createProfile(schema) {
 
   function isDeclared() { return decl.length > 0; }
 
+  // A field declared type: chooser is drawn by the app (it knows the choices):
+  // fn() returns an element, or a promise of one. If the element has getValue(),
+  // the form saves that; otherwise the stored value is kept as it is.
+  const fieldRenderers = {};
+  function setFieldRenderer(name, fn) { fieldRenderers[name] = fn; }
+
   function load() {
     const out = {};
     let raw = null;
@@ -160,6 +166,7 @@ export function createProfile(schema) {
     form.noValidate = true;
     const current = load();
     const inputs = {};
+    const choosers = {};
     for (const f of decl) {
       if (f.settings === true) continue;
       const wrap = el('div', 'sk-field');
@@ -167,6 +174,16 @@ export function createProfile(schema) {
       const label = el('label', null, f.label);
       if (f.showOptional === true) label.appendChild(el('span', 'sk-label-suffix', ' (optional)'));
       let input;
+      if (f.type === 'chooser' && fieldRenderers[f.name]) {
+        const host = el('div', 'sk-chooser-host');
+        const lab = el('label', null, f.label);
+        wrap.append(lab, host);
+        const put = (node) => { if (node) { host.appendChild(node); choosers[f.name] = node; } };
+        const made = fieldRenderers[f.name]();
+        if (made && typeof made.then === 'function') made.then(put); else put(made);
+        form.appendChild(wrap);
+        continue;
+      }
       if (f.type === 'select') {
         input = document.createElement('select');
         const blank = document.createElement('option');
@@ -208,6 +225,11 @@ export function createProfile(schema) {
       for (const name of Object.keys(inputs)) entered[name] = inputs[name].value;
       const values = { ...entered };
       const existing = load();
+      for (const f of decl) {
+        if (f.type !== 'chooser' || !fieldRenderers[f.name]) continue;
+        const node = choosers[f.name];
+        values[f.name] = node && typeof node.getValue === 'function' ? node.getValue() : existing[f.name];
+      }
       if (existing.logo) values.logo = existing.logo;
       const clean = save(values);
       markSeen();
@@ -600,7 +622,7 @@ export function createProfile(schema) {
 
   return {
     isDeclared, load, save, displayName, seen, markSeen,
-    shouldOfferSetup, renderProfileForm, renderSetupView, mountHeader,
+    setFieldRenderer, shouldOfferSetup, renderProfileForm, renderSetupView, mountHeader,
     renderProfileHeader, secondLine, renderLetterhead,
     getLogo, setLogo, clearLogo, processLogoFile,
   };

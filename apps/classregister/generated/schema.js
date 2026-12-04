@@ -230,7 +230,7 @@ export const schema = {
       { "name": "schoolName", "label": "School Name", "display": true },
       { "name": "className", "label": "Class" },
       { "name": "classArm", "label": "Class Arm", "showOptional": true, "attach": true },
-      { "name": "session", "label": "Academic Session" },
+      { "name": "session", "label": "Academic Session", "type": "chooser" },
       { "name": "term", "label": "Term", "type": "select", "values": ["First", "Second", "Third"], "lineSuffix": " Term" }
     ],
     "secondLine": ["className", "classArm", "term", "session"]

@@ -203,6 +203,13 @@ function closedSessions() {
     return o && Array.isArray(o.closed) ? o.closed.map(String) : [];
   } catch (_) { return []; }
 }
+// Every session ever started is recorded by name, open or closed.
+function startedSessions() {
+  try {
+    const o = JSON.parse(localStorage.getItem(SESSIONS_KEY) || '{}');
+    return o && Array.isArray(o.all) ? o.all.map(String) : [];
+  } catch (_) { return []; }
+}
 function isClosedSession(sess) {
   return closedSessions().includes(sess) && sess !== termStamp().session;
 }
@@ -227,6 +234,7 @@ async function knownSessions() {
   const home = termStamp().session;
   if (home) set.add(home);
   for (const x of closedSessions()) if (x) set.add(x);
+  for (const x of startedSessions()) if (x) set.add(x);
   for (const r of [...(await db.Score.list()), ...(await db.Attendance.list())]) if (r.session) set.add(r.session);
   return [...set];
 }
@@ -861,7 +869,9 @@ function renderSessionSettingsSection() {
     try { o = JSON.parse(localStorage.getItem(SESSIONS_KEY) || '{}') || {}; } catch (_) { o = {}; }
     const closed = Array.isArray(o.closed) ? o.closed.map(String) : [];
     if (cur.session && !closed.includes(cur.session)) closed.push(cur.session);
-    try { localStorage.setItem(SESSIONS_KEY, JSON.stringify({ ...o, closed })); } catch (_) { /* storage blocked */ }
+    const all = Array.isArray(o.all) ? o.all.map(String) : [];
+    for (const x of [cur.session, name]) if (x && !all.includes(x)) all.push(x);
+    try { localStorage.setItem(SESSIONS_KEY, JSON.stringify({ ...o, closed, all })); } catch (_) { /* storage blocked */ }
     profile.save({ ...profile.load(), session: name, term: 'First' });
     viewCtx = null;
     applyAssessmentConfig();
@@ -1187,6 +1197,40 @@ function renderCRSettingsSections() {
   }
 
   draw();
+}
+
+// Academic Session is chosen from every session that exists, never retyped.
+// Choosing one switches the whole app view to it; a closed one is view-only.
+// Only when no session exists yet (first setup) is a name typed, once.
+profile.setFieldRenderer('session', () => {
+  const home = termStamp().session;
+  // With no session named anywhere yet, the name field is drawn at once; otherwise the list is read.
+  if (!home && !closedSessions().length && !startedSessions().length) return firstSessionField();
+  return knownSessions().then((all) => {
+    const sessions = all.sort();
+    return sessions.length ? sessionChooser(sessions, home) : firstSessionField();
+  });
+});
+function firstSessionField() {
+  const inp = el('input', 'sk-input');
+  inp.type = 'text';
+  inp.id = 'profile-session';
+  inp.setAttribute('aria-label', 'Academic Session');
+  inp.placeholder = 'Name the first session, e.g. 2026/2027';
+  inp.getValue = () => inp.value.replace(/[;|]/g, '-').trim();
+  return inp;
+}
+function sessionChooser(sessions, home) {
+  const holder = el('div');
+  const list = forms.createOptionList({
+    options: sessions.map(x => ({ value: x, label: x + (x === home ? ' — open' : ' — closed, viewing only') })),
+    current: ctxNow().session,
+    ariaLabel: 'Academic Session',
+    onChoose: (x) => setViewCtx({ session: x, term: ctxNow().term }),
+  });
+  holder.appendChild(list);
+  holder.getValue = () => home;
+  return holder;
 }
 
 function renderSetupView() {
