@@ -353,11 +353,13 @@ export function createReportEngine(db) {
   // Columns
   // -------------------------------------------------------------------------
 
-  function buildColumns(sourceEntity, report, enrichInfo) {
+  function buildColumns(sourceEntity, report, enrichInfo, entityMap) {
     const columns = [];
     for (const field of sourceEntity.fields || []) {
       if (field.system) continue; // system fields are app-stamped, never printed as columns
-      columns.push({ label: humanLabel(field.name), field: field.name, type: field.type, kind: 'stored' });
+      const target = field.type === 'ref' && entityMap ? entityMap[field.target] : null;
+      const label = target ? (target.title || target.name) : humanLabel(field.name);
+      columns.push({ label, field: field.name, type: field.type, kind: 'stored' });
     }
     for (const comp of sourceEntity.computed || []) {
       // Skip parameter-dependent computed fields (rule mentions 'chosen')
@@ -503,7 +505,7 @@ export function createReportEngine(db) {
     rows = applyOrder(report.order, sourceEntity, rows);
 
     // 5. Columns
-    const columns = buildColumns(sourceEntity, report, enrichInfo);
+    const columns = buildColumns(sourceEntity, report, enrichInfo, entityMap);
 
     // 6. Resolve ref display labels
     const refFields = (sourceEntity.fields || []).filter(f => f.type === 'ref');

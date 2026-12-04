@@ -57,6 +57,19 @@ function humanLabel(name) {
 }
 
 /**
+ * Owner-facing label for a field. A ref field takes its target entity's
+ * display title (entity.title, else entity.name) from the schema; every other
+ * field keeps its humanised name.
+ */
+function fieldLabel(field, entityMap) {
+  if (field && field.type === 'ref' && entityMap) {
+    const t = entityMap[field.target];
+    if (t) return t.title || t.name;
+  }
+  return humanLabel(field.name);
+}
+
+/**
  * Find the first field of type 'text' on an entity; used as the display
  * label for ref selects and default list row titles.
  */
@@ -451,7 +464,7 @@ export function createFormEngine(db) {
     const displayMsg = (msg) => {
       let out = String(msg);
       for (const f of fields) {
-        out = out.split(`"${f.name}"`).join(`"${humanLabel(f.name)}"`);
+        out = out.split(`"${f.name}"`).join(`"${fieldLabel(f, entityMap)}"`);
       }
       return out;
     };
@@ -474,7 +487,7 @@ export function createFormEngine(db) {
       wrapper.setAttribute('data-field', name);
 
       const label = document.createElement('label');
-      label.textContent = humanLabel(name);
+      label.textContent = fieldLabel(field, entityMap);
       if (showOptional && !required) {
         const suffix = document.createElement('span');
         suffix.textContent = ' (optional)';
@@ -507,7 +520,7 @@ export function createFormEngine(db) {
         control = createRefPicker({
           schema,
           target,
-          placeholder: `— select ${target} —`,
+          placeholder: `— select ${fieldLabel(field, entityMap)} —`,
           recentsKey: `${schema.app || 'app'}.pickerRecents.${entityName}.${name}`,
         });
         if (initialValues && initialValues[name] !== undefined && initialValues[name] !== null) {

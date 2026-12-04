@@ -30,16 +30,16 @@ entities:
     computed:
       - name: attendancePercent
         from: Attendance
-        rule: "100 x (Attendance rows for this pupil with status = present) / (all Attendance rows for this pupil); empty if the pupil has no attendance rows"
+        rule: "100 x (Attendance rows for this student with status = present) / (all Attendance rows for this student); empty if the student has no attendance rows"
       - name: averageScore
         from: Score
-        rule: 'score percentage: 100 x (sum of Score.score over all Score rows for this pupil) / (sum of Score.maxScore over all Score rows for this pupil); empty if the pupil has no scores'
+        rule: 'score percentage: 100 x (sum of Score.score over all Score rows for this student) / (sum of Score.maxScore over all Score rows for this student); empty if the student has no scores'
       - name: gradeBand
         from: Score
-        rule: "from averageScore: A = 70-100, B = 60-69, C = 50-59, D = 45-49, E = 40-44, F = 0-39; empty if the pupil has no scores"
+        rule: "from averageScore: A = 70-100, B = 60-69, C = 50-59, D = 45-49, E = 40-44, F = 0-39; empty if the student has no scores"
       - name: subjectAverage
         from: Score
-        rule: "mean of Score.score for this pupil in one chosen subject; used by the pupil summary view"
+        rule: "mean of Score.score for this student in one chosen subject; used by the student summary view"
 
   - name: Subject
     title: Subject
@@ -89,7 +89,7 @@ reports:
   - name: classSummary
     title: "Class summary"
     source: Pupil
-    shows: "every pupil with their attendancePercent, averageScore and gradeBand"
+    shows: "every student with their attendancePercent, averageScore and gradeBand"
     order: "averageScore, highest first"
   - name: attendanceSummary
     title: "Attendance summary"
