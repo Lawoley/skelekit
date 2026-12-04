@@ -901,6 +901,7 @@ async function renderHomeView() {
     value: marks.length === 0 ? 'Not marked yet' : `${present} of ${marks.length} present`,
     sub: attendanceSub || undefined,
     glance: marks.length === 0 ? 'Not marked' : undefined,
+    barExtra: [{ label: 'Students', value: String(pupils.length) }],
   });
   const pivots = [
     { label: 'Students', view: 'pupils', icon: 'people' },

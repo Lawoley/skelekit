@@ -2046,10 +2046,35 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
   .app-slimbar__figures { gap: 8px; }
   .app-slimbar .sk-disc-menu { right: 12px; }
 }
+/* Very narrow phones (320px class): two figure blocks plus the disc leave the name too little,
+   so the glance type steps down one notch (the hero and every record surface keep full size). */
+@media (max-width: 340px) {
+  .app-slimbar { padding: 0 10px; gap: 5px; }
+  .app-slimbar__figures { gap: 6px; }
+  .app-slimbar__figure { font-size: .88rem; }
+  .app-slimbar__label { font-size: .62rem; }
+  .app-slimbar .app-header__disc { width: 40px; height: 40px; }
+}
 @media (min-width: 601px) {
   .app-slimbar { padding: 0 24px; }
   .app-slimbar .sk-disc-menu { right: 24px; }
 }
+
+/* Resting states (Part 20). The hero is taller than a short page's scroll range, so a
+   short page could only ever rest half-collapsed (hero tail over the bar), and on a
+   phone the bar then formed only while the page was held past its end and sprang back
+   on release. Two native rules fix that with no script in the scroll path:
+   1. the view is always tall enough that the page can scroll past the hero and the bar
+      (the scroll range is at least the hero's height plus the bar's 56px);
+   2. scroll snapping (proximity) draws a page released near the hero into one of two
+      resting states: the top (hero shown) or the collapse point (hero fully gone, the
+      bar pinned, the view's first line just below the bar). Mid-page scrolling is
+      untouched; snapping only acts near these two points. */
+html { scroll-snap-type: y proximity; }
+.app-header { scroll-snap-align: start; }
+.app-slimbar-snap { height: 0; scroll-snap-align: start; scroll-margin-top: -56px; }
+.view { min-height: calc(100vh + 56px); min-height: calc(100dvh + 56px); }
+@media print { html { scroll-snap-type: none; } .view { min-height: 0; } }
 
 /* Reduced motion: nothing in the header animates. The sticky bar is native
    browser behaviour and has no motion of its own to switch off. */

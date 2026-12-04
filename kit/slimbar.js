@@ -72,6 +72,12 @@ export function ensureSlimBar() {
   const dot = mk('span', 'offline-indicator app-slimbar__dot is-online');
   bar.append(name, figures, dot);
   header.after(bar);
+  // The collapse point: a zero-height snap target right after the bar. Together with the
+  // snap rules in kit/shell.css it makes the page come to rest either at the top or fully
+  // collapsed (hero gone, bar pinned), never half way. It is a plain element, not script.
+  const snap = mk('div', 'app-slimbar-snap');
+  snap.setAttribute('aria-hidden', 'true');
+  bar.after(snap);
   if (typeof window !== 'undefined') window.addEventListener('resize', scheduleFit);
   if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) document.fonts.ready.then(scheduleFit);
 

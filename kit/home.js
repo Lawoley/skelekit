@@ -21,7 +21,7 @@
  * Every figure is one defined unit (label, figure, own sub-line, tight spacing);
  * units are separated by a divider, in the hero and in the summary panel alike.
  *
- * export: setHeroHeadline({ label, value, sub, glance, glanceLabel, amount, secondary: { label, value, glanceLabel, amount } }) — fills the header's
+ * export: setHeroHeadline({ label, value, sub, barExtra, glance, glanceLabel, amount, secondary: { label, value, glanceLabel, amount } }) — fills the header's
  *   .app-hero__headline slot (value: string or DOM node) and shows it. The slim bar carries every figure as a block
  *   (figure over its name). Glance wording is for the slim bar only: `glance` is a shorter text for the figure,
  *   `amount` (a number) is shortened by formatMoneyGlance (2,700,000 -> 2.70M), `glanceLabel` is a shorter name
@@ -51,7 +51,7 @@ function heroSlot() {
   return document.querySelector('.app-hero__headline');
 }
 
-export function setHeroHeadline({ label, value, sub, secondary, glance, glanceLabel, amount } = {}) {
+export function setHeroHeadline({ label, value, sub, secondary, glance, glanceLabel, amount, barExtra } = {}) {
   const slot = heroSlot();
   if (!slot) return;
   slot.textContent = '';
@@ -102,6 +102,9 @@ export function setHeroHeadline({ label, value, sub, secondary, glance, glanceLa
   if (secondary && typeof secondary === 'object' && secondary.label) {
     blocks.push({ label: secondary.glanceLabel || secondary.label, value: glanceOf(secondary.glance, secondary.amount, secondary.value) });
   }
+  // barExtra: further { label, value } blocks for the slim bar only (the hero does not repeat them).
+  // The value is shown as given (a count is never shortened).
+  if (Array.isArray(barExtra)) for (const b of barExtra) if (b && b.label && b.value !== undefined && b.value !== null) blocks.push({ label: b.label, value: b.value });
   setSlimFigures(blocks);
 }
 

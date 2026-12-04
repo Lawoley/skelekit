@@ -199,11 +199,17 @@ report('and the setup prompt is gone', !view.querySelector('.sk-home-setup'));
   const heroFig = document.querySelector('.app-hero__headline-value');
   const barFig = bar.querySelector('.app-slimbar__figure');
   const barVal = barFig.querySelector('.app-slimbar__value').textContent;
-  // Part 16: the single attendance figure is one block, figure over its name (the hero's words); a glance wording is a shortened form of the hero value (Part 17).
-  report('the slim bar carries the attendance figure with its name beneath it, and not a second figure',
+  // Part 16: each figure is one block, figure over its name; a glance wording is a shortened form of the hero value (Part 17).
+  // Part 20: the bar carries two blocks, Attendance first and Students second (the student count, never shortened).
+  const barFigs = [...bar.querySelectorAll('.app-slimbar__figure')];
+  report('the slim bar carries the attendance figure first, with its name beneath it',
     !heroFig || ((barVal === heroFig.textContent || (heroFig.textContent.startsWith(barVal) && barVal !== ''))
       && barFig.querySelector('.app-slimbar__label').textContent === document.querySelector('.app-hero__headline-label').textContent
-      && bar.querySelectorAll('.app-slimbar__figure').length === 1));
+      && barFigs[0] === barFig));
+  const stuFig = barFigs[1];
+  report('the slim bar carries Students second: the exact student count over its name, and exactly two blocks',
+    barFigs.length === 2 && !!stuFig && stuFig.querySelector('.app-slimbar__label').textContent === 'Students'
+      && /^\d+$/.test(stuFig.querySelector('.app-slimbar__value').textContent));
   report('the slim bar holds no second figure, label or sub-line', !bar.querySelector('.app-hero__second, .app-hero__headline-label, .app-hero__headline-sub'));
   // Nothing the header does depends on scrolling: scroll events write no style.
   const snap = () => (hdr.getAttribute('style') || '') + '|' + (bar.getAttribute('style') || '') + '|' + hdr.className + '|' + bar.className
