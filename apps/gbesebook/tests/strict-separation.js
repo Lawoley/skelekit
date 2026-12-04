@@ -189,6 +189,7 @@ report('the goods grew to 3000 and the balance followed: 2200',
   (await balanceOf(custId)) === 2200);
 
 // --- The stamped payment edits through the payment form -----------------------
+await until(() => goodsCard(), 'goods card re-renders after edit');
 click(goodsCard().querySelector('.sk-order-paid'));
 await until(() => document.querySelector('#view h1').textContent === 'Edit Payment', 'payment edit form');
 const payEdit = document.querySelector('#view form.sk-form');
