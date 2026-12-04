@@ -219,9 +219,8 @@ if (invPicker) {
   await until(() => invPicker.querySelector('.sk-ref-picker-button').textContent.includes('Ebunoluwa Ojo'),
     'invoice customer chosen');
 }
-report('the invoice form renders no payment field (Phase 36)',
-  !$$('label', invForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now')
-  && !invForm.textContent.includes('Paid Now'));
+report('the invoice create form renders an optional Paid Now field (Part 4)',
+  $$('label', invForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now'));
 const before = (await db.Entry.list({ customer: custId })).length;
 submitForm(invForm);
 await until(() => {

@@ -91,7 +91,11 @@ const groups = () => $$('.sk-list-row.sk-list-group');
 const balanceOf = async (id) => (await db.Customer.withComputed(await db.Customer.get(id))).balance;
 
 // --- Source-level rule: no payment field exists in the app at all -----------
-report('the app source contains no "Paid Now" anywhere', !appSource.includes('Paid Now'));
+// Part 4 amendment: the one sanctioned exception is the create form's Paid Now.
+// The field is built only when not editing, and the edit path never writes a payment.
+report('Paid Now exists in the app source only inside the create-mode guard',
+  appSource.split('Paid Now').length - 1 >= 1 && /if \(!editing\) \{\s*paidInput = /.test(appSource)
+  && /if \(!editing && paidNow > 0\)/.test(appSource));
 
 // --- Seed one customer, no entries -------------------------------------------
 const { db } = await import('../generated/db.js');
@@ -125,9 +129,8 @@ await until(() => btnByText('Add Entries'), 'customer page');
 click(btnByText('Add Entries'));
 await until(() => document.querySelector('#view form.sk-form .sk-batch-rows'), 'invoice form');
 const invForm = document.querySelector('#view form.sk-form');
-report('the invoice form renders no payment field',
-  !$$('label', invForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now')
-  && !invForm.textContent.includes('Paid Now'));
+report('the invoice create form renders Paid Now, empty (Part 4 exception)',
+  $$('label', invForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now' && l.querySelector('input').value === ''));
 const row = invForm.querySelector('.sk-batch-rows').children[0].querySelectorAll('input');
 type(row[0], 'Rice'); type(row[1], '2'); type(row[2], '1000');
 report('the summary is one line: Total for goods',

@@ -1110,9 +1110,12 @@ function makePaymentForm({ customerId = null, customerName = null, onCancel, onS
 }
 
 /**
- * The invoice form: goods only (Phase 36, strict separation). A payment
- * stamped on the order is displayed on the order card but is never read for
- * writing, updated or deleted here; it is edited from the payment form.
+ * The invoice form. Editing is goods only (Phase 36, strict separation): a
+ * payment stamped on an order is displayed on the order card but is never
+ * read for writing, updated or deleted from the edit form; it is edited from
+ * the payment form. Creating an order is the one sanctioned exception
+ * (Part 4): an optional Paid Now amount saves with the goods as one order,
+ * the payment carrying the same Order number and date.
  */
 function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, onSaved = null, editOrder = null, onDeleted = null }) {
   const editing = editOrder != null;
@@ -1277,6 +1280,35 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
   addRowBtn.addEventListener('click', () => makeRow());
   form.appendChild(addRowBtn);
 
+  // Paid Now: create mode only, optional, part of the draft until Save.
+  let paidInput = null;
+  let paidErrorEl = null;
+  if (!editing) {
+    paidInput = document.createElement('input');
+    paidInput.type = 'text';
+    paidInput.setAttribute('inputmode', 'decimal');
+    paidInput.className = 'sk-compact-input';
+    paidInput.style.width = '160px';
+    const paidLabel = document.createElement('label');
+    paidLabel.className = 'sk-date-label';
+    paidLabel.style.cssText = 'display:flex;align-items:center;gap:10px;';
+    paidLabel.appendChild(document.createTextNode('Paid Now'));
+    paidLabel.appendChild(paidInput);
+    form.appendChild(paidLabel);
+    paidErrorEl = el('div', 'sk-inline-error');
+    paidErrorEl.style.display = 'none';
+    form.appendChild(paidErrorEl);
+    const paidProblem = () => {
+      const raw = paidInput.value.trim();
+      if (raw === '') return null;
+      const n = looseNum(raw);
+      return (Number.isNaN(n) || n < 0) ? 'Paid Now must be a number, 0 or more.' : null;
+    };
+    paidInput.addEventListener('blur', () => { const m = paidProblem(); paidErrorEl.textContent = m || ''; paidErrorEl.style.display = m ? '' : 'none'; });
+    paidInput.addEventListener('input', () => { if (!paidProblem()) { paidErrorEl.textContent = ''; paidErrorEl.style.display = 'none'; } });
+    paidInput.paidProblem = paidProblem;
+  }
+
   const summary = el('div', 'sk-batch-summary');
   const goodsEl = el('span', 'money');
   const goodsLine = el('div', null, 'Total for goods: ');
@@ -1319,6 +1351,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       ? editOrder.reduce((max, r) => (String(r.date || '') > max ? String(r.date || '') : max), '')
       : todayISO();
     if (customerPicker && !editing) customerPicker.value = '';
+    if (paidInput) { paidInput.value = ''; paidErrorEl.textContent = ''; paidErrorEl.style.display = 'none'; }
     showErrors([]);
     updateSummary();
   });
@@ -1340,7 +1373,7 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
     goodsEl.textContent = formatMoney(goods);
   }
   updateSummary();
-  const snapBatch = () => [dateInput.value, customerPicker ? String(customerPicker.value || '') : String(orderCustomerId || customerId || ''), ...rows.map(r => [r.itemInput.value, r.qtyInput.value, r.priceInput.value].join('~'))].join('|');
+  const snapBatch = () => [dateInput.value, customerPicker ? String(customerPicker.value || '') : String(orderCustomerId || customerId || ''), ...rows.map(r => [r.itemInput.value, r.qtyInput.value, r.priceInput.value].join('~')), paidInput ? paidInput.value : ''].join('|');
   let cleanBatch = snapBatch();
   registerDirtyCheck(() => wrap.isConnected && snapBatch() !== cleanBatch);
 
@@ -1406,6 +1439,11 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
       completed.push({ item, quantity: qty, unitPrice: price, amount: qty * price, entryId: row.entryId || null });
     });
     if (problems.length === 0 && completed.length === 0) problems.push('Add at least one item before saving.');
+    let paidNow = 0;
+    if (paidInput) {
+      const pp = paidInput.paidProblem();
+      if (pp) problems.push(pp); else if (paidInput.value.trim() !== '') paidNow = looseNum(paidInput.value.trim());
+    }
     if (!targetCustomerId) problems.unshift('Choose the customer first.');
     if (problems.length) { showErrors(problems); return; }
     const date = dateInput.value || todayISO();
@@ -1422,6 +1460,9 @@ function makeBatchEntryForm({ customerId = null, customerName = null, onCancel, 
         const fields = { customer: targetCustomerId, kind: 'credit', item: c.item, quantity: c.quantity, unitPrice: c.unitPrice, amount: c.amount, date, orderId: stamp.orderId, orderNo: stamp.orderNo };
         if (editing && c.entryId) await db.Entry.update(c.entryId, fields);
         else await db.Entry.add(fields);
+      }
+      if (!editing && paidNow > 0) {
+        await db.Entry.add({ customer: targetCustomerId, kind: 'payment', amount: paidNow, date, orderId: stamp.orderId, orderNo: stamp.orderNo });
       }
       if (editing) {
         const keptIds = new Set(completed.map(c => c.entryId).filter(id => id != null));

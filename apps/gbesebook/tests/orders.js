@@ -230,9 +230,8 @@ type(inputs[0], 'Rice'); type(inputs[1], '5'); type(inputs[2], '25000');
 click(btnByText('+ Add Item', batchForm));
 inputs = rowsHolder.children[1].querySelectorAll('input');
 type(inputs[0], 'Beans'); type(inputs[1], '5'); type(inputs[2], '50000');
-check('the invoice form renders no payment field (Phase 36: goods only)',
-  !$$('label', batchForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now')
-  && !batchForm.textContent.includes('Paid Now'));
+check('the invoice create form renders an empty optional Paid Now field (Part 4; edit forms still hold none)',
+  $$('label', batchForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now' && l.querySelector('input').value === ''));
 submitForm(batchForm);
 await until(() => !document.querySelector('#view form')
   && $$('.sk-list-row.sk-list-group').length === 1, 'the save renders as one order card');
@@ -672,9 +671,8 @@ await until(() => btnByText('Add Entries'), 'the Credit Only detail renders');
 click(btnByText('Add Entries'));
 await until(() => document.querySelector('#view form'), 'the create form opens');
 const lForm = document.querySelector('#view form');
-check('a fresh create form renders no payment field at all',
-  !$$('label', lForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now')
-  && !lForm.textContent.includes('Paid Now'));
+check('a fresh create form renders Paid Now, empty (Part 4: leaving it blank writes no payment)',
+  $$('label', lForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now' && l.querySelector('input').value === ''));
 check('the summary is one line — Total for goods only',
   !!lForm.querySelector('.sk-batch-summary')
   && !lForm.querySelector('.sk-batch-summary').textContent.includes('Paid'));

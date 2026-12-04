@@ -251,8 +251,10 @@ check('summary goods total is ₦210,000', summaryValue('Total for goods: ') ===
 click(btnByText('+ Add Item', batchForm));
 check('third (empty) row added', rowsHolder.children.length === 3);
 
-// Phase 36: the invoice form holds no payment field — goods only.
-check('the batch form renders no payment field', !batchForm.textContent.includes('Paid Now'));
+// Part 4: the create form carries an optional Paid Now field (empty here);
+// the summary stays the goods line alone. (Re-pointed from Phase 36's "no payment field".)
+check('the batch form renders an empty optional Paid Now field',
+  $$('label', batchForm).some(l => l.childNodes[0] && l.childNodes[0].textContent === 'Paid Now' && l.querySelector('input').value === ''));
 check('the summary is the goods line alone',
   summaryValue('Paid Now: ') === null && summaryValue("Added to What's Owed: ") === null);
 
@@ -378,8 +380,8 @@ click(btnByText('+ Add Item', gForm));
 gi = gRows.children[2].querySelectorAll('input');
 type(gi[0], 'Yam'); type(gi[1], '1'); type(gi[2], '8000');
 check('global summary goods is ₦43,000', summaryValueIn(gForm, 'Total for goods: ') === '₦43,000');
-check('the global form renders no payment field or Added line (Phase 36)',
-  summaryValueIn(gForm, "Added to What's Owed: ") === null && !gForm.textContent.includes('Paid Now'));
+check('the global form renders Paid Now (Part 4) and no Added line',
+  summaryValueIn(gForm, "Added to What's Owed: ") === null && gForm.textContent.includes('Paid Now'));
 submitForm(gForm);
 await until(() => !document.querySelector('#view form') && viewText().includes('Bala Musa'),
   'save returns to the entries view showing Bala');
