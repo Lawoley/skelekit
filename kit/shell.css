@@ -2082,3 +2082,12 @@ select.sk-control { background-image: url("data:image/svg+xml,%3Csvg xmlns='http
 .sk-ref-picker-results { display:flex; flex-direction:column; }
 .sk-ref-picker-results > .sk-ref-picker-note { flex:none; }
 .sk-option-list--scroll { max-height:320px; overflow-y:auto; }
+
+/* Reports: period summary and the separate statement section get breathing room */
+.sk-report-summary-section { margin: 12px 0 0; }
+.sk-report-summary-section + .btn { margin: 12px 0 0; }
+.sk-report-statement-section { margin-top: 28px; }
+.sk-report-statement-section > .sk-picker-title { display: block; margin: 0 0 10px; font-size: 1.1rem; }
+.sk-report-summary-section + .btn + .sk-report-statement-section { margin-top: 28px; }
+.sk-report-summary-table th, .sk-report-summary-table td { padding: 4px 12px 4px 4px; }
+.sk-report-summary-table th:first-child { text-align: left; }

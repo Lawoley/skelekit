@@ -191,9 +191,9 @@ checkClean('empty owing');
 await tab('reports');
 await until(() => viewText().includes('No customers yet'), 'empty reports chooser');
 check('empty reports: chooser says there are no customers', viewText().includes('No customers yet.'));
-click(btnByText('Daily summary'));
-await until(() => viewText().includes('No records.'), 'empty daily summary');
-check('empty daily summary: totals read Entries: 0', viewText().includes('Entries: 0'));
+// The period summary now renders on opening Reports, with no customer and no click.
+await until(() => viewText().includes('Goods out'), 'empty daily summary');
+check('empty daily summary: the book shows no entries and every figure reads zero', /Entries\s*:?\s*0(?!\d)/.test(viewText()) && viewText().includes('Goods out') && !/[1-9]/.test((document.querySelector('.sk-report-summary-table')?.textContent || '').replace(/Measure|Amount/g,'')));
 checkClean('empty daily summary');
 
 // ---------------------------------------------------------------------------

@@ -1925,32 +1925,155 @@ async function renderHistoryView() {
 // Reports view
 // ---------------------------------------------------------------------------
 
+const REPORT_PERIODS = [
+  { key: 'day', label: 'Daily' },
+  { key: 'week', label: 'Weekly' },
+  { key: 'month', label: 'Monthly' },
+  { key: 'quarter', label: 'Quarterly' },
+  { key: 'ytd', label: 'Year to Date' },
+  { key: 'year', label: 'Yearly' },
+];
+
+/** Inclusive { from, to } of a Reports period holding `iso` (extends History's day / week / month ranges). */
+function reportRange(period, iso) {
+  const [y, m] = iso.split('-').map(Number);
+  if (period === 'quarter') {
+    const q0 = Math.floor((m - 1) / 3) * 3 + 1;
+    const last = new Date(Date.UTC(y, q0 + 2, 0)).getUTCDate();
+    return { from: `${y}-${String(q0).padStart(2, '0')}-01`, to: `${y}-${String(q0 + 2).padStart(2, '0')}-${String(last).padStart(2, '0')}` };
+  }
+  if (period === 'ytd') return { from: `${y}-01-01`, to: iso };
+  if (period === 'year') return { from: `${y}-01-01`, to: `${y}-12-31` };
+  return historyRange(period, iso);
+}
+
+/**
+ * The period's summary, from the same rows History lists (historyRows) so the
+ * two views agree: goods out and payments in are History's own totals. The
+ * outstanding and advance figures use totalsFromEnriched, the function Home
+ * uses, over each customer's balance at the day before the period and at its
+ * end; advances given is the growth of each customer's advance in the period.
+ */
+async function periodSummary(from, to) {
+  const { rows, credit, paid } = await historyRows(from, to);
+  const entries = await db.Entry.list();
+  const dayBefore = addDaysISO(from, -1);
+  const balancesAt = (bound) => {
+    const bal = new Map();
+    for (const e of entries) {
+      const d = historyDateOf(e);
+      if (!d || d > bound) continue;
+      const amt = Number(e.amount) || 0;
+      bal.set(e.customer, (bal.get(e.customer) || 0) + (e.kind === 'payment' ? -amt : amt));
+    }
+    return bal;
+  };
+  const before = balancesAt(dayBefore), after = balancesAt(to);
+  const asList = (m) => [...m.values()].map((balance) => ({ balance }));
+  const outBefore = totalsFromEnriched(asList(before)).outstanding;
+  const outAfter = totalsFromEnriched(asList(after)).outstanding;
+  let advances = 0;
+  for (const [id, bal] of after) {
+    const adv = Math.max(0, -bal), prev = Math.max(0, -(before.get(id) || 0));
+    if (adv > prev) advances += adv - prev;
+  }
+  return { rows, credit, paid, change: outAfter - outBefore, advances, outAfter };
+}
+
+const signedMoney = (n) => (n < 0 ? '−' : n > 0 ? '+' : '') + formatMoney(Math.abs(n));
+
 async function renderReportsView() {
   const reportsHeader = viewHeader('Reports', () => nav.backTo('home'), '← Home');
   reportsHeader.classList.add('sk-no-print');
   viewEl.appendChild(reportsHeader);
-  const lh = profile.renderLetterhead();
-  lh.classList.add('sk-letterhead--printonly');
-  viewEl.appendChild(lh);
 
-  const printBtn = el('button', 'btn', 'Print');
-  printBtn.style.margin = '0 0 16px 0';
-  printBtn.addEventListener('click', () => window.print());
+  // --- Period summary: needs no customer ---
+  let period = 'day';
+  const dateInput = el('input', 'sk-input');
+  dateInput.type = 'date';
+  dateInput.value = todayISO();
+  dateInput.setAttribute('aria-label', 'Date');
 
-  const dailyBtn = el('button', 'btn btn-primary', 'Daily summary');
-  dailyBtn.style.marginRight = '10px';
+  const periodWrap = el('div', 'sk-sort-control sk-no-print');
+  const periodBtn = el('button', 'sk-sort-button');
+  periodBtn.type = 'button';
+  periodBtn.setAttribute('aria-label', 'Period');
+  const periodMenu = el('div', 'sk-sort-menu');
+  periodMenu.style.display = 'none';
+  let menuOpen = false;
+  const closeOnOutside = () => setMenu(false);
+  function setMenu(open) {
+    menuOpen = open;
+    periodMenu.style.display = open ? 'block' : 'none';
+    document.removeEventListener('click', closeOnOutside);
+    if (open) document.addEventListener('click', closeOnOutside);
+  }
+  function renderPeriodControl() {
+    const active = REPORT_PERIODS.find((p) => p.key === period);
+    periodBtn.textContent = `Period: ${active.label} ▾`;
+    periodMenu.innerHTML = '';
+    for (const p of REPORT_PERIODS) {
+      const opt = el('button', 'sk-sort-option', p.key === period ? `✓ ${p.label}` : p.label);
+      opt.type = 'button';
+      if (p.key === period) opt.classList.add('sk-sort-option--active');
+      opt.addEventListener('click', () => { period = p.key; setMenu(false); renderPeriodControl(); paintSummary(); });
+      periodMenu.appendChild(opt);
+    }
+  }
+  periodBtn.addEventListener('click', () => setMenu(!menuOpen));
+  periodWrap.addEventListener('click', (e) => e.stopPropagation());
+  periodWrap.append(periodBtn, periodMenu);
+  renderPeriodControl();
 
-  // --- Customer statement picker (search on top of a full alphabetical list) ---
+  const dateRow = el('div', 'sk-no-print');
+  dateRow.appendChild(dateInput);
+
+  const summaryPrintBtn = el('button', 'btn', 'Print Summary');
+  summaryPrintBtn.type = 'button';
+  summaryPrintBtn.classList.add('sk-no-print');
+  const summaryHolder = el('div', 'sk-report-summary');
+  const summarySection = el('div', 'sk-report-summary-section');
+  summarySection.append(summaryHolder);
+
+  async function paintSummary() {
+    const iso = /^\d{4}-\d{2}-\d{2}$/.test(dateInput.value) ? dateInput.value : todayISO();
+    const { from, to } = reportRange(period, iso);
+    const label = REPORT_PERIODS.find((p) => p.key === period).label;
+    const s = await periodSummary(from, to);
+    const periodText = historyRangeLabel(from, to);
+    const tbl = printTable(['Measure', 'Amount'], [
+      ['Goods out', formatMoney(s.credit)],
+      ['Payments in', formatMoney(s.paid)],
+      ['Change in total outstanding', signedMoney(s.change)],
+      ['Advances given', formatMoney(s.advances)],
+    ], { numeric: [1] });
+    tbl.classList.add('sk-report-summary-table');
+    summaryHolder.innerHTML = '';
+    summaryHolder.appendChild(buildPrintDoc(profile, 'GbeseBook', label + ' Summary', [
+      ['Period', periodText],
+      ['Entries', String(s.rows.length)],
+      ['Date', formatDateDisplay(todayISO())],
+    ], [tbl, printTotals([['Total outstanding at period end', formatMoney(s.outAfter)]])]));
+  }
+  dateInput.addEventListener('change', paintSummary);
+  summaryPrintBtn.addEventListener('click', () => {
+    statementSection.classList.add('sk-no-print');
+    window.print();
+    statementSection.classList.remove('sk-no-print');
+  });
+
+  // --- Customer statement: its own section, entered only on purpose ---
+  const statementSection = el('div', 'sk-report-statement-section');
+  const statementHead = el('h2', 'sk-picker-title', 'Customer statement');
   const pickerRow = el('div');
   pickerRow.style.cssText = 'display:flex;flex-direction:column;gap:10px;margin-bottom:16px;';
   pickerRow.classList.add('sk-no-print');
-
-  const pickerLabel = el('span', 'sk-picker-title', 'Customer statement:');
 
   const searchInput = el('input', 'sk-report-search');
   searchInput.type = 'search';
   searchInput.placeholder = 'Search customers…';
   searchInput.classList.add('sk-input');
+  searchInput.setAttribute('aria-label', 'Search customers');
 
   const chooser = el('div', 'sk-report-chooser sk-chooser');
 
@@ -1959,18 +2082,16 @@ async function renderReportsView() {
   const lastByCustomer = new Map();
   for (const e of allEntries) { const cur = lastByCustomer.get(e.customer); if (!cur || String(e.date || '') > cur.date || (String(e.date || '') === cur.date && e.id > cur.id)) lastByCustomer.set(e.customer, { date: String(e.date || ''), id: e.id }); }
   const eligible = customers.slice().sort((a, b) => { const la = lastByCustomer.get(a.id) || { date: '', id: 0 }, lb = lastByCustomer.get(b.id) || { date: '', id: 0 }; if (la.date !== lb.date) return la.date < lb.date ? 1 : -1; if (la.id !== lb.id) return lb.id - la.id; return byPersonName(a, b); });
-  pickerRow.append(pickerLabel, searchInput, chooser);
+  pickerRow.append(searchInput, chooser);
 
   const holder = el('div');
-
-  dailyBtn.addEventListener('click', async () => {
-    holder.innerHTML = '';
-    lh.remove(); // the document below carries its own letterhead
-    holder.appendChild(printBtn);
-    const rep = await reports.renderReport(schema, 'dailySummary');
-    const tbl = rep.querySelector('table');
-    if (tbl) tbl.classList.add('sk-pd-table');
-    holder.appendChild(buildPrintDoc(profile, 'GbeseBook', 'Daily Summary', [['Date', formatDateDisplay(todayISO())]], [rep]));
+  const printBtn = el('button', 'btn', 'Print');
+  printBtn.style.margin = '0 0 16px 0';
+  printBtn.classList.add('sk-no-print');
+  printBtn.addEventListener('click', () => {
+    summarySection.classList.add('sk-no-print');
+    window.print();
+    summarySection.classList.remove('sk-no-print');
   });
 
   let choices = [];
@@ -1986,7 +2107,6 @@ async function renderReportsView() {
       choices.forEach(b => { b.removeAttribute('aria-current'); });
       btn.setAttribute('aria-current', 'true');
       holder.innerHTML = '';
-      lh.remove(); // the statement carries its own letterhead
       holder.appendChild(printBtn);
       holder.appendChild(await renderStatementDocument(c.id, personName(c)));
     });
@@ -2010,9 +2130,9 @@ async function renderReportsView() {
   searchInput.addEventListener('input', paint);
   paint();
 
-  viewEl.appendChild(dailyBtn);
-  viewEl.appendChild(pickerRow);
-  viewEl.appendChild(holder);
+  statementSection.append(statementHead, pickerRow, holder);
+  viewEl.append(periodWrap, dateRow, summarySection, summaryPrintBtn, statementSection);
+  await paintSummary();
 }
 
 const backup = createBackup(db, schema, 'gbesebook');
