@@ -218,16 +218,15 @@ report('no pupil row carries an inline Delete',
   await gotoView('scores', 'Scores');
   await until(() => [...view.querySelectorAll('button')].some(b => b.textContent.trim() === 'Add Scores'), 'add scores door');
   [...view.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add Scores').click();
-  await until(() => view.querySelector('.sk-form select.sk-input'), 'entry sheet');
+  await until(() => view.querySelector('.sk-form .sk-option-list'), 'entry sheet');
   const sheet = view.querySelector('.sk-form');
-  const [subjSel, typeSel] = sheet.querySelectorAll('select.sk-input');
+  const [subjSel, typeSel] = sheet.querySelectorAll('.sk-option-list');
   report('the assessment picker offers the five configured types (the Settings list, no second copy)',
-    [...typeSel.options].map(o => o.textContent.trim()).join(',') === 'CA 1,CA 2,Test,Assignment,Exam',
-    [...typeSel.options].map(o => o.textContent.trim()).join(','));
+    [...typeSel.querySelectorAll('.sk-option')].map(o => o.textContent.trim()).join(',') === 'CA 1,CA 2,Test,Assignment,Exam',
+    [...typeSel.querySelectorAll('.sk-option')].map(o => o.textContent.trim()).join(','));
   const pickByText = (sel, text) => {
-    const opt = [...sel.options].find(o => o.textContent.trim() === text);
-    sel.value = opt.value;
-    sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    const opt = [...sel.querySelectorAll('.sk-option')].find(o => o.textContent.trim() === text);
+    opt.click();
   };
   pickByText(subjSel, 'Maths');
   const chidiRow = () => [...sheet.querySelectorAll('.sk-list-row')].find(r => r.textContent.includes('Chidi Eze'));

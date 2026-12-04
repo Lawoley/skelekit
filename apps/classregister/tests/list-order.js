@@ -241,10 +241,10 @@ check('Oldest order reverses the scores list',
     ['Zainab Bello · Test 1', 'adaeze Obi · Test 2', 'Bola Ahmed · Test 3']));
 
 click(btnByText('Add Scores'));
-await until(() => document.querySelector('#view .sk-form select.sk-input'), 'entry sheet opens');
-const subjSel = document.querySelector('#view .sk-form select.sk-input');
+await until(() => document.querySelector('#view .sk-form .sk-option-list'), 'entry sheet opens');
+const subjSel = document.querySelector('#view .sk-form .sk-option-list');
 check('entry sheet subject picker is alphabetical',
-  JSON.stringify([...subjSel.options].map(o => o.textContent.trim()))
+  JSON.stringify([...subjSel.querySelectorAll('.sk-option')].map(o => o.textContent.trim()))
     === JSON.stringify(['english', 'Maths', 'Science']));
 await until(() => document.querySelectorAll('#view .sk-form .sk-list-row').length === 3,
   'entry sheet class list loads');

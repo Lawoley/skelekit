@@ -83,9 +83,8 @@ async function openMarksEdit() {
   await until(() => btn('Save Marks Setup'), 'marks edit mode');
 }
 const pickByText = (sel, text) => {
-  const opt = [...sel.options].find(o => o.textContent.trim() === text || o.textContent.trim().startsWith(text));
-  sel.value = opt.value;
-  sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  const opt = [...sel.querySelectorAll('.sk-option')].find(o => o.textContent.trim() === text || o.textContent.trim().startsWith(text));
+    opt.click();
 };
 // Walk back up the view chain until the home view shows.
 async function goHome() {
@@ -126,12 +125,12 @@ async function enterScores(subjectName, typeText, values) {
   await goHome();
   [...view().querySelectorAll('.sk-home-pivot')].find(p => p.textContent.includes('Scores')).click();
   await until(() => btn('Add Scores'), 'scores door');
-  if (!view().querySelector('.sk-form select.sk-input')) {
+  if (!view().querySelector('.sk-form .sk-option-list')) {
     btn('Add Scores').click();
-    await until(() => view().querySelector('.sk-form select.sk-input'), 'entry sheet');
+    await until(() => view().querySelector('.sk-form .sk-option-list'), 'entry sheet');
   }
   const sheet = view().querySelector('.sk-form');
-  const [subjSel, typeSel] = sheet.querySelectorAll('select.sk-input');
+  const [subjSel, typeSel] = sheet.querySelectorAll('.sk-option-list');
   pickByText(subjSel, subjectName);
   pickByText(typeSel, typeText);
   await sleep(150);
@@ -224,10 +223,10 @@ await openMarksEdit();
   [...view().querySelectorAll('.sk-home-pivot')].find(p => p.textContent.includes('Scores')).click();
   await until(() => btn('Add Scores'), 'scores door');
   btn('Add Scores').click();
-  await until(() => view().querySelector('.sk-form select.sk-input'), 'entry sheet');
+  await until(() => view().querySelector('.sk-form .sk-option-list'), 'entry sheet');
   const sheet = view().querySelector('.sk-form');
-  const [, typeSel] = sheet.querySelectorAll('select.sk-input');
-  const texts = [...typeSel.options].map(o => o.textContent.trim());
+  const [, typeSel] = sheet.querySelectorAll('.sk-option-list');
+  const texts = [...typeSel.querySelectorAll('.sk-option')].map(o => o.textContent.trim());
   report('the picker reads the same source: renamed type, new name shown',
     texts.includes('Quiz 1') && !texts.includes('CA 1'), texts.join(','));
   report('the excluded type remains enterable, marked as not counting',

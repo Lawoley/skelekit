@@ -1852,15 +1852,14 @@ async function renderHistoryView() {
 
   const dateRow = el('div', 'sk-no-print');
   dateRow.appendChild(dateInput);
-  const btnRow = el('div', 'sk-btn-row sk-no-print');
-  const periodBtns = {};
-  for (const [key, label] of [['day', 'Day'], ['week', 'Week'], ['month', 'Month']]) {
-    const b = el('button', 'btn', label);
-    b.type = 'button';
-    b.addEventListener('click', () => { period = key; paint(); });
-    periodBtns[key] = b;
-    btnRow.appendChild(b);
-  }
+  const periodList = forms.createOptionList({
+    options: [{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }],
+    current: period,
+    ariaLabel: 'Period',
+    onChoose: (key) => { period = key; paint(); },
+  });
+  periodList.classList.add('sk-no-print');
+  const btnRow = periodList;
   const rangeLine = el('div', 'sk-list-summary');
   const totalsLine = el('div', 'sk-list-summary');
   const listEl = el('div');
@@ -1872,7 +1871,7 @@ async function renderHistoryView() {
 
   async function paint() {
     const iso = /^\d{4}-\d{2}-\d{2}$/.test(dateInput.value) ? dateInput.value : todayISO();
-    for (const [key, b] of Object.entries(periodBtns)) b.className = key === period ? 'btn btn-primary' : 'btn';
+    periodList.setCurrent(period);
     const { from, to } = historyRange(period, iso);
     const title = historyRangeLabel(from, to);
     const { rows, credit, paid } = await historyRows(from, to);
@@ -1984,8 +1983,8 @@ async function renderReportsView() {
     btn.type = 'button';
     btn.textContent = personName(c);
     btn.addEventListener('click', async () => {
-      choices.forEach(b => { b.style.background = ''; });
-      btn.style.background = '#EAF4EE';
+      choices.forEach(b => { b.removeAttribute('aria-current'); });
+      btn.setAttribute('aria-current', 'true');
       holder.innerHTML = '';
       lh.remove(); // the statement carries its own letterhead
       holder.appendChild(printBtn);

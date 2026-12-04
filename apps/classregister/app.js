@@ -474,16 +474,25 @@ function renderTermBanner() {
     panel.innerHTML = '';
     const home = termStamp();
     const choose = (c) => { panel.hidden = true; setViewCtx(c); };
-    const addRow = (label, handler) => {
-      const b = el('button', 'btn btn-block', label);
-      b.addEventListener('click', handler);
-      panel.appendChild(b);
-    };
-    for (const t of TERM_NAMES) addRow(t + ' Term', () => choose({ session: home.session, term: t }));
+    const opts = [];
+    const addRow = (label, value, handler) => opts.push({ value, label, handler });
+    const now = ctxNow();
+    for (const t of TERM_NAMES) addRow(t + ' Term', home.session + '|' + t, () => choose({ session: home.session, term: t }));
     for (const sess of (await knownSessions()).filter(x => x !== home.session).sort()) {
-      for (const t of TERM_NAMES) addRow(t + ' Term · ' + sess + ' — viewing only', () => choose({ session: sess, term: t }));
+      for (const t of TERM_NAMES) addRow(t + ' Term · ' + sess + ' — viewing only', sess + '|' + t, () => choose({ session: sess, term: t }));
     }
-    addRow('Whole Session Report', () => { panel.hidden = true; navigate('session-report'); });
+    panel.appendChild(forms.createOptionList({
+      options: opts,
+      current: now.session + '|' + now.term,
+      ariaLabel: 'Term',
+      onChoose: (v, o) => o.handler(),
+    }));
+    const wholeList = forms.createOptionList({
+      options: [{ value: 'session-report', label: 'Whole Session Report' }],
+      ariaLabel: 'Reports',
+      onChoose: () => { panel.hidden = true; navigate('session-report'); },
+    });
+    panel.appendChild(wholeList);
     panel.hidden = false;
     btn.setAttribute('aria-expanded', 'true');
   });
@@ -733,16 +742,13 @@ async function renderSessionReportView() {
   async function draw() {
     body.innerHTML = '';
     if (sessions.length > 1) {
-      const row = el('div');
-      row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px 0;';
-      for (const s of sessions) {
-        const b = el('button', s === shown ? 'btn btn-primary' : 'btn', s);
-        b.type = 'button';
-        b.setAttribute('aria-pressed', s === shown ? 'true' : 'false');
-        b.addEventListener('click', () => { shown = s; draw(); });
-        row.appendChild(b);
-      }
-      body.appendChild(row);
+      body.appendChild(el('div', 'sk-picker-title', 'Session'));
+      body.appendChild(forms.createOptionList({
+        options: sessions.map(x => ({ value: x, label: x })),
+        current: shown,
+        ariaLabel: 'Session',
+        onChoose: (x) => { shown = x; draw(); },
+      }));
     }
     const partial = shown === termStamp().session && (await termsWithGradedData(shown)) < 3;
     const title = 'Whole Session Report — ' + shown + (partial ? ' (so far)' : '');
@@ -758,15 +764,12 @@ async function renderSessionReportView() {
     body.appendChild(scroller);
 
     const pupils = [...(await db.Pupil.list())].sort(byLastName);
-    const list = el('div');
-    list.style.cssText = 'display:flex;flex-direction:column;gap:8px;margin-top:16px;align-items:flex-start;';
-    for (const p of pupils) {
-      const b = el('button', 'btn', personName(p) + ' — Annual Report');
-      b.type = 'button';
-      b.addEventListener('click', () => navigate('pupil-annual-report', { pupilId: p.id, session: shown }));
-      list.appendChild(b);
-    }
-    body.appendChild(list);
+    body.appendChild(el('div', 'sk-picker-title', 'Individual annual reports'));
+    body.appendChild(forms.createOptionList({
+      options: pupils.map(p => ({ value: p.id, label: personName(p) + ' — Annual Report' })),
+      ariaLabel: 'Individual annual reports',
+      onChoose: (id) => navigate('pupil-annual-report', { pupilId: id, session: shown }),
+    }));
 
     const printBtn = el('button', 'btn btn-primary', 'Print Class Annual Report');
     printBtn.type = 'button';
@@ -2270,18 +2273,24 @@ async function renderScoresView(params = {}) {
     let subjectId = subjectList[0].id;
     let typeId = types[0].id;
 
-    box.appendChild(el('label', null, 'Subject'));
-    const subjSel = el('select', 'sk-input');
-    for (const sj of subjectList) { const o = el('option', null, sj.name); o.value = String(sj.id); subjSel.appendChild(o); }
-    box.appendChild(subjSel);
-    box.appendChild(el('label', null, 'Assessment'));
-    const typeSel = el('select', 'sk-input');
-    for (const t of types) {
-      const o = el('option', null, t.name + (t.auto === 'attendance' ? ' (automatic)' : t.counts === false ? ' (does not count)' : ''));
-      o.value = String(t.id);
-      typeSel.appendChild(o);
-    }
-    box.appendChild(typeSel);
+    box.appendChild(el('div', 'sk-picker-title', 'Subject'));
+    const subjList = forms.createOptionList({
+      options: subjectList.map(sj => ({ value: sj.id, label: sj.name })),
+      current: subjectId,
+      ariaLabel: 'Subject',
+      onChoose: (v) => { subjectId = Number(v); paint(); },
+    });
+    subjList.classList.add('sk-option-list--scroll');
+    box.appendChild(subjList);
+    box.appendChild(el('div', 'sk-picker-title', 'Assessment'));
+    const typeList = forms.createOptionList({
+      options: types.map(t => ({ value: t.id, label: t.name + (t.auto === 'attendance' ? ' (automatic)' : t.counts === false ? ' (does not count)' : '') })),
+      current: typeId,
+      ariaLabel: 'Assessment',
+      onChoose: (v) => { typeId = String(v); paint(); },
+    });
+    typeList.classList.add('sk-option-list--scroll');
+    box.appendChild(typeList);
 
     const body = el('div');
     box.appendChild(body);
@@ -2478,8 +2487,6 @@ async function renderScoresView(params = {}) {
       });
     }
 
-    subjSel.addEventListener('change', () => { subjectId = Number(subjSel.value); paint(); });
-    typeSel.addEventListener('change', () => { typeId = typeSel.value; paint(); });
     paint();
     return box;
   }

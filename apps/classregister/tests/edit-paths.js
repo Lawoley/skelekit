@@ -161,14 +161,13 @@ async function openPupil(name) {
   await tab('scores');
   await until(() => rowFor('Exam'), 'scores list render');
   btnIn(view, 'Add Scores').click();
-  await until(() => view.querySelector('.sk-form select.sk-input'), 'entry panel opens');
+  await until(() => view.querySelector('.sk-form .sk-option-list'), 'entry panel opens');
   const box = view.querySelector('.sk-form');
   const pickByText = (sel, text) => {
-    const opt = [...sel.options].find(o => o.textContent.trim() === text);
-    sel.value = opt.value;
-    sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    const opt = [...sel.querySelectorAll('.sk-option')].find(o => o.textContent.trim() === text);
+    opt.click();
   };
-  const [subjSel, typeSel] = box.querySelectorAll('select.sk-input');
+  const [subjSel, typeSel] = box.querySelectorAll('.sk-option-list');
   pickByText(subjSel, 'Maths');
   pickByText(typeSel, 'Exam');
   const entryRow = () => [...box.querySelectorAll('.sk-list-row')]
@@ -207,14 +206,13 @@ async function openPupil(name) {
   await openPupil('Adaeze Obi');
   await until(() => btnIn(view, 'Add Scores'), 'pupil page Add Scores door');
   btnIn(view, 'Add Scores').click();
-  await until(() => view.querySelector('.sk-form select.sk-input'), 'entry panel opens from the pupil page');
+  await until(() => view.querySelector('.sk-form .sk-option-list'), 'entry panel opens from the pupil page');
   const box = view.querySelector('.sk-form');
   const pickByText = (sel, text) => {
-    const opt = [...sel.options].find(o => o.textContent.trim() === text);
-    sel.value = opt.value;
-    sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    const opt = [...sel.querySelectorAll('.sk-option')].find(o => o.textContent.trim() === text);
+    opt.click();
   };
-  const [subjSel, typeSel] = box.querySelectorAll('select.sk-input');
+  const [subjSel, typeSel] = box.querySelectorAll('.sk-option-list');
   pickByText(subjSel, 'Maths');
   pickByText(typeSel, 'CA 1');
   const entryRow = () => [...box.querySelectorAll('.sk-list-row')]

@@ -171,15 +171,14 @@ await until(() => document.querySelector('.sk-home'), 'home on boot');
 await tab('scores');
 await until(() => btnByText('Add Scores'), 'scores view renders');
 click(btnByText('Add Scores'));
-await until(() => document.querySelector('.sk-form select.sk-input'), 'entry sheet opens');
+await until(() => document.querySelector('.sk-form .sk-option-list'), 'entry sheet opens');
 const sheet = document.querySelector('.sk-form');
-const [subjSel, typeSel] = sheet.querySelectorAll('select.sk-input');
-check('the entry sheet chooses subject and assessment with plain selects',
+const [subjSel, typeSel] = sheet.querySelectorAll('.sk-option-list');
+check('the entry sheet chooses subject and assessment with option lists, one row per choice',
   !!subjSel && !!typeSel);
 const pickByText = (sel, text) => {
-  const opt = [...sel.options].find(o => o.textContent.trim() === text);
-  sel.value = opt.value;
-  sel.dispatchEvent(new window.Event('change', { bubbles: true }));
+  const opt = [...sel.querySelectorAll('.sk-option')].find(o => o.textContent.trim() === text);
+    opt.click();
 };
 pickByText(subjSel, 'Maths');
 pickByText(typeSel, 'Exam');

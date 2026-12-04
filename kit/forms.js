@@ -1241,7 +1241,38 @@ export function createFormEngine(db) {
     return container;
   }
 
-  return { renderForm, renderList, createRefPicker, showActionMenu, createMenuButton };
+  // One option per full-width row. options: [{ value, label }]. With `current`
+  // given, the matching row is marked as the selection (aria-current + tick);
+  // without it the rows are plain actions. Returns the list element; call
+  // list.setCurrent(value) to move the selection from outside.
+  function createOptionList({ options, current, onChoose, ariaLabel }) {
+    const list = document.createElement('div');
+    list.className = 'sk-option-list';
+    list.setAttribute('role', 'group');
+    if (ariaLabel) list.setAttribute('aria-label', ariaLabel);
+    const hasSelection = current !== undefined;
+    function mark(value) {
+      for (const b of list.querySelectorAll('.sk-option')) {
+        const on = hasSelection && b.dataset.value === String(value);
+        b.classList.toggle('sk-option--current', on);
+        if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+      }
+    }
+    for (const o of options) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = hasSelection ? 'sk-option sk-option--select' : 'sk-option';
+      b.dataset.value = String(o.value);
+      b.textContent = o.label;
+      b.addEventListener('click', () => { if (hasSelection) mark(o.value); if (onChoose) onChoose(o.value, o); });
+      list.appendChild(b);
+    }
+    list.setCurrent = mark;
+    mark(current);
+    return list;
+  }
+
+  return { renderForm, renderList, createRefPicker, showActionMenu, createMenuButton, createOptionList };
 }
 
 // ---------------------------------------------------------------------------
